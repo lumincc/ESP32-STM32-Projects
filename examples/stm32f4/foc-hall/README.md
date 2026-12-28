@@ -55,3 +55,32 @@ board and a three-hall BLDC motor.
 Build VERIFIED (Round 13). Hardware INCONCLUSIVE — YS-F4Pro board
 and BLDC availability were not confirmed and flashing/motor control
 were not run.
+
+## 深度文档
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| PWM U | PA8 | `GPIO_AF1_TIM1` | TIM1 CH1 |
+| PWM V | PA9 | `GPIO_AF1_TIM1` | TIM1 CH2 |
+| PWM W | PA10 | `GPIO_AF1_TIM1` | TIM1 CH3 |
+| Hall A | PA0 | input | 3-bit sector bit 2 |
+| Hall B | PA1 | input | 3-bit sector bit 1 |
+| Hall C | PA2 | input | 3-bit sector bit 0 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | status |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | status |
+
+### 关键参数与调优
+
+- TIM1: prescaler 83 (1 MHz), period 4999 -> 20 kHz PWM; initial duty 2500/5000.
+- Speed loop: kp 1.0, ki 0.05, kd 0.01, clamp 0..5000.
+- Current loop: kp 0.5, ki 0.02, kd 0.0, clamp -1000..1000.
+- Angle loop: kp 1.0, ki 0.0, kd 0.05, clamp -3..3.
+- TIM2: prescaler 83, period 9999 (1 kHz base timer).
+
+### 故障排查
+
+- No `foc ready`: board not flashed or USART2 not attached.
+- PWM stuck at one duty: hall sector constant (motor stopped or hall wiring wrong).
+- Duty saturating: PID clamps hit; raise speed-loop clamp or lower setpoint.
