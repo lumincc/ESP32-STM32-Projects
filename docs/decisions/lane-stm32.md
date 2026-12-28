@@ -423,3 +423,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — SW-420 module availabi
 
 Evidence. No flash or reset command was run. No pH probe or SW-420 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 19 — stepper and fan batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r19` cut from `origin/main` `22e0edb4c297e664144bf5aaccd1764766b6812c` (Merge PR #42). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## stepper build
+
+Evidence. `cmake -S examples/stm32f4/stepper -B build/stepper -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/stepper` finished with `[100%] Built target stepper`. `file build/stepper/stepper` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58928, data 9, bss 1180, dec 60117`; `nm` confirmed `TIM2_IRQHandler` and `HAL_TIM_PeriodElapsedCallback`. TIM2 prescaler 83, period 9999 (~100 Hz) advancing a 4-phase sequence on PA0/PA1/PB0/PB1, direction reversing every 200 steps, step count printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — stepper motor and driver board availability were not confirmed, and flashing/rotation were not run.
+
+## fan build
+
+Evidence. `cmake -S examples/stm32f4/fan -B build/fan -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/fan` finished with `[100%] Built target fan`. `file build/fan/fan` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58736, data 9, bss 1180, dec 59925`. TIM2 channel 1 on PA0 (GPIO_AF1_TIM2), prescaler 83, period 49 (20 kHz PWM), duty stepped 0/25/50/75/100 percent, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — fan availability was not confirmed, and flashing/speed control were not run.
+
+## Flashing and reset (Round 19)
+
+Evidence. No flash or reset command was run. No stepper motor or fan hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
