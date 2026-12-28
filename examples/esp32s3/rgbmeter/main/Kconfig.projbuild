@@ -1,0 +1,72 @@
+menu "RGBmeter Configuration"
+
+    config RGBMETER_SDA_GPIO
+        int "I2C SDA GPIO"
+        range 0 21
+        default 8
+        help
+            I2C SDA pin shared by VEML6040 and SSD1306.
+
+    config RGBMETER_SCL_GPIO
+        int "I2C SCL GPIO"
+        range 0 21
+        default 9
+        help
+            I2C SCL pin shared by VEML6040 and SSD1306.
+
+    config RGBMETER_I2C_FREQUENCY_HZ
+        int "I2C frequency in Hz"
+        range 10000 400000
+        default 100000
+        help
+            I2C bus clock frequency.
+
+    config RGBMETER_VEML6040_ADDR
+        int "VEML6040 7-bit I2C address"
+        range 0 127
+        default 16
+        help
+            Decimal form of 0x10.
+
+    config RGBMETER_SSD1306_ADDR
+        int "SSD1306 7-bit I2C address"
+        range 0 127
+        default 60
+        help
+            Decimal form of 0x3C.
+
+    config RGBMETER_IT
+        int "VEML6040 integration time code"
+        range 0 15
+        default 5
+        help
+            Integration time code; duration is (code + 1) * 40 ms.
+
+    config RGBMETER_SAMPLE_INTERVAL_MS
+        int "Sample interval in ms"
+        range 200 10000
+        default 1000
+        help
+            Delay between RGBW samples and OLED refreshes.
+
+    config RGBMETER_REF_W
+        int "Reference white value"
+        range 0 65535
+        default 1000
+
+    config RGBMETER_REF_R
+        int "Reference red value"
+        range 0 65535
+        default 1000
+
+    config RGBMETER_REF_G
+        int "Reference green value"
+        range 0 65535
+        default 1000
+
+    config RGBMETER_REF_B
+        int "Reference blue value"
+        range 0 65535
+        default 1000
+
+endmenu

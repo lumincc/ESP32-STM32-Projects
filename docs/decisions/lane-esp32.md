@@ -852,3 +852,82 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+## 46. Round 12 uac2-host
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/uac2-host` succeeded (clean rebuild after
+removing the unknown `CONFIG_USB_HOST_ENABLED` symbol). `grep -c
+'warning:'` returned 0. `build/uac2_host.bin` is 0x333d0 bytes.
+Generated `build/config/sdkconfig.h` shows
+`CONFIG_UAC2_HOST_PRIORITY 20` and
+`CONFIG_UAC2_ENUM_INTERVAL_MS 1000`. `main/main.c` installs the
+generic USB Host Library, registers a client, opens devices and
+prints VID/PID, speed, bConfigurationValue and interface
+class/subclass, flagging class 0x01 as a UAC candidate.
+ESP-IDF 5.5 has no UAC2 audio driver, so no audio endpoint is
+claimed and no playback, capture, or feedback-endpoint transfer
+is implemented.
+
+Verdict. VERIFIED (build only). Enumeration was not flashed or
+observed; audio playback/capture is unimplemented and hardware
+behaviour is INCONCLUSIVE.
+
+## 47. Round 12 rgbmeter
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/rgbmeter` succeeded. `grep -c 'warning:'`
+returned 0. `build/rgbmeter.bin` is 0x2e030 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_RGBMETER_SDA_GPIO 8`,
+`CONFIG_RGBMETER_SCL_GPIO 9`, `CONFIG_RGBMETER_IT 5`. The
+implementation shares one I2C bus (100000 Hz) between VEML6040
+(addr 0x10, registers 0x00/0x01/0x03, RGBW LSB-first 16-bit
+pairs at 0x04/0x06/0x08/0x0A) and SSD1306 (addr 0x3C, 128x64
+framebuffer bars), and prints measured RGBW plus percentage
+differences against `CONFIG_RGBMETER_REF_*` (default 1000).
+Independently rewritten from the MIT reference `elutsk/RGBmeter`;
+the optional BME68x was not implemented.
+
+Verdict. VERIFIED (build only). Sensor reads and OLED display
+were not flashed or observed; VEML6040 module availability was
+not confirmed, so hardware behaviour is INCONCLUSIVE.
+
+## 48. Round 12 epaper
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/epaper` succeeded. `grep -c 'warning:'`
+returned 0. `build/epaper.bin` is 0x31740 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_EPAPER_DC_GPIO 8`,
+`CONFIG_EPAPER_BUSY_GPIO 13`, `CONFIG_EPAPER_WIDTH 250`. The
+bare-SPI SSD1680 driver resets via RST, sends init commands
+0x28 and 0x2F, then writes 0x24 black and 0x26 red frames
+(32 bytes/row, 250x122) and refreshes with 0x22/0xFF, polling
+BUSY. ESP-IDF 5.5 has no SSD1680 panel driver, so no LVGL is
+used. Independently rewritten from the MIT reference
+`suleymangunel/ePaperV2`.
+
+Verdict. VERIFIED (build only). Display refresh was not flashed
+or observed; Waveshare module availability was not confirmed, so
+hardware behaviour is INCONCLUSIVE.
+
+## 49. Round 12 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any instance directory. Flashing and reset are operator
+actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. All three hardware behaviours are
+build-only claims until an operator flashes and observes each
+board.
+
+## 50. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).

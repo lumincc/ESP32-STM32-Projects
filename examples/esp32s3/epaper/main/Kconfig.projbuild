@@ -1,0 +1,53 @@
+menu "EPaper Configuration"
+
+    config EPAPER_DC_GPIO
+        int "EPAPER DC GPIO"
+        range 0 21
+        default 8
+
+    config EPAPER_RST_GPIO
+        int "EPAPER RST GPIO"
+        range 0 21
+        default 9
+
+    config EPAPER_CS_GPIO
+        int "EPAPER CS GPIO"
+        range 0 21
+        default 10
+
+    config EPAPER_MOSI_GPIO
+        int "EPAPER MOSI GPIO"
+        range 0 21
+        default 11
+
+    config EPAPER_SCLK_GPIO
+        int "EPAPER SCLK GPIO"
+        range 0 21
+        default 12
+
+    config EPAPER_BUSY_GPIO
+        int "EPAPER BUSY GPIO"
+        range 0 21
+        default 13
+
+    config EPAPER_SPI_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 2000000
+        default 1000000
+
+    config EPAPER_WIDTH
+        int "EPAPER width in pixels"
+        range 100 300
+        default 250
+
+    config EPAPER_HEIGHT
+        int "EPAPER height in pixels"
+        range 100 200
+        default 122
+
+    config EPAPER_REFRESH_MS
+        int "Refresh interval in ms"
+        range 1000 60000
+        default 5000
+
+endmenu
