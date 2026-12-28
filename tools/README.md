@@ -57,6 +57,8 @@
 | `timer-check.py` | Python 3 + pyserial（解析定时器周期/计数） |
 | `oled-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `automation-check.py` | Python 3 + pyserial（解析 GPIO HIGH/LOW 状态） |
+| `m24c64-check.py` | Python 3 + pyserial（解析 M24C64 读写偏移） |
+| `mqtt-check.py` | Python 3 + pyserial（解析 MQTT 发布） |
 
 ## esp32-flash.sh
 
@@ -637,6 +639,30 @@ Round 23 的 `automation` 验证用：解析 `GPIO <引脚> HIGH|LOW`
 状态行，判定至少一次状态记录（同时出现 HIGH 与 LOW 时提示已
 观测到切换）。退出码：`0` 有状态（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
+
+## m24c64-check.py
+
+```sh
+python3 tools/m24c64-check.py --file m24-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/m24c64-check.py --file m24-log.txt
+python3 tools/m24c64-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 24 的 `m24c64` 验证用：解析 `M24C64 write|read offset <值>`
+行，判定至少一个 0..8191（64 KiB）的偏移。退出码：`0` 有合理
+偏移（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## mqtt-check.py
+
+```sh
+python3 tools/mqtt-check.py --file mqtt-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/mqtt-check.py --file mqtt-log.txt
+python3 tools/mqtt-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 24 的 `mqtt` 验证用：解析 `MQTT PUBLISH` 行，判定至少一次
+发布。退出码：`0` 有发布（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误。
 
 ## 边界
 
