@@ -13,6 +13,30 @@ TX 与 RX 共用同一控制器。音频任务读 RX 帧后经 UDP
 WiFi 以 STA 连接，连接成功后才启动 I2S 与音频任务。
 MQTT 为可选，当前实现只做 UDP。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| 采样率 | 16000 Hz | 固定宏 `SAMPLE_RATE_HZ` |
+| 帧大小 | 320 字节 | `FRAME_BYTES`，即 10 ms 音频 |
+| WiFi 连接超时 | 30000 ms | `xSemaphoreTake` 超时；占位 SSID 时打印超时并退出 |
+| UDP 对端 | `192.168.1.100:5000` | `CONFIG_AUDIO_NODE_PEER_IP` / `CONFIG_AUDIO_NODE_UDP_PORT` |
+| 数据格式 | 16 bit, 单声道, MSB | `I2S_STD_MSB_SLOT_DEFAULT_CONFIG` |
+
+音频任务读 RX 后先 `sendto` 再 `i2s_channel_write`；
+任一失败只打印警告并继续循环。WiFi 断开时
+`wifi_event_handler` 自动重连。
+
+### 故障排查
+
+- WiFi 连接超时：SSID/密码为占位值
+  `YOUR_SSID`/`YOUR_PASSWORD`；改成真实
+  配置后重新烧录。
+- UDP 无帧：确认对端 IP/端口与 WiFi
+  已连接；发送失败打印 `UDP send failed`。
+- 无声音：确认 MAX98357 DOUT 接线与
+  I2S 使能；麦克风 DIN 只读电平。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -28,10 +52,25 @@ UDP 对端默认 `192.168.1.100:5000`，可用
 `CONFIG_AUDIO_NODE_PEER_IP` / `CONFIG_AUDIO_NODE_UDP_PORT`
 修改。WiFi SSID/密码为占位值，须改成真实配置。
 
+### 接线要点
+
+- BCLK/WS 共享；DOUT 驱动 MAX98357，
+  DIN 读 INMP441。
+- WiFi STA 连接成功后才启动 I2S 与
+  音频任务；未连接时音频不启动。
+
 ## 预期行为
 
 烧录后连接 WiFi，随后音频任务以 16 kHz 采集、UDP 发送
 与本地播放；串口打印连接与启动日志。
+
+### 预期输出示例
+
+```text
+Got IP
+Streaming UDP audio to 192.168.1.100:5000
+Audio node ready: INMP441 DIN GPIO 17, MAX98357 DOUT GPIO 7, 16000 Hz/16-bit
+```
 
 ## 构建
 
@@ -53,6 +92,13 @@ idf.py flash monitor
 
 验证：确认 WiFi 连接、UDP 接收端收到帧；喇叭播放
 与麦克风采集对应。
+
+### 验证要点
+
+- WiFi 连接成功打印 `Got IP` 后启动
+  I2S；超时则改 SSID/密码。
+- UDP 接收端应收到 320 字节帧；本地
+  喇叭播放同一帧。
 
 ## 状态
 

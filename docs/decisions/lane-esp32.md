@@ -1216,3 +1216,43 @@ seven `##` sections. Build commands use relative paths;
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 68. Round 18 documentation deepening
+
+Evidence. `lora-sx1262` (single shared README at the
+parent level, covering sender and receiver), `i2s-test`,
+`audio-node`, `wifi-rssi`, `gnss-neo6m`, and `bno085`
+READMEs were deepened without code changes. Each still
+has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; deepening adds
+`###` subsections (key parameters/tuning, pin tables,
+command/register/decode tables, expected-output
+examples, troubleshooting) drawn from the existing
+`main.c`/`sx1262.c` and Kconfig defaults (SX1262
+command map, SF7/125 kHz/CR 4/5 and packet params;
+I2S 16-bit MSB mono and 256-sample pattern; audio-node
+320-byte frame and 30 s WiFi timeout; wifi-rssi
+P0=-40 dBm and n clamp 1.5-6.0; GNSS dual-core
+tasks and UBX sync; BNO085 register map and
+reset sequence). `git diff --stat` shows only the
+six README files changed (313 insertions, 13
+deletions — bno085 reformat of the existing
+`###` blocks).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (9 for lora-sx1262/i2s-test/audio-node, 7 for
+wifi-rssi, 10 for gnss-neo6m/bno085).
+
+## 69. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

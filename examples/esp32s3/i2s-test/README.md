@@ -12,6 +12,29 @@ WS 共享。采样率默认 16000 Hz、16 bit、单声道、MSB。
 启动先写测试图案到 TX，再读 RX，统计首样本匹配帧数；
 10 秒后继续循环读写并打印。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_I2S_TEST_SAMPLE_RATE_HZ` | 16000 | 范围 8000–48000 |
+| `CONFIG_I2S_TEST_SELF_TEST_MS` | 10000 | 范围 1000–60000 |
+| 数据格式 | 16 bit, 单声道, MSB | `I2S_STD_MSB_SLOT_DEFAULT_CONFIG` |
+| 测试图案 | 256 个样本 `i * 257` | 写入 `w_buf`（2048 字节） |
+| 匹配判定 | 首样本 `r_buf[0..1]` 与 `test_pattern[0]` | 只统计首样本 |
+
+自验证循环以 10 ms 间隔写 TX、读 RX；10 秒后进入
+200 ms 间隔的循环打印。读失败时只跳过该轮，
+`frames` 计数只计成功读（`r_bytes >= 8`）。
+
+### 故障排查
+
+- 匹配数为 0：打印 `Self-test inconclusive`；
+  先确认 DOUT 与 DIN 短接、采样率一致。
+- `frames == 0`：读从未成功；查 BCLK/WS/DIN
+  接线与通道使能。
+- 短接后仍无匹配：检查 TX 写是否成功与
+  首样本字节序（小端组装）。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -24,10 +47,25 @@ WS 共享。采样率默认 16000 Hz、16 bit、单声道、MSB。
 自验证需要把 DOUT 与 DIN 短接。采样率默认 16000 Hz，
 自验证时长默认 10000 ms。
 
+### 接线要点
+
+- BCLK/WS 由主模式控制器共享；DOUT/DIN
+  短接时 TX 输出直接回读。
+- 短接只是自验证手段；拆开后读数随
+  外部信号变化。
+
 ## 预期行为
 
 烧录后串口打印配置，随后打印 `Self-test: N/N frames
 matched`；若短接正确，匹配数应大于 0。
+
+### 预期输出示例
+
+```text
+I2S duplex: BCLK 5, WS 6, DOUT 7, DIN 17, 16000 Hz
+Self-test: 42/42 frames matched (DOUT shorted to DIN)
+Read 2048 bytes, first sample 0
+```
 
 ## 构建
 
@@ -49,6 +87,13 @@ idf.py flash monitor
 
 验证：把 DOUT 与 DIN 短接，确认自验证匹配数大于 0；
 拆开短接后读数应随外部信号变化。
+
+### 验证要点
+
+- 10 秒自验证后打印匹配数；大于 0 表示
+  短接回路工作。
+- 拆开短接后进入 200 ms 循环打印首样本；
+  读数应随外部信号变化。
 
 ## 状态
 

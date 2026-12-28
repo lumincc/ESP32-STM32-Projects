@@ -15,17 +15,63 @@ STA 只做扫描不连接。扫描任务用 `esp_wifi_scan_start` /
 `d = 10^((P0 - RSSI) / (10 * n))`。HTTP 任务用 lwIP socket
 在端口 80 提供网页表格，每 5 秒刷新一次扫描结果。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_WIFI_RSSI_AP_SSID` | `lane-esp32-rssi` | 热点 SSID |
+| `CONFIG_WIFI_RSSI_AP_PASSWORD` | `rssi-demo-2026` | 演示密码，须改成自己的密码 |
+| `CONFIG_WIFI_RSSI_AP_CHANNEL` | 1 | 范围 1–13 |
+| `CONFIG_WIFI_RSSI_SCAN_INTERVAL_MS` | 5000 | 范围 1000–60000 |
+| `CONFIG_WIFI_RSSI_CALIB_DISTANCE_M` | 2 | 范围 1–20；标定距离 |
+| 标定时长 | 10000 ms，每 1 秒采样 | 取最强 RSSI 平均 |
+| `P0` | −40 dBm | 1 m 参考 RSSI |
+| `n` 钳制 | 1.5–6.0 | 无 AP 时默认 n=3.0 |
+
+### 距离估计公式
+
+- 标定：`n = (P0 − avg_RSSI) / (10 × log10(d))`，
+  其中 `d` 为标定距离；`d > 1` 才拟合。
+- 估计：`d = 10^((P0 − RSSI) / (10 × n))`。
+- AP 列表上限 `MAX_APS` 32；扫描失败打印
+  `Scan failed`。
+
+### 故障排查
+
+- 无 AP：`Calibration skipped: no APs seen; using n=3.0`；
+  先确认周围有 AP，再查扫描。
+- 网页无表格：HTTP 监听失败打印
+  `HTTP bind/listen failed`；先查端口 80
+  与 AP 是否启动。
+- 距离估计偏：标定距离与实际放置距离
+  不符时，改 `CONFIG_WIFI_RSSI_CALIB_DISTANCE_M`
+  后重新烧录。
+
 ## 接线
 
 不需要外部器件。热点 SSID 默认 `lane-esp32-rssi`，密码默认
 `rssi-demo-2026`——这是演示值，不是默认/厂商凭证；请在
 `sdkconfig.defaults` 或 `menuconfig` 中改成自己的密码后再用。
 
+### 接线要点
+
+- APSTA 模式：AP 只供网页访问，STA 只
+  扫描不连接；不需要外接器件。
+
 ## 预期行为
 
 烧录后串口先打印 10 秒标定结果（如 `path-loss exponent
 n=2.85`），随后每 5 秒打印每个 AP 的 SSID/BSSID/RSSI 与
 估计距离。连接热点后打开 `http://192.168.4.1/` 查看网页。
+
+### 预期输出示例
+
+```text
+APSTA ready: hotspot "lane-esp32-rssi" on channel 1
+Calibration done: avg RSSI -52.0 dBm at 2 m -> path-loss exponent n=2.85
+AP MyWifi BSSID 11:22:33:44:55:66 RSSI -52 dBm est 2.0 m
+HTTP server listening on port 80
+```
 
 ## 构建
 
@@ -47,6 +93,13 @@ idf.py flash monitor
 
 验证：连接热点、打开网页确认 AP 表格与串口扫描一致；
 在标定距离放置设备时估计距离应接近标定距离。
+
+### 验证要点
+
+- 10 秒标定后打印 `n`；随后每 5 秒
+  打印 AP 表与估计距离。
+- 网页表格与串口扫描一致；标定距离
+  放置时估计距离接近标定距离。
 
 ## 状态
 
