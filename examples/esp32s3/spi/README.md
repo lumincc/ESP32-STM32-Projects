@@ -15,6 +15,28 @@
 打印结果。关键参数:模式 0、SPI2、1 MHz、CS GPIO 10、测试
 间隔默认 5000 ms。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_SPI_CLOCK_HZ` | 1000000 | 范围 100000–16000000 |
+| `CONFIG_SPI_TEST_INTERVAL_MS` | 5000 | 范围 1000–60000 |
+| 测试模式 | 16 字节 | `00 01 02 03 55 AA FF 10 20 30 40 50 6A 96 DE AD` |
+| 总线 | SPI2, 模式 0 | `max_transfer_sz` 64 |
+
+`run_self_test` 以 `length` 与 `rxlength` 各 128 bits
+同时收发；逐字节比对，`mismatches == 0` 时打印
+`Loopback OK`，否则打印 mismatch 并注明 INCONCLUSIVE。
+
+### 故障排查
+
+- mismatch：先确认 MOSI（GPIO 11）接 MISO
+  （GPIO 9）跳线；无跳线时读数是开路
+  MISO 的读数，记 INCONCLUSIVE。
+- 无 `Loopback OK`：查 CS 与时钟；
+  先降 SPI 时钟排查时序。
+- 无自检日志：启动行应打印引脚与频率。
+
 ## 接线
 
 不需要外部器件即可构建和运行自检;要得到"回环 OK"结果,需要
@@ -35,6 +57,11 @@
 Configuration* 里改引脚、频率或间隔,或直接编辑
 `sdkconfig.defaults`。
 
+### 接线要点
+
+- 跳线 MOSI（GPIO 11）→ MISO（GPIO 9）；
+  CS 单独拉低。
+
 ## 预期行为
 
 烧录后,每 5000 ms 打印一次自检,例如:
@@ -46,6 +73,15 @@ I (xxx) spi_loopback: Loopback OK: RX matches TX (MOSI wired to MISO)
 ```
 
 无跳线时打印 mismatch 行并注明 INCONCLUSIVE。
+
+### 预期输出示例
+
+```text
+SPI2 self-test: MOSI GPIO 11, MISO GPIO 9, SCK GPIO 12, CS GPIO 10, 1000000 Hz
+TX: 00 01 02 03 ... (16 bytes)
+RX: 00 01 02 03 ... (16 bytes)
+Loopback OK: RX matches TX (MOSI wired to MISO)
+```
 
 ## 构建
 
@@ -67,6 +103,11 @@ idf.py flash monitor
 
 验证:接上 MOSI 到 MISO 跳线后,日志应打印 `Loopback OK`;断开
 跳线后应打印 mismatch。
+
+### 验证要点
+
+- 接跳线时打印 `Loopback OK`；断开
+  时打印 mismatch。
 
 ## 状态
 

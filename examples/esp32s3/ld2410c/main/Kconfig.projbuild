@@ -1,0 +1,61 @@
+menu "LD2410C mmWave Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config LD2410C_UART_PORT
+        int "UART port number"
+        range 0 2
+        default 1
+        help
+            UART port for the LD2410C module.
+
+    config LD2410C_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 21
+        default 6
+        help
+            GPIO number for the UART transmit line.
+
+    config LD2410C_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 21
+        default 5
+        help
+            GPIO number for the UART receive line.
+
+    config LD2410C_BAUD
+        int "UART baud rate"
+        range 9600 115200
+        default 115200
+        help
+            UART baud rate. LD2410C default output is 115200.
+
+    config LD2410C_HEARTBEAT_MS
+        int "Heartbeat interval in ms"
+        range 1000 60000
+        default 5000
+        help
+            Interval between heartbeat status prints.
+
+    config LD2410C_OLED_ENABLED
+        bool "Enable optional SSD1306 OLED display"
+        default n
+        help
+            Show moving/still energy bars on an SSD1306 OLED
+            (SDA GPIO 8, SCL GPIO 9, address 0x3C) on state changes.
+
+    config LD2410C_OLED_SDA_GPIO
+        int "OLED I2C SDA GPIO number"
+        range 0 21
+        default 8
+        help
+            I2C SDA pin for the optional OLED.
+
+    config LD2410C_OLED_SCL_GPIO
+        int "OLED I2C SCL GPIO number"
+        range 0 21
+        default 9
+        help
+            I2C SCL pin for the optional OLED.
+
+endmenu

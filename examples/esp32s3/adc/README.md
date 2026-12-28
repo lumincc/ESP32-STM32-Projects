@@ -14,6 +14,31 @@
 关键参数:ADC1 通道 0(对应 GPIO 1)、12 dB 衰减、默认 1 秒
 采样间隔。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_ADC_GPIO` | 1 | ADC1 通道 0（`ADC1_GPIO1_CHANNEL`）；代码只支持 GPIO 1 |
+| `CONFIG_ADC_INTERVAL_MS` | 1000 | 范围 100–60000 |
+| 衰减 | 12 dB | `ADC_ATTEN_DB_12`，`ADC_BITWIDTH_DEFAULT` |
+| 校准 | 曲线拟合 → 直线拟合 | 两者都失败时打印 `eFuse not burnt` |
+
+`calibration_init` 先试曲线拟合，失败再试直线拟合；
+都失败时只打印原始值（`uncalibrated`）。改
+`CONFIG_ADC_GPIO` 为非 1 时编译报错——本实例只接
+GPIO 1。
+
+### 故障排查
+
+- 无电压（只打印 raw）：eFuse 未烧录
+  时跳过软件校准；先查校准日志。
+- 数值不变：确认信号电压接 GPIO 1
+  且信号地共地；改变输入电压时
+  数值应随之变化。
+- 编译报错：`CONFIG_ADC_GPIO` 只支持
+  1；改其他引脚需改代码中的
+  `ADC_UNIT`/`ADC_CHANNEL` 映射。
+
 ## 接线
 
 需要外部器件:一个电压源或传感器输出。
@@ -28,6 +53,11 @@
 原始值。用 `idf.py menuconfig` 在 *ADC Configuration* 里改采样
 间隔,或直接编辑 `sdkconfig.defaults`。本实例只接 GPIO 1。
 
+### 接线要点
+
+- 信号电压接 GPIO 1，信号地共地；
+  只接 GPIO 1（ADC1 通道 0）。
+
 ## 预期行为
 
 烧录后,每 1 秒打印一行,例如:
@@ -37,6 +67,14 @@ I (xxx) adc: GPIO 1: raw 1234, 1650 mV
 ```
 
 未校准时打印 `GPIO 1: raw 1234 (uncalibrated)`。
+
+### 预期输出示例
+
+```text
+ADC calibration ready
+Reading GPIO 1 (ADC1 channel 0) every 1000 ms
+GPIO 1: raw 1234, 1650 mV
+```
 
 ## 构建
 
@@ -58,6 +96,12 @@ idf.py flash monitor
 
 验证:串口每秒打印一行原始值/电压;改变输入电压时数值随之
 变化。
+
+### 验证要点
+
+- 每秒打印一次；校准可用时打印
+  毫伏，未校准时打印 `uncalibrated`。
+- 改变输入电压时数值随之变化。
 
 ## 状态
 
