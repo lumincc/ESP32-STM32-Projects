@@ -39,6 +39,29 @@ NVS、netif 和事件循环,注册 `WIFI_EVENT` 与 `IP_EVENT` 处理器,
 - 连接失败：打印 `Socket connect failed`
   后 4 秒重试；先查端口与主机。
 
+### 连接与请求语义与边界
+
+- 断开事件计数 `retry_count++`；当
+  `CONFIG_WIFI_MAX_RETRY >= 0` 且
+  `retry_count > CONFIG_WIFI_MAX_RETRY` 时
+  打印 `stop reconnecting` 并给 `ip_sem`，
+  `app_main` 的 30 秒等待随即被唤醒并
+  继续启动 `http_get_task`。拿 IP 时
+  `retry_count` 复位为 0。
+- `http_get_task` 用 `AF_INET`/`SOCK_STREAM`
+  提示调 `getaddrinfo`，只用 `res` 的首条
+  记录；请求固定 256 字节缓冲、HTTP/1.0
+  且 `Host` 带端口。`SO_RCVTIMEO` 设为
+  5 秒；响应逐 64 字节 `read` 后 `putchar`
+  原样打印，`r > 0` 时循环，结束后等
+  10 秒再重复。DNS 与套接字分配失败等
+  1 秒，连接/发送/超时设置失败等 4 秒。
+- WiFi 频道硬编码为 1，认证方式为
+  `WPA2_PSK`；`CONFIG_WIFI_HTTP_PORT` 为
+  字符串配置。`app_main` 只在信号量
+  30 秒超时时返回，未连接时不启动 HTTP
+  任务。
+
 ## 接线
 
 不需要外部器件;需要一个可接入的 WiFi AP。真实 SSID 与密码由

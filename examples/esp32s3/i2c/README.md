@@ -48,6 +48,23 @@ kHz),然后循环里用 `i2c_master_probe` 逐个探测地址 0x20 到
 - 内部上拉已启用；外部上拉过多时
   先查总线负载。
 
+### 扫描循环语义与边界
+
+- `scan_bus` 从 `SCAN_MIN_ADDR` 0x20 到
+  `SCAN_MAX_ADDR` 0x7F 逐地址（共 96 个）
+  调用 `i2c_master_probe`；`ret != ESP_OK`
+  时直接跳过，不区分超时与 NACK；命中
+  只打印地址并计数，汇总时 `found == 0`
+  打印 `No devices found`，否则打印
+  `Scan complete`。
+- `PROBE_TIMEOUT_MS` 为 50，单轮最坏
+  耗时约 96 × 50 ms；扫描间隔
+  `CONFIG_I2C_SCAN_INTERVAL_MS` 在每轮
+  `scan_bus` 返回后才延迟，不含扫描
+  耗时。`app_main` 只创建总线，不创建
+  设备句柄；`glitch_ignore_cnt` 为 7，
+  内部上拉已启用。
+
 ## 接线
 
 不需要外部器件即可构建和运行扫描;有 I2C 器件时按其手册接线。

@@ -40,6 +40,34 @@ NimBLE 端口,注册 GAP 设备名,添加一个 GATT 服务(UUID 0x1234)
 - 无 Notify：本实例只支持 Read；
   订阅无意义。
 
+### 广播与特征语义与边界
+
+- `chr_access` 只处理
+  `BLE_GATT_ACCESS_OP_READ_CHR`，返回固定
+  字符串 `"lane-esp32"`（不随配置变化）；
+  其余操作返回 `BLE_ATT_ERR_UNLIKELY`。
+  特征标志只含 `BLE_GATT_CHR_F_READ`，
+  无 Notify 或写。
+- `start_advertising` 用
+  `ble_svc_gap_device_name()`，为空时回退
+  `CONFIG_BLE_DEVICE_NAME`；广播数据含
+  appearance 0x0200 与 LE peripheral 角色，
+  扫描响应含设备地址与 500 ms 间隔。
+  `adv_params` 的 `itvl_min` 500 ms、
+  `itvl_max` 510 ms，连接模式为
+  `BLE_GAP_CONN_MODE_UND`、发现模式为
+  `BLE_GAP_DISC_MODE_GEN`，持续时间为
+  `BLE_HS_FOREVER`，且不注册连接事件
+  回调（`NULL`），连接与断开不处理。
+- `on_stack_sync` 先 `ble_hs_util_ensure_addr`、
+  再 `ble_hs_id_infer_auto` 与
+  `ble_hs_id_copy_addr`，任一步失败直接
+  返回；`on_stack_reset` 只打印原因。
+  NVS 初始化失败时若为 `ESP_ERR_NVS_NO_FREE_PAGES`
+  或 `ESP_ERR_NVS_NEW_VERSION_FOUND` 则
+  先擦除再重试；`gatt_register_cb` 的默认
+  分支 `assert(0)`。
+
 ## 接线
 
 不需要外部器件。手机或电脑的 BLE 扫描工具能看到广播。
