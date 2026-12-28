@@ -139,3 +139,52 @@ XY-MD02 / 单脉冲测速传感器未确认），未烧录任何实例固件；`
 实际扫描因权限未执行；`spi-frame-check` 仅用合成帧。真实 Wi-Fi 扫描、
 I2C 0x68 应答与 SPI 光流帧均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 8 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r8`（从 `origin/main` `39dcf1b` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 15. I2C 0x68 RTC 探测已覆盖
+
+Evidence. Round 7 已扩展的 `i2c-probe.sh --address` 覆盖 DS3231
+（地址 0x68）探测：回归 `--bus 0 --address 0x68 --probe` 判定
+`NOT present`（exit 1，宿主总线无该模组）；`--address 0x50 --probe`
+判定 `present`（exit 0）。无缺口，无需新脚本。
+Verdict. VERIFIED
+
+### 16. ADC 采样缺口已补
+
+Evidence. 复核发现无 ADC 采样脚本：宿主无 ADC，板端采样经串口
+输出。新增 `tools/adc-sample.py`（默认 dry-run；`--file` 离线解析、
+`--port` 实时收集 `ADC ... <整数>` 行并报告 min/max/mean）。
+dry-run `exit:0`；合成日志 3 个采样 `PASS … (min=1024, max=4095,
+mean=2389.0)`（exit 0）；空日志 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 17. USB HID 枚举缺口已补
+
+Evidence. 复核发现无 USB HID 枚举脚本：`lsusb` / `usbdev2` /
+`hid` 均缺失、`/dev/hid*` 不存在，但 `/sys/bus/usb/devices` 可读。
+新增 `tools/usb-hid-enumerate.py`（默认 dry-run；只读 sysfs，
+列 `bInterfaceClass` 为 03 的接口）。dry-run `exit:0`；实际枚举
+`HID devices found: 0`（exit 0，宿主无 HID 设备，预期）；
+`--require` 时 `exit:1`。
+Verdict. VERIFIED
+
+### 18. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。`esp32-flash.sh`、
+`esp32-monitor.sh`、`stm32-flash.sh`、`serial-echo-check.py --dry-run`、
+`ble-scan.py --dry-run`、`i2c-probe.sh --bus 0`、`wifi-scan.sh --iface wlo1`、
+`spi-frame-check.py --check-mode --dry-run` 全部 dry-run `exit:0`。
+Verdict. VERIFIED
+
+### 19. Round 8 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 8 目标模组（DS3231 / NTC 10kΩ /
+电位器 / F411 板 / SCD41 未确认），未烧录任何实例固件；`adc-sample`
+仅用合成日志；`usb-hid-enumerate` 仅枚举宿主（0 个 HID 设备）。
+真实 RTC 0x68 应答、板端 ADC 采样与 HID 键盘枚举均未实测。
+Verdict. INCONCLUSIVE

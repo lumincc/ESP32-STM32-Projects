@@ -16,6 +16,8 @@
 | `i2c-probe.sh` | `i2cdetect`（Linux i2c 总线） |
 | `wifi-scan.sh` | `iw`（Linux 无线接口）；实际扫描需 root / 特权 |
 | `spi-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `adc-sample.py` | Python 3 + pyserial（从串口输出收集 ADC 采样） |
+| `usb-hid-enumerate.py` | Python 3（读 `/sys/bus/usb/devices`，无需 `lsusb`） |
 
 ## esp32-flash.sh
 
@@ -106,6 +108,30 @@ python3 tools/spi-frame-check.py --file capture.hex --check-mode
 Round 7 的 `pmw3901` 验证用：校验捕获的 SPI 数据帧形状
 （默认 12 字节、`--check-mode` 要求首字节 0x00），不触硬件。
 退出码：`0` OK、`1` 形状不符、`2` 参数 / 文件错误。
+
+## adc-sample.py
+
+```sh
+python3 tools/adc-sample.py --port /dev/ttyUSB0 --dry-run     # 默认：打印采集意图
+python3 tools/adc-sample.py --port /dev/ttyUSB0 --duration 5 # 实际从串口收集采样
+python3 tools/adc-sample.py --file serial-log.txt            # 离线解析串口日志
+```
+
+Round 8 的 `adc-ntc` / `dma-pwm` 验证用：解析含 `ADC ... <整数>`
+的串口行，报告采样数与 min/max/mean。退出码：`0` 有采样（PASS）、
+`1` 无采样（FAIL）、`2` 端口 / 文件错误。`--dry-run` 不开端口。
+
+## usb-hid-enumerate.py
+
+```sh
+python3 tools/usb-hid-enumerate.py --dry-run   # 默认：打印扫描意图
+python3 tools/usb-hid-enumerate.py             # 实际枚举 HID 设备（只读 sysfs）
+python3 tools/usb-hid-enumerate.py --require   # 无 HID 设备时以 exit 1 报错
+```
+
+Round 8 的 `hid-keyboard` 验证用：遍历 `/sys/bus/usb/devices`，
+列出 `bInterfaceClass` 为 03 的接口及 vendor/product。无
+`lsusb` 时亦可使用；`--dry-run` 不扫描。
 
 ## 边界
 
