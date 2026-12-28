@@ -47,6 +47,25 @@ STA 只做扫描不连接。扫描任务用 `esp_wifi_scan_start` /
   不符时，改 `CONFIG_WIFI_RSSI_CALIB_DISTANCE_M`
   后重新烧录。
 
+### 扫描与网页语义与边界
+
+- `calibrate` 每轮只取最强 RSSI 参与平均，
+  `elapsed` 按 `CALIB_SAMPLE_MS` 累加而非实测
+  耗时，所以实际采样轮数约 10 次，扫描慢时更少。
+  标定距离 `d <= 1` 时 `path_loss_n` 保持默认
+  3.0，但仍打印 `Calibration done`；`n` 钳制
+  1.5–6.0，`samples == 0` 时跳过标定。
+- `run_scan` 同步扫描，`num > 32` 时截断为
+  `MAX_APS` 32；`esp_wifi_scan_get_ap_records`
+  失败或 `num == 0` 时 `ap_count` 置 0。`scan_task`
+  与 `http_server_task` 共用全局 `ap_list` /
+  `ap_count`，无互斥；网页显示的是最近一次扫描。
+- HTTP 只读请求头 256 字节并忽略返回值；
+  页面缓冲 4096 字节，行数受 `off < sizeof(page)
+  - 200` 限制；`listen` backlog 3，绑定
+  `INADDR_ANY`，应答为 `HTTP/1.0`。STA 侧只
+  配置模式，不设置 STA 连接配置。
+
 ## 接线
 
 不需要外部器件。热点 SSID 默认 `lane-esp32-rssi`，密码默认

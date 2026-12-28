@@ -35,6 +35,24 @@ WS 共享。采样率默认 16000 Hz、16 bit、单声道、MSB。
 - 短接后仍无匹配：检查 TX 写是否成功与
   首样本字节序（小端组装）。
 
+### 自验证语义与边界
+
+- 测试图案是 256 个 `int16_t` 样本 `i * 257`；
+  `i` 较大时乘积超过 32767，`(int16_t)` 截断为
+  负值。`w_buf` 为 2048 字节，但只用 `memcpy`
+  写入前 512 字节，剩余字节未初始化；每次
+  `i2s_channel_write` 仍写满 2048 字节。
+- 匹配判定只看首样本：读回的 `r_buf[0] | (r_buf[1]
+  << 8)`（小端）与 `test_pattern[0]`（即 0）比较；
+  其余样本不参与判定。`frames` 只计
+  `r_bytes >= 8` 的成功读；`matches == 0` 或
+  `frames == 0` 时打印 `Self-test inconclusive`。
+- 自验证时长用 `esp_timer_get_time()`（微秒）
+  与 `CONFIG_I2S_TEST_SELF_TEST_MS * 1000` 比较；
+  循环每 10 ms 写一次、读一次。写失败时
+  `ESP_ERROR_CHECK` 直接中止；进入后续 200 ms
+  循环后只打印首样本，`r_bytes < 2` 时记 0。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
