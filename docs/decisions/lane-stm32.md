@@ -264,3 +264,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — MPU9250 availability w
 
 Evidence. No flash or reset command was run. No DHT22 or MPU9250 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 12 — audio and display batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r12 origin/main` from `6f12ad4e64afe64f4ea227f4cf36ed3a33ceae2b` (Merge PR #21). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present. `Middlewares/ST/STM32_USB_Host_Library` initialized (d013fac0f8b97e8316a79ef946a7dbab4ef4431d) but contains no RNDIS class, so the host layer uses HAL HCD directly.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## rndis build
+
+Evidence. `cmake -S examples/stm32f4/rndis -B build/rndis -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/rndis` finished with `[100%] Built target rndis`. `file build/rndis/rndis` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 45520, data 9, bss 2164, dec 47693`. HAL HCD on USB_OTG_FS (PA11/PA12, GPIO_AF10_OTG_FS, embedded PHY, EP0 64 bytes); connect/disconnect callbacks reported over USART2 PA2/PA3 at 115200. `HAL_HCD_MODULE_ENABLED` added to shared `stm32f4xx_hal_conf.h`. Packet-level RNDIS/NDIS handling is out of scope (lrndis upstream not included).
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — BlackPill board availability was not confirmed, and flashing/USB enumeration were not run.
+
+## ec600k build
+
+Evidence. `cmake -S examples/stm32f4/ec600k -B build/ec600k -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ec600k` finished with `[100%] Built target ec600k`. `file build/ec600k/ec600k` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26436, data 9, bss 1172, dec 27617`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 115200 for EC600K AT commands; USART2 PA2/PA3 (GPIO_AF7_USART2) at 9600 for XY-MD02 RS485 Modbus-style query.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — EC600K module and SIM availability were not confirmed, and flashing/AT/RS485 traffic were not run.
+
+## Flashing and reset (Round 12)
+
+Evidence. No flash or reset command was run. No USB host or EC600K/XY-MD02 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
