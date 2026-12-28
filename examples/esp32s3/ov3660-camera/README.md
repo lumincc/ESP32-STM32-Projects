@@ -26,6 +26,42 @@ UART 控制采集与帧率目标。
 JPEG/DVP；`fps` 命令只记录目标，不重新配置
 传感器。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_OV3660_HRES` / `_VRES` | 640 / 480 | 帧缓冲 `FRAME_BUF_MAX` 固定 640×480；改分辨率需同步改缓冲上限 |
+| `CONFIG_OV3660_UART_BAUD` | 115200 | UART1 控制口；范围 9600–115200 |
+| `CONFIG_OV3660_REPORT_INTERVAL_MS` | 1000 | 主循环帧计数打印间隔；范围 100–10000 |
+| XCLK | 20000000 Hz | DVP 配置固定 |
+| `dma_burst_size` | 64 | DVP DMA 配置 |
+| SCCB | 100000 Hz, 地址 0x3C | 探查芯片 ID |
+
+### UART 命令表
+
+| 命令 | 效果 |
+| --- | --- |
+| `start` | `esp_cam_ctlr_start`，开始采集 |
+| `stop` | `esp_cam_ctlr_stop`，停止采集 |
+| `fps N`（1–30） | 只记录目标帧率；传感器格式未重新配置 |
+| `status` | 打印 running / frames / target_fps |
+
+命令以 `strncmp` 匹配前几字符；每条命令回显
+到 UART。默认目标帧率 15 fps，实际帧率由
+传感器格式决定。
+
+### 故障排查
+
+- 无帧：检查 DVP 引脚与传感器是否已配置为
+  JPEG 输出；JPEG 格式寄存器表未写入，
+  依赖传感器预配置。
+- SCCB ID 不符：打印 `Unexpected chip ID`；
+  确认地址 0x3C 与 SDA/SCL 引脚。
+- 帧缓冲分配失败：`esp_cam_ctlr_alloc_buffer`
+  失败时打印 `Frame buffer allocation failed` 并退出。
+- `fps` 无效：只记录目标值，不重新配置
+  传感器；不要期待实际帧率变化。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -54,6 +90,12 @@ JPEG/DVP；`fps` 命令只记录目标，不重新配置
 UART 默认端口 1、115200 波特率。OV3660 模组
 可用性未确认。
 
+### 引脚冲突提示
+
+DVP 8 位数据线与 PCLK/DE/VSYNC/XCLK 共 12
+个引脚；若板上已有占用，改 `CONFIG_OV3660_*_GPIO`
+后重新构建。SCCB 与 DVP 共用同一模组供电。
+
 ## 预期行为
 
 烧录后串口打印 SCCB 芯片 ID 与
@@ -62,6 +104,16 @@ UART 默认端口 1、115200 波特率。OV3660 模组
 主循环每 1 秒打印帧计数。发送 `stop` 停止采集；
 `status` 打印运行状态。帧率目标默认 15 fps，
 实际帧率由传感器格式决定。
+
+### 预期输出示例
+
+```text
+SCCB chip ID hi 0x36 lo 0x60 => 0x3660
+OV3660 identified
+OV3660 DVP JPEG capture ready: 640x480, XCLK 20 MHz, SCCB GPIO 4/5. Send 'start' on UART.
+Frame 1: received 24576 bytes
+Frames=1, running=1, target_fps=15
+```
 
 ## 构建
 
@@ -84,6 +136,15 @@ idf.py flash monitor
 验证：确认 SCCB ID 为 0x36/0x60、发送 `start`
 后帧计数增长；若无帧，检查 DVP 引脚与传感器
 是否已配置为 JPEG 输出。
+
+### 验证要点
+
+- 启动先做 SCCB 探查；ID 为 0x3660 才
+  打印 `OV3660 identified`。
+- 发送 `start` 后每帧打印 `received_size`；
+  `stop` 后计数停止。
+- `fps` 只记录目标；实际帧率由传感器
+  预配置决定。
 
 ## 状态
 
