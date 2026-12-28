@@ -55,3 +55,9 @@ Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
 Evidence. lane-esp32 提交 `52ada84`（基于 `4fc6a80`），19 个文件：`spi`（回环自检）、`wifi`（占位 SSID/密码 + HTTP GET）、`ble`（NimBLE 广播）。Lead 合并后复跑三个 `idf.py build`，均 exit 0 且零 warning。
 
 Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证；wifi 用占位凭据）。
+
+## Round 6 — lane-stm32 (PR #3, 2026-12-28)
+
+Evidence. PR #3 https://github.com/lumincc/ESP32-STM32-Projects/pull/3, branch `lumin/lane-stm32-r6` cut from origin/main `e58b451`, commit `9e34e76` (11 files: bmp388 and lis3dsh-spi, all in exclusive paths). Parent re-verified builds in the lane worktree: bmp388 `[100%] Built target`, ELF ARM text 51360, data 9, bss 1188; lis3dsh-spi `[100%] Built target`, ELF ARM text 36108, data 9, bss 1188 — matching PR claims. Toolchain confirmed: arm-none-eabi-gcc 16.2.0, openocd 0.12.0, SDK `$HOME/stm32-hal/STM32CubeF4`; st-flash NOT FOUND. PR merged via `gh pr merge` (merge commit `8cd6451`, 2026-12-28T11:20:49Z).
+
+Verdict. VERIFIED (build only); INCONCLUSIVE (hardware: BMP388 availability, chip ID, WHO_AM_I, axis/pressure readings not run; no flash/reset).
