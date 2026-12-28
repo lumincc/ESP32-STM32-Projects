@@ -565,3 +565,41 @@ Evidence. 未运行：本机无 Round 16 目标模组（HC-SR04 /
 BH1750 未确认），未烧录任何实例固件；两个新脚本仅用
 合成文件。真实 HC-SR04 距离与 BH1750 光强均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 17 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r17`（从 `origin/main` `7c80d1f` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 60. INA219 电流缺口已补
+
+Evidence. 复核发现无 INA219 读取脚本。新增
+`tools/ina219-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `INA219 current … bus …` 完整读数）。
+dry-run `exit:0`；合成完整读数 `PASS`（exit 0）；不完整
+`FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。I2C 地址
+探测仍由 `i2c-probe.sh --address 0x40` 覆盖。
+Verdict. VERIFIED
+
+### 61. YL69 湿度缺口已补
+
+Evidence. 复核发现无 YL69 湿度脚本。新增
+`tools/yl69-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `YL69 moisture <值>%` 在 0..100 % 内）。
+dry-run `exit:0`；合成 2 读数 `PASS … (min=38.0%, max=42.5%)`
+（exit 0）；150 % `FAIL`（exit 1）。ADC 原始采样由
+`adc-sample.py` 覆盖。
+Verdict. VERIFIED
+
+### 62. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 32
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 63. Round 17 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 17 目标模组（INA219 /
+YL69 未确认），未烧录任何实例固件；两个新脚本仅用
+合成文件。真实 INA219 电流与 YL69 湿度均未实测。
+Verdict. INCONCLUSIVE
