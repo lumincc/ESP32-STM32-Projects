@@ -582,3 +582,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — LCD and potentiometer 
 
 Evidence. No flash or reset command was run. No L293D, seven-segment display, or LCD hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 26 — json and one-net batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r26` cut from `origin/main` `5c41098d78ae0553d7f3e2f72f3091125f7355fb` (Merge PR #63). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## json build
+
+Evidence. `cmake -S examples/stm32f4/json -B build/json -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/json` finished with `[100%] Built target json`. `file build/json/json` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 28052, data 9, bss 1100, dec 29161`. USART2 PA2/PA3 (GPIO_AF7_USART2) at 115200; line-based `"temp"` extraction and generated `{"temp":NNNNN}` reply, no external hardware.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — serial behavior was not flashed or observed.
+
+## one-net build
+
+Evidence. `cmake -S examples/stm32f4/one-net -B build/one-net -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/one-net` finished with `[100%] Built target one-net`. `file build/one-net/one-net` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26044, data 9, bss 1172, dec 27225`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 115200 for Wi-Fi AT and OneNET TCP, USART2 PA2/PA3 at 115200 for console passthrough.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — OneNET account and Wi-Fi module availability were not confirmed, and flashing/publishing were not run.
+
+## Flashing and reset (Round 26)
+
+Evidence. No flash or reset command was run. No Wi-Fi module hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
