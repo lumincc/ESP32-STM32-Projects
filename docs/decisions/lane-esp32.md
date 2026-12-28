@@ -224,3 +224,44 @@ operator actions under the read-only board rule.
 Verdict. INCONCLUSIVE. SPI loopback, WiFi connection + HTTP GET
 (with placeholder credentials), and BLE advertising are build-only
 claims until an operator flashes and observes each board.
+
+# lane-esp32 — Round 5 decisions
+
+Baseline: `git reset --hard main` on branch `lumin/lane-esp32`
+(`HEAD` before this commit: `d952b5a` — "Integrate lane-esp32
+round 4"). Documentation only — no code changes. Standard:
+`docs/project-context/doc-standard.md` (purpose, principle,
+wiring, expected behaviour, build, flashing & verification,
+status; relative paths, no lane worktree absolute paths).
+
+## 14. README completeness for the six Round 1/3 instances
+
+Evidence. Each of `examples/esp32s3/blink/README.md`,
+`uart-echo/README.md`, `gpio-interrupt/README.md`,
+`pwm/README.md`, `adc/README.md`, and `i2c/README.md` now has
+exactly the seven `##` sections required by the standard:
+目的、原理、接线、预期行为、构建、烧录与验证、状态. Build
+commands use relative paths (`cd examples/esp32s3/<name>` then
+`source ~/esp/esp-idf/export.sh` and `idf.py build`); `grep`
+for `home/lumin/orca` in these READMEs found no absolute lane
+paths. `git diff --stat` shows only these 6 README files changed
+(327 insertions, 107 deletions); no `.c`, `CMakeLists.txt`,
+`Kconfig.projbuild`, or `sdkconfig.defaults` files were touched.
+uart-echo's verification section cites
+`tools/serial-echo-check.py`. `git ls-files` contains no `build/`
+or generated `sdkconfig` entries; local `build/` trees for the
+six instances were deleted, and `git check-ignore` confirms
+`build/` is ignored by `.gitignore` (`**/build/`).
+
+Verdict. VERIFIED (documentation completeness only). Hardware
+behaviour for all six instances remains INCONCLUSIVE; no
+`idf.py flash`, `idf.py monitor`, or reset was run in this round.
+
+## 15. Generated artifacts excluded
+
+Evidence. `git status` after cleanup shows only the 6 README
+modifications (plus this decision file). `build/` and generated
+`sdkconfig` files are absent from the working tree for the six
+instances.
+
+Verdict. VERIFIED (repository hygiene for this commit).
