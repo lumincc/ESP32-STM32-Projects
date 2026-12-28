@@ -841,3 +841,40 @@ Evidence. 未运行：本机无 Round 23 目标模组（OLED 未确认；
 自动化为板载 GPIO），未烧录任何实例固件；两个新脚本仅用
 合成文件。真实 OLED 帧与 GPIO 切换均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 24 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r24`（从 `origin/main` `d8f6d58` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 90. M24C64 读写缺口已补
+
+Evidence. 复核发现无 M24C64 脚本。新增
+`tools/m24c64-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `M24C64 write|read offset` 在 0..8191 内）。
+dry-run `exit:0`；合成 2 操作 `PASS … (min=0, max=8191)`（exit 0）；
+9000 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 91. MQTT 发布缺口已补
+
+Evidence. 复核发现无 MQTT 脚本。新增
+`tools/mqtt-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `MQTT PUBLISH`）。dry-run `exit:0`；
+合成 1 发布 `PASS`（exit 0）；仅 SUBSCRIBE `FAIL`（exit 1）；
+不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 92. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 52
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 93. Round 24 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 24 目标模组（M24C64 /
+MQTT broker 与 Wi-Fi 模组未确认），未烧录任何实例固件；两个
+新脚本仅用合成文件。真实读写与 MQTT 发布均未实测。
+Verdict. INCONCLUSIVE
