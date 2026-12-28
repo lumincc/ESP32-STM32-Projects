@@ -555,3 +555,30 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — MQTT broker and Wi-Fi 
 
 Evidence. No flash or reset command was run. No M24C64 or Wi-Fi module hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 25 — l293d-motor, seven-segment, lcd16x2 batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r25` cut from `origin/main` `3ed0400c722e5c434b3b52ef35372bb16ab0f50c` (Merge PR #60). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## l293d-motor build
+
+Evidence. `cmake -S examples/stm32f4/l293d-motor -B build/l293d-motor -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/l293d-motor` finished with `[100%] Built target l293d-motor`. `file build/l293d-motor/l293d-motor` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58964, data 9, bss 1180, dec 60153`. IN1 PA12, IN2 PA11 (push-pull GPIO), EN1 PA5 (GPIO_AF1_TIM2, prescaler 83, period 99, 10 kHz PWM); forward/reverse alternation with duty stepping 0/25/50/75/100, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — L293D, DC motor, and external supply availability were not confirmed, and flashing/rotation were not run.
+
+## seven-segment build
+
+Evidence. `cmake -S examples/stm32f4/seven-segment -B build/seven-segment -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/seven-segment` finished with `[100%] Built target seven-segment`. `file build/seven-segment/seven-segment` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 25732, data 9, bss 1100, dec 26841`. Common-cathode segment mapping a PA0, b PA1, c PA4, d PA5, e PA6, f PA7, g PA8; digits 0–9 cycled every second, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — display and resistor availability were not confirmed, and flashing/display were not run.
+
+## lcd16x2 build
+
+Evidence. `cmake -S examples/stm32f4/lcd16x2 -B build/lcd16x2 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/lcd16x2` finished with `[100%] Built target lcd16x2`. `file build/lcd16x2/lcd16x2` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 25924, data 9, bss 1100, dec 27033`. HD44780 4-bit mode: D4 PA0, D5 PA1, D6 PA4, D7 PA5, RS PA6, EN PA7, RW to GND; two text lines written, status printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — LCD and potentiometer availability were not confirmed, and flashing/display were not run.
+
+## Flashing and reset (Round 25)
+
+Evidence. No flash or reset command was run. No L293D, seven-segment display, or LCD hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
