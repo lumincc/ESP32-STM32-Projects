@@ -32,6 +32,10 @@
 | `uwb-range-check.py` | Python 3 + pyserial（解析 UWB 测距串口日志） |
 | `can-frame-check.py` | Python 3（校验捕获的经典 CAN 帧形状） |
 | `st7789-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `ov3660-frame-check.py` | Python 3（校验 MJPEG 帧标记） |
+| `ili9163c-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `lsm6dsox-frame-check.py` | Python 3（校验 CRC-16 通知帧） |
+| `foc-hall-check.py` | Python 3 + pyserial（解析 FOC 三环速率日志） |
 
 ## esp32-flash.sh
 
@@ -308,6 +312,52 @@ python3 tools/st7789-frame-check.py --file frame.hex     # 240x240 RGB565
 Round 13 的 `st7789-spi` 验证用：校验 RGB565 帧缓冲形状
 （默认 240×240 = 115200 字节），不触硬件。退出码：`0` OK、
 `1` 形状不符、`2` 参数 / 文件错误。
+
+## ov3660-frame-check.py
+
+```sh
+python3 tools/ov3660-frame-check.py --dry-run        # 默认：打印预期帧形状
+python3 tools/ov3660-frame-check.py --file frame.hex
+```
+
+Round 14 的 `ov3660-camera` 验证用：校验 MJPEG 帧标记
+（SOI `FF D8`、EOI `FF D9`、最短长度默认 100 字节）。
+退出码：`0` OK、`1` 标记/长度不符、`2` 参数 / 文件错误。
+
+## ili9163c-frame-check.py
+
+```sh
+python3 tools/ili9163c-frame-check.py --dry-run        # 默认：打印预期帧形状
+python3 tools/ili9163c-frame-check.py --file frame.hex
+```
+
+Round 14 的 `ili9163c` 验证用：校验 128×128 RGB565 帧缓冲
+（32768 字节），不触硬件。退出码：`0` OK、`1` 形状不符、
+`2` 参数 / 文件错误。
+
+## lsm6dsox-frame-check.py
+
+```sh
+python3 tools/lsm6dsox-frame-check.py --dry-run            # 默认：打印预期帧形状
+python3 tools/lsm6dsox-frame-check.py --file frame.hex     # payload + CRC-16（默认 ccitt）
+python3 tools/lsm6dsox-frame-check.py --file frame.hex --crc modbus
+```
+
+Round 14 的 `lsm6dsox-ble` 验证用：校验 BLE 通知帧的
+CRC-16（`--crc ccitt` 默认或 `modbus`）。BLE 发现本身
+仍用 `ble-scan.py`。退出码：`0` OK、`1` CRC 不符、`2` 参数 / 文件错误。
+
+## foc-hall-check.py
+
+```sh
+python3 tools/foc-hall-check.py --file foc-log.txt --dry-run  # 默认：打印检查意图
+python3 tools/foc-hall-check.py --file foc-log.txt
+python3 tools/foc-hall-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 14 的 `foc-hall` 验证用：解析 `FOC` 日志，判定
+20kHz / 1kHz / 200Hz 三环速率是否齐全。退出码：`0` 三环
+齐全（PASS）、`1` 不齐（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
