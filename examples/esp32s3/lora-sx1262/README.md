@@ -90,6 +90,27 @@ RSSI/SNR。
   receiver 中 `CMD_GET_VERSION` 与 `CMD_SET_RX`
   同为 0x08，靠读/写事务区分。
 
+### 初始化与任务语义与边界
+
+- 两端 `sx1262_init` 的顺序相同（复位、Stand-by、
+  频率、包类型、RF 输出、缓冲基址、调制、包
+  参数、版本读），sender 版多写 `SET_TX_PARAMS`
+  `{0x01, 0x1E}`；`spi_cmd` 与 `spi_cmd_read` 的
+  每次调用后都 `wait_busy`，`queue_size` 为 1，
+  事务串行执行。
+- sender 的 `app_main` 以 `snprintf` 生成
+  `hello %d` 后立即 `sx1262_tx`，间隔为
+  `CONFIG_LORA_TX_INTERVAL_MS`；receiver 的
+  `app_main` 用 `buf[64]`、`len` 接收，
+  `len > 0` 时打印 `RX: %.*s`，空轮不打印。
+  receiver 的 `read_buffer_byte` 以 24 位事务
+  取 `rx[2]`；`CMD_GET_RSSI` 字节直接取负
+  数，`CMD_GET_SNR` 以 `int8_t` 解释。
+- `sx1262_init` 复位脉冲为低 10 ms、抬高后
+  等 10 ms；`spi_bus_initialize` 用
+  `SPI_DMA_CH_AUTO`，`max_transfer_sz` 32。
+  `cfg` 为静态全局，两端各自保存一份。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

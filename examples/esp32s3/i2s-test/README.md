@@ -53,6 +53,24 @@ WS 共享。采样率默认 16000 Hz、16 bit、单声道、MSB。
   `ESP_ERROR_CHECK` 直接中止；进入后续 200 ms
   循环后只打印首样本，`r_bytes < 2` 时记 0。
 
+### 通道与超时语义与边界
+
+- `init_duplex` 用 `I2S_CHANNEL_DEFAULT_CONFIG`
+  （`I2S_NUM_AUTO`、主模式）创建 TX/RX
+  通道对；`std_cfg` 对 TX 与 RX 用同一
+  配置（`I2S_STD_MSB_SLOT_DEFAULT_CONFIG`，
+  16 bit 单声道），随后两个通道都
+  `i2s_channel_enable`。
+- `i2s_channel_write`/`i2s_channel_read` 的
+  超时均为 1000 ms；自验证中写失败直接
+  `ESP_ERROR_CHECK` 中止，读失败只跳过
+  本轮。后续 200 ms 循环中写失败同样
+  中止，读失败不打印。
+- `r_buf` 以 `uint8_t` 零初始化；`test_pattern`
+  只 `memcpy` 前 512 字节写入 `w_buf`，
+  `BUFF_SIZE` 2048 字节的其余内容未初始化，
+  但每次写满 2048 字节。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

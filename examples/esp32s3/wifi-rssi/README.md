@@ -66,6 +66,26 @@ STA 只做扫描不连接。扫描任务用 `esp_wifi_scan_start` /
   `INADDR_ANY`，应答为 `HTTP/1.0`。STA 侧只
   配置模式，不设置 STA 连接配置。
 
+### 任务与启动语义与边界
+
+- `scan_task` 先 `calibrate()` 再循环
+  `run_scan`；`http_server_task` 在
+  `app_main` 创建时以栈 4096、优先 5
+  启动，与 `scan_task` 并行。两个任务
+  共用全局 `ap_list`/`ap_count`，无锁。
+- `run_scan` 用同步扫描（`esp_wifi_scan_start`
+  第二参数 `true`）；`esp_wifi_scan_get_ap_num`
+  失败或 `num == 0` 时 `ap_count` 置 0。
+  `estimate_distance` 用 `powf` 与
+  `path_loss_n`，`P0_DBM` 为 −40。
+- `app_main` 先创建 AP 与 STA netif，再
+  `esp_wifi_set_mode(WIFI_MODE_APSTA)` 与
+  `esp_wifi_set_config(WIFI_IF_AP, ...)` 后
+  `esp_wifi_start`；`wifi_cfg` 只填 AP
+  字段，STA 字段未设。HTTP `accept` 失败
+  时 `continue`，`read` 返回值被忽略，
+  页面以 `write` 两次发送。
+
 ## 接线
 
 不需要外部器件。热点 SSID 默认 `lane-esp32-rssi`，密码默认
