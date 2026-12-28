@@ -313,3 +313,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — YS-F4Pro board and BLD
 
 Evidence. No flash or reset command was run. No ST7789, SSD1306, or BLDC hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 14 — documentation deepening + candidate batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r14 origin/main` from `9ecbd7e0f42d7ae4e23ca3918ddf0dedcd4c8a9c` (Merge PR #27). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## ili9163c build
+
+Evidence. `cmake -S examples/stm32f4/ili9163c -B build/ili9163c -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ili9163c` finished with `[100%] Built target ili9163c`. `file build/ili9163c/ili9163c` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35688, data 9, bss 11428, dec 47125`. SPI1 PA7/PA5 (GPIO_AF5_SPI1) prescaler 2 (42 Mbps), software CS PA4, DC PA9, RESET PC7; 320x240 addresses 0..319 / 0..239, pixel format 0x55, white/black fills.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — ILI9163C module availability was not confirmed, and flashing/rendering were not run.
+
+## Documentation deepening
+
+Evidence. `foc-hall`, `can-control`, and `ec600k` READMEs each gained a `## 深度文档` section with pin/device tables, key parameters/tuning, and fault-troubleshooting notes. No code was changed (`git status` shows only the three READMEs modified, plus the new `ili9163c/` instance).
+Verdict. VERIFIED (documentation only). Hardware remains INCONCLUSIVE for all three instances — no flash or hardware verification was run in Round 14.
+
+## Flashing and reset (Round 14)
+
+Evidence. No flash or reset command was run. No ILI9163C hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.

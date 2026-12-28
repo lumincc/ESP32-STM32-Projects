@@ -55,3 +55,27 @@ module (with SIM) on PA9/PA10 and an XY-MD02 on PA2/PA3.
 Build VERIFIED (Round 12). Hardware INCONCLUSIVE — EC600K module and
 SIM availability were not confirmed and flashing/AT/RS485 traffic
 were not run.
+
+## 深度文档
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| USART1 TX | PA9 | `GPIO_AF7_USART1` | EC600K, 115200 8N1 |
+| USART1 RX | PA10 | `GPIO_AF7_USART1` | EC600K, 115200 8N1 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | XY-MD02 RS485, 9600 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | XY-MD02 RS485, 9600 8N1 |
+
+### 关键参数与调优
+
+- EC600K commands: `AT`, `AT+CGATT=1`, `AT+CGDCONT=1,"IP","CMNET"`.
+- XY-MD02 query: unit 0x01, function 0x03, registers 0x0000-0x0001, 5-byte frame.
+- Response: 9 bytes, humidity big-endian bytes 3-4, temperature bytes 5-6.
+- Poll interval: 2 s; receive timeout 500 ms.
+
+### 故障排查
+
+- No `ec600k ready`: board not flashed or USART2 not attached.
+- No AT response: EC600K not powered, SIM missing, or PA9/PA10 swapped.
+- `xy fail`: RS485 not wired, baud not 9600, or sensor absent.

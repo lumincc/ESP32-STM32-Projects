@@ -56,3 +56,28 @@ transceiver and a second CAN node sending setpoint/feedback frames.
 Build VERIFIED (Round 9). Hardware INCONCLUSIVE — CAN terminal and
 M3508/SBUS availability were not confirmed and flashing/CAN traffic
 were not run.
+
+## 深度文档
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| CAN1 TX | PA11 | `GPIO_AF9_CAN1` | 500 kHz |
+| CAN1 RX | PA12 | `GPIO_AF9_CAN1` | 500 kHz |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | status |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | status |
+
+### 关键参数与调优
+
+- CAN1: prescaler 8, SJW 1TQ, BS1 13TQ, BS2 2TQ (500 kHz from 42 MHz APB1).
+- Filter: 32-bit ID-mask, bank 0, all frames to FIFO0.
+- Frame format: setpoint bytes 0-1 LE, feedback bytes 2-3 LE, DLC >= 2.
+- PID: kp 2.0, ki 0.1, kd 0.05, output clamp +/-10000; reply ID 0x200.
+- Startup hello: ID 0x100, bytes 0x01, 0x02.
+
+### 故障排查
+
+- No `can ready`: board not flashed or USART2 not attached.
+- No `pid ok`: no CAN traffic, transceiver not wired, or bus not terminated.
+- Replies missing: sending node uses a different bitrate (check 500 kHz).
