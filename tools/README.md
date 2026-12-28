@@ -24,6 +24,8 @@
 | `nmea-parse.py` | Python 3 + pyserial（解析 NMEA 校验和与句型） |
 | `uc1609-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `menu-button-check.py` | Python 3 + pyserial（解析 MENU 页/模式切换日志） |
+| `hub75-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `dht22-timing-check.py` | Python 3（校验 DHT22 脉冲时序捕获） |
 
 ## esp32-flash.sh
 
@@ -206,6 +208,28 @@ python3 tools/menu-button-check.py --port /dev/ttyUSB0 --duration 10
 Round 10 的 `st7735-menu` 验证用：解析 `MENU ... page/mode`
 切换行（按钮 GPIO1 切页、开关 GPIO2 切深/浅）。退出码：`0`
 有切换（PASS）、`1` 无切换（FAIL）、`2` 端口 / 文件错误。
+
+## hub75-frame-check.py
+
+```sh
+python3 tools/hub75-frame-check.py --dry-run            # 默认：打印预期帧形状
+python3 tools/hub75-frame-check.py --file frame.hex
+```
+
+Round 11 的 `hub75` 验证用：校验 128×64 RGB 帧缓冲形状
+（128×64×3 = 24576 字节），不触硬件。退出码：`0` OK、
+`1` 形状不符、`2` 参数 / 文件错误。
+
+## dht22-timing-check.py
+
+```sh
+python3 tools/dht22-timing-check.py --dry-run          # 默认：打印预期时序形状
+python3 tools/dht22-timing-check.py --file capture.txt
+```
+
+Round 11 的 `dht22` 验证用：校验 40 脉冲时序捕获（阈值
+40 µs 区分 0/1，末字节校验和），并换算湿度/温度。
+退出码：`0` OK、`1` 形状/校验和不符、`2` 参数 / 文件错误。
 
 ## 边界
 
