@@ -1,25 +1,63 @@
 # blink — ESP32-S3
 
-Blinks a GPIO-driven LED on an ESP32-S3. The GPIO toggles every 500 ms
-(default) and each state change is logged with `ESP_LOGI`.
+## 目的
 
-## Pin
+演示在 ESP32-S3 上用 GPIO 驱动 LED 闪烁。
 
-| Signal | Default | Config |
+## 原理
+
+使用 `driver/gpio.h` 的 GPIO 驱动。`app_main` 把配置引脚设为
+输出 (`gpio_set_direction(GPIO_MODE_OUTPUT)`),然后在循环里用
+`gpio_set_level` 在 0 与 1 之间切换,每次切换用
+`vTaskDelay(CONFIG_BLINK_PERIOD_MS / portTICK_PERIOD_MS)` 等待
+一个周期,并用 `ESP_LOGI` 记录状态。关键参数:引脚默认 GPIO 13,
+切换周期默认 500 ms。
+
+## 接线
+
+不需要外部器件。LED 接在 GPIO 13,另一端接 GND(或按板子的
+LED 极性接电源)。需要外部器件时按板子 LED 的接法确认极性。
+
+| 信号 | 默认 | 可配置项 |
 | --- | --- | --- |
 | LED GPIO | GPIO 13 | `CONFIG_BLINK_GPIO` |
-| Toggle period | 500 ms | `CONFIG_BLINK_PERIOD_MS` |
+| 切换周期 | 500 ms | `CONFIG_BLINK_PERIOD_MS` |
 
-Change the pin or period with `idf.py menuconfig` under
-*Blink Configuration*, or edit `sdkconfig.defaults`.
+用 `idf.py menuconfig` 在 *Blink Configuration* 里改引脚或周期,
+或直接编辑 `sdkconfig.defaults`。
 
-## Build / flash
+## 预期行为
 
-```bash
-source ~/esp/esp-idf/export.sh
-idf.py build
-idf.py flash monitor   # flashing is performed by the operator
+烧录后 LED 每 500 ms 在亮与灭之间切换。串口日志每周期一行,
+例如:
+
+```text
+I (xxx) blink: GPIO 13 -> ON (level 1)
+I (xxx) blink: GPIO 13 -> OFF (level 0)
 ```
 
-Target is `esp32s3`, set in `sdkconfig.defaults`. Do not flash or reset
-from an automated session; flashing and reset are operator actions.
+## 构建
+
+```bash
+cd examples/esp32s3/blink
+source ~/esp/esp-idf/export.sh
+idf.py build
+```
+
+目标为 `esp32s3`,已写在 `sdkconfig.defaults`。
+
+## 烧录与验证
+
+烧录与复位由操作者执行:
+
+```bash
+idf.py flash monitor
+```
+
+验证:LED 按 500 ms 周期闪烁;串口每 500 ms 打印一行 ON/OFF
+日志,与 `ESP_LOGI` 输出对应。
+
+## 状态
+
+构建 VERIFIED(Round 1)。硬件闪烁未烧录验证,记 INCONCLUSIVE,
+未运行的验证明说未运行。
