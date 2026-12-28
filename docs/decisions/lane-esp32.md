@@ -1298,6 +1298,7 @@ seven `##` sections. Build commands use relative paths;
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
 
+
 ## 72. Round 20 documentation deepening
 
 Evidence. `ds3231`, `dma-pwm`, `wifi`, `uart-echo`, `ble`,
@@ -1329,6 +1330,63 @@ seven `##` sections. Build commands use relative paths;
 `git diff --name-only` shows only the six README files
 (plus this decision file); no `build/` or generated
 `sdkconfig` files are staged.
+
+
+## 74. Round 21 ld2410c
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/ld2410c` succeeded after adding esp_timer
+to PRIV_REQUIRES. `grep -c 'warning:'` returned 0.
+`build/ld2410c.bin` is 0x2df70 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_LD2410C_TX_GPIO 6`,
+`CONFIG_LD2410C_RX_GPIO 5`, `CONFIG_LD2410C_BAUD 115200`,
+`CONFIG_LD2410C_HEARTBEAT_MS 5000`. `main/main.c` parses
+frames by the `55 FE` tail, validates the `AA FF 04`
+header, decodes type 0x00 detection frames (moving/still
+distance little-endian cm, energy 0-255), logs state
+changes only, and prints a heartbeat every 5 s; type 0x01
+gate frames are ignored. Optional SSD1306 display is
+disabled by default (`CONFIG_LD2410C_OLED_ENABLED=n`).
+Protocol was verified against Hi-Link material
+(header AA FF 04, detection byte 3 = 0x00); the
+upstream `8enSmith/presence-sensor` (MIT, PlatformIO +
+Wokwi simulator) was used as structure reference only;
+independently rewritten in ESP-IDF. Module availability
+was not confirmed.
+
+Verdict. VERIFIED (build only). UART frame decoding,
+state-change logging and heartbeat were not flashed or
+observed; LD2410C module availability is unconfirmed, so
+hardware behaviour is INCONCLUSIVE.
+
+## 75. Round 21 documentation deepening
+
+Evidence. `blink`, `pwm`, `spi`, `gpio-interrupt`, and
+`adc` READMEs were deepened without code changes. Each
+still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; deepening adds
+`###` subsections (key parameters/tuning, pin tables,
+expected-output examples, troubleshooting) drawn from the
+existing `main.c` and Kconfig defaults (blink period
+conversion; pwm 13-bit duty and `ledc_update_duty`;
+spi 16-byte loopback pattern; gpio-interrupt queue and
+`IRAM_ATTR` ISR; adc GPIO 1-only guard and calibration
+fallback). `git diff --stat` shows only the five README
+files changed for this part.
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the five instances remains INCONCLUSIVE,
+as before.
+
+## 76. README completeness and artifacts excluded
+
+Evidence. The new `ld2410c` README and the five deepened
+READMEs each have exactly seven `##` sections. Build
+commands use relative paths; `grep -c 'home/lumin'` in
+each touched README returned 0. `git status` after
+removing local `build/` and generated `sdkconfig` shows
+only the new instance files, the five READMEs, and this
+decision file.
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).

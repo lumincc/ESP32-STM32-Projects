@@ -13,6 +13,27 @@
 一个周期,并用 `ESP_LOGI` 记录状态。关键参数:引脚默认 GPIO 13,
 切换周期默认 500 ms。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_BLINK_GPIO` | 13 | 输出引脚；范围 `ENV_GPIO_RANGE_MIN`–`ENV_GPIO_OUT_RANGE_MAX`；避免闪存/串口占用引脚 |
+| `CONFIG_BLINK_PERIOD_MS` | 500 | 切换间隔；范围 10–3600000 |
+| 电平 | 0/1 交替 | `level = !level`；启动先 `gpio_reset_pin` |
+
+每周期先写电平再打印，再等待周期；`vTaskDelay` 用
+`CONFIG_BLINK_PERIOD_MS / portTICK_PERIOD_MS` 换算。
+
+### 故障排查
+
+- LED 不亮：确认引脚为输出且 LED 极性与
+  GND 接法对应；`gpio_reset_pin` 后再
+  `gpio_set_direction`。
+- 闪烁频率不对：周期以 ms 计，改
+  `CONFIG_BLINK_PERIOD_MS` 后重新构建。
+- 无串口日志：`ESP_LOGI` 每周期打印
+  `GPIO %d -> ON/OFF (level %d)`。
+
 ## 接线
 
 不需要外部器件。LED 接在 GPIO 13,另一端接 GND(或按板子的
@@ -26,6 +47,11 @@ LED 极性接电源)。需要外部器件时按板子 LED 的接法确认极性�
 用 `idf.py menuconfig` 在 *Blink Configuration* 里改引脚或周期,
 或直接编辑 `sdkconfig.defaults`。
 
+### 接线要点
+
+- 只用一个 GPIO 输出；LED 另一端接
+  GND 或按板极性接电源。
+
 ## 预期行为
 
 烧录后 LED 每 500 ms 在亮与灭之间切换。串口日志每周期一行,
@@ -34,6 +60,14 @@ LED 极性接电源)。需要外部器件时按板子 LED 的接法确认极性�
 ```text
 I (xxx) blink: GPIO 13 -> ON (level 1)
 I (xxx) blink: GPIO 13 -> OFF (level 0)
+```
+
+### 预期输出示例
+
+```text
+Configuring GPIO 13, period 500 ms
+GPIO 13 -> ON (level 1)
+GPIO 13 -> OFF (level 0)
 ```
 
 ## 构建
@@ -56,6 +90,11 @@ idf.py flash monitor
 
 验证:LED 按 500 ms 周期闪烁;串口每 500 ms 打印一行 ON/OFF
 日志,与 `ESP_LOGI` 输出对应。
+
+### 验证要点
+
+- 启动行确认引脚与周期；每周期
+  一行 ON/OFF 日志。
 
 ## 状态
 
