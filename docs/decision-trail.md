@@ -19,3 +19,9 @@ Verdict. VERIFIED（dry-run 与无设备行为）；INCONCLUSIVE（真实烧录�
 Evidence. lane-stm32 提交 `7ab39d27`（基于 `888bcca`），7 个文件：`examples/stm32f4/blink/` 与 `examples/stm32f4/uart-echo/` 的 HAL 骨架与 `docs/decisions/lane-stm32.md`。工具链探查：`arm-none-eabi-gcc`、`openocd`、`st-flash` 均 NOT FOUND，STM32Cube/HAL SDK 未找到；未安装工具链，未构建。
 
 Verdict. INCONCLUSIVE（骨架未构建、硬件行为未验证；工具链安装路径待 owner 决定）。
+
+## Round 1 — lane-esp32（2026-12-28）
+
+Evidence. lane-esp32 提交 `ae6564f`（基于 `888bcca`），13 个文件：`examples/esp32s3/blink/` 与 `examples/esp32s3/uart-echo/` 的 ESP-IDF 项目与 `docs/decisions/lane-esp32.md`。lane 构建：ESP-IDF v5.5.6，`idf.py build` 两个实例 exit 0，`blink.bin` 0x28d10 字节、`uart_echo.bin` 0x2dfd0 字节。Lead 合并后复跑两个构建，均成功（flash 提示输出），未烧录、未复位。
+
+Verdict. VERIFIED（构建 only）；INCONCLUSIVE（硬件行为未烧录验证：LED 时序与 UART 回显未观测）。
