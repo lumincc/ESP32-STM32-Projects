@@ -526,3 +526,42 @@ Evidence. 未运行：本机无 Round 15 目标模组（BME68x /
 实例固件；三个新脚本仅用合成文件。真实 BME68x 读数、
 循迹状态与 DS18B20 温度均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 16 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r16`（从 `origin/main` `9a27104` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 56. HC-SR04 距离缺口已补
+
+Evidence. 复核发现无 HC-SR04 距离脚本。新增
+`tools/hcsr04-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `HC-SR04 ... <距离> cm` 在 2..400 cm
+内）。dry-run `exit:0`；合成 2 距离 `PASS … (min=12.3 cm,
+max=45.0 cm)`（exit 0）；500 cm `FAIL`（exit 1）；不存在
+端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 57. BH1750 光强缺口已补
+
+Evidence. 复核发现无 BH1750 光强脚本。新增
+`tools/bh1750-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `BH1750 lux <值>` 在 0..200000 内）。
+dry-run `exit:0`；合成 2 读数 `PASS … (min=98.2, max=320.5)`
+（exit 0）；250000 lux `FAIL`（exit 1）。（首轮正则把
+`lux` 当作数量词导致无匹配，已修正为 `lux <值>` 模式并重跑
+通过——脚本本身无误。）
+Verdict. VERIFIED
+
+### 58. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 30
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 59. Round 16 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 16 目标模组（HC-SR04 /
+BH1750 未确认），未烧录任何实例固件；两个新脚本仅用
+合成文件。真实 HC-SR04 距离与 BH1750 光强均未实测。
+Verdict. INCONCLUSIVE

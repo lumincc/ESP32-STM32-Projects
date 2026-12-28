@@ -39,6 +39,8 @@
 | `bme68x-check.py` | Python 3 + pyserial（解析 BME68x 环境读数） |
 | `gray-track-check.py` | Python 3 + pyserial（解析灰度循迹状态日志） |
 | `ds18b20-check.py` | Python 3 + pyserial（解析 DS18B20 一线温度） |
+| `hcsr04-check.py` | Python 3 + pyserial（解析 HC-SR04 距离） |
+| `bh1750-check.py` | Python 3 + pyserial（解析 BH1750 光强） |
 
 ## esp32-flash.sh
 
@@ -400,6 +402,31 @@ Round 15 的 `ds18b20` 验证用：解析 `DS18B20 ... <温度> C`
 行，判定 -40..85 °C 的合理读数。宿主无 `/sys/bus/w1` 时
 仍可离线解析板端日志。退出码：`0` PASS、`1` FAIL、`2` 端口 /
 文件错误。
+
+## hcsr04-check.py
+
+```sh
+python3 tools/hcsr04-check.py --file hc-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/hcsr04-check.py --file hc-log.txt
+python3 tools/hcsr04-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 16 的 `hcsr04` 验证用：解析 `HC-SR04 ... <距离> cm`
+行，判定 2..400 cm 的合理距离。退出码：`0` 有合理距离
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## bh1750-check.py
+
+```sh
+python3 tools/bh1750-check.py --file bh-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/bh1750-check.py --file bh-log.txt
+python3 tools/bh1750-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 16 的 `bh1750` 验证用：解析 `BH1750 lux <值>` 行，
+判定 0..200000 lux 的合理光强。I2C 地址（典型 0x23）
+可用 `i2c-probe.sh --bus <n> --address 0x23 --probe` 探测。
+退出码：`0` PASS、`1` FAIL、`2` 端口 / 文件错误。
 
 ## 边界
 
