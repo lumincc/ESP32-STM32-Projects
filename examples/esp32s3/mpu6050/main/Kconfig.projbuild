@@ -1,0 +1,47 @@
+menu "MPU6050 Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config MPU6050_SDA_GPIO
+        int "I2C SDA GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 8
+        help
+            GPIO number for the I2C data line.
+
+    config MPU6050_SCL_GPIO
+        int "I2C SCL GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 9
+        help
+            GPIO number for the I2C clock line.
+
+    config MPU6050_I2C_FREQUENCY_HZ
+        int "I2C frequency in Hz"
+        range 10000 400000
+        default 400000
+        help
+            I2C bus clock frequency.
+
+    config MPU6050_I2C_ADDR
+        int "MPU6050 I2C address (7-bit, decimal)"
+        range 96 112
+        default 104
+        help
+            7-bit I2C address. 104 (0x68) with AD0 low, 105 (0x69) with AD0 high.
+
+    config MPU6050_SAMPLE_HZ
+        int "Sample rate in Hz"
+        range 10 200
+        default 100
+        help
+            Filter update rate.
+
+    config MPU6050_CALIB_SAMPLES
+        int "Calibration samples"
+        range 10 1000
+        default 200
+        help
+            Gyro zero offsets are averaged over this many samples.
+
+endmenu

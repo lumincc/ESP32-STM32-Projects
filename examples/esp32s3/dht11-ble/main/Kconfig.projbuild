@@ -1,0 +1,26 @@
+menu "DHT11 BLE Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config DHT11_GPIO
+        int "DHT11 data GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 4
+        help
+            GPIO number for the DHT11 single-wire data line.
+
+    config DHT11_SAMPLE_INTERVAL_MS
+        int "Sample interval in ms"
+        range 1000 60000
+        default 2000
+        help
+            Delay between successive DHT11 reads. DHT11 needs at least
+            1 second between reads.
+
+    config DHT11_BLE_DEVICE_NAME
+        string "BLE device name"
+        default "lane-esp32-dht11"
+        help
+            Device name advertised on the BLE GATT server.
+
+endmenu

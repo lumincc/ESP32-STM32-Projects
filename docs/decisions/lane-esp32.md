@@ -293,3 +293,100 @@ and no `build/` or generated `sdkconfig` entries are tracked.
 Verdict. VERIFIED (documentation completeness only). Hardware
 behaviour for spi, wifi, and ble remains INCONCLUSIVE; no
 `idf.py flash`, `idf.py monitor`, or reset was run in this round.
+
+# lane-esp32 — Round 6 decisions
+
+Branch: `lumin/lane-esp32-r6` cut from `origin/main` (`24e91f9`).
+ESP-IDF `v5.5.6` at `~/esp/esp-idf`. No flashing or reset was
+performed. First SSD1306 build failed on hex values in Kconfig
+`int` symbols; fixed by using decimal defaults (60/104) and
+rebuilt. Second SSD1306 build had one unused-function warning;
+removed the unused helper and rebuilt. All three final builds
+reported `Project build complete.` and zero `warning:` lines.
+
+## 17. dht11-ble builds for esp32s3
+
+Evidence. In `examples/esp32s3/dht11-ble/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/dht11_ble.bin` (`0x7ab90` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_BT_NIMBLE_ENABLED 1`, `CONFIG_DHT11_GPIO 4`,
+`CONFIG_DHT11_SAMPLE_INTERVAL_MS 2000`,
+`CONFIG_DHT11_BLE_DEVICE_NAME "lane-esp32-dht11"`. `main/main.c`
+bit-bangs DHT11 on GPIO 4 (18 ms start pulse, `esp_timer`
+pulse-width decoding, checksum), publishes the last sample as
+`hum=...,temp=...` through a NimBLE GATT service (UUID 0x1234)
+with a Read+Notify characteristic (UUID 0x5678), and notifies
+with `ble_gatts_notify_custom` on subscription. Independently
+rewritten from the MIT reference `devan-maindhan/esp32s3-ble-transmission`.
+
+Verdict. VERIFIED (build only). DHT11 readings and BLE Read/Notify
+on hardware were not flashed or observed.
+
+## 18. ssd1306-oled builds for esp32s3
+
+Evidence. In `examples/esp32s3/ssd1306-oled/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0 after
+the two fixes. Output ended with `Project build complete.` and
+generated `build/ssd1306_oled.bin` (`0x2d8f0` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_SSD1306_SDA_GPIO 8`, `CONFIG_SSD1306_SCL_GPIO 9`,
+`CONFIG_SSD1306_FREQUENCY_HZ 400000`,
+`CONFIG_SSD1306_I2C_ADDR 60` (0x3C), `CONFIG_SSD1306_WIDTH 128`,
+`CONFIG_SSD1306_HEIGHT 64`. `main/main.c` drives the SSD1306
+directly with I2C master commands (init sequence, 0x21/0x22
+addressing, 0x40 data) and a 128x64 framebuffer refreshed every
+500 ms. `NOTICE.md` attributes the upstream MIT reference
+`golden-courtyard/oled_ssd1306_portable` (source material from
+Jiangxi/Jiangxie technology); the implementation is an independent
+rewrite.
+
+Verdict. VERIFIED (build only). Display output on hardware was
+not flashed or observed.
+
+## 19. mpu6050 builds for esp32s3
+
+Evidence. In `examples/esp32s3/mpu6050/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/mpu6050.bin` (`0x2e2d0` bytes; smallest app partition
+`0x100000`, `0xd1d30` bytes / 82% free). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_MPU6050_SDA_GPIO 8`, `CONFIG_MPU6050_SCL_GPIO 9`,
+`CONFIG_MPU6050_I2C_FREQUENCY_HZ 400000`,
+`CONFIG_MPU6050_I2C_ADDR 104` (0x68),
+`CONFIG_MPU6050_SAMPLE_HZ 100`, `CONFIG_MPU6050_CALIB_SAMPLES 200`.
+`main/main.c` verifies WHO_AM_I (0x75), configures ±2 g / ±250
+deg/s, averages 200 gyro samples for zero offsets, then reads
+14 bytes from 0x3B at 100 Hz and fuses accelerometer angles with
+gyro integration using a complementary filter (alpha 0.98).
+Independently rewritten from the MIT reference
+`Hanhtoiday/esp32s3-mpu6050-uav3` (`main/` only).
+
+Verdict. VERIFIED (build only). WHO_AM_I, calibration, and
+Roll/Pitch on hardware were not flashed or observed.
+
+## 20. Round 6 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run in
+any of the three instance directories. Flashing and reset are
+operator actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. DHT11 readings and BLE notifications,
+SSD1306 framebuffer display, and MPU6050 complementary-filter
+angles are build-only claims until an operator flashes and
+observes each board.
+
+## 21. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file;
+`git check-ignore` confirms `build/` is ignored by `.gitignore`.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).
