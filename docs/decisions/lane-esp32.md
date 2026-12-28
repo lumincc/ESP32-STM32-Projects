@@ -484,3 +484,99 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+# lane-esp32 — Round 8 decisions
+
+Branch: `lumin/lane-esp32-r8` cut from `origin/main` (`39dcf1b`).
+ESP-IDF `v5.5.6` at `~/esp/esp-idf`. No flashing or reset was
+performed. Hardware availability for DS3231, NTC 10kΩ, and the
+potentiometer was not confirmed by the owner in this round, so
+hardware behaviour stays INCONCLUSIVE. First adc-ntc build
+failed on missing `esp_adc` in PRIV_REQUIRES; fixed and
+rebuilt. ESP-IDF 5.5 deprecated `ADC_ATTEN_DB_11` (alias of
+12 dB), so adc-ntc uses 12 dB — the same physical setting.
+First dma-pwm build failed on removed `ledc_timer_enable` and
+an unused variable; fixed by relying on `ledc_timer_config`
+and `ledc_update_duty`, then rebuilt. All three final builds
+reported `Project build complete.` and zero `warning:` lines.
+
+## 27. ds3231 builds for esp32s3
+
+Evidence. In `examples/esp32s3/ds3231/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/ds3231.bin` (`0x2ded0` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_DS3231_SDA_GPIO 8`, `CONFIG_DS3231_SCL_GPIO 9`,
+`CONFIG_DS3231_I2C_FREQUENCY_HZ 100000`,
+`CONFIG_DS3231_I2C_ADDR 104` (0x68),
+`CONFIG_DS3231_PRINT_INTERVAL_MS 1000`. `main/main.c` sets
+the square wave to 1 Hz and 32 kHz off, writes both alarms,
+reads status, digital calibration (0x2A), BCD time and
+temperature every second. Independently rewritten from the
+MIT reference `antonholovchenko35/esp-idf-ds3231`.
+
+Verdict. VERIFIED (build only). Time, alarms, square wave,
+and temperature were not flashed or observed.
+
+## 28. adc-ntc builds for esp32s3
+
+Evidence. In `examples/esp32s3/adc-ntc/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0 after
+the dependency fix. Output ended with `Project build complete.`
+and generated `build/adc_ntc.bin` (`0x2c330` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_ADC_NTC_GPIO 2`, `CONFIG_ADC_NTC_ATTEN_DB 12`
+(12 dB, the ESP-IDF 5.5 equivalent of the brief's 11 dB),
+`CONFIG_ADC_NTC_INTERVAL_MS 1000`. `main/main.c` reads
+ADC1 channel 1 (GPIO 2, per `ADC1_GPIO2_CHANNEL`) with
+`adc_oneshot_read`, converts with calibration, then computes
+temperature from a 10kΩ divider with Steinhart-Hart
+(B=3950). Independently rewritten from the MIT reference
+`gauravkumar2424/esp32s3-adc-driver`.
+
+Verdict. VERIFIED (build only). NTC temperature readings were
+not flashed or observed; NTC availability is unconfirmed.
+
+## 29. dma-pwm builds for esp32s3
+
+Evidence. In `examples/esp32s3/dma-pwm/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0 after
+the fixes. Output ended with `Project build complete.` and
+generated `build/dma_pwm.bin` (`0x32240` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_DMA_PWM_GPIO 13`, `CONFIG_DMA_PWM_ADC_GPIO 2`,
+`CONFIG_DMA_PWM_FREQUENCY_HZ 5000`,
+`CONFIG_DMA_PWM_ADC_FREQ_HZ 10000`. `main/main.c` uses
+`adc_continuous` (DMA, ADC1 channel 1 / GPIO 2, 10000 Hz)
+to average one frame and drives LEDC timer 0, low-speed
+mode, channel 0, 13-bit duty at 5 kHz. Pins and DMA
+configuration were checked against `ADC1_GPIO2_CHANNEL` and
+the ESP-IDF continuous ADC example. Independently rewritten
+from the MIT reference `AbanoubSalah/esp32-dma-pwm-controller`.
+
+Verdict. VERIFIED (build only). PWM output and potentiometer
+response were not flashed or observed; potentiometer
+availability is unconfirmed.
+
+## 30. Round 8 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any of the three instance directories. Flashing and reset
+are operator actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. DS3231 time/alarm/square-wave,
+NTC temperature, and DMA PWM output are build-only claims
+until an operator flashes and observes each board.
+
+## 31. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).
