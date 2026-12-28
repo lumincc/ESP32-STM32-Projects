@@ -511,3 +511,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board timer behavio
 
 Evidence. No flash or reset command was run. No light sensor hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 23 — oled and automation batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r23` cut from `origin/main` `fda0aae6dc8deec7ebff54b520a2b9bbf8331a29` (Merge PR #54). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## oled build
+
+Evidence. `cmake -S examples/stm32f4/oled -B build/oled -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/oled` finished with `[100%] Built target oled`. `file build/oled/oled` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51568, data 9, bss 2212, dec 53789`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 400 kHz, 7-bit address 0x3C; SSD1306 init, clear, border frame; status printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — OLED module availability was not confirmed, and flashing/rendering were not run.
+
+## automation build
+
+Evidence. `cmake -S examples/stm32f4/automation -B build/automation -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/automation` finished with `[100%] Built target automation`. `file build/automation/automation` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58564, data 9, bss 1180, dec 59753`; `nm` confirmed `TIM2_IRQHandler` and `HAL_TIM_PeriodElapsedCallback`. TIM2 prescaler 83 (1 MHz), period 9999 (~10 ms); ON/OFF state machine driving PA5/PA1/PA0, state printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board GPIO behavior was not flashed or observed.
+
+## Flashing and reset (Round 23)
+
+Evidence. No flash or reset command was run. No OLED hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
