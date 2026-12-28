@@ -675,3 +675,39 @@ Evidence. 未运行：本机无 Round 19 目标模组（步进电机 /
 风扇 PWM 未确认），未烧录任何实例固件；两个新脚本仅用
 合成文件。真实步数与风扇占空比均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 20 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r20`（从 `origin/main` `34141e1` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 72. ESP8266 透传缺口已补
+
+Evidence. 复核发现无 ESP8266 脚本。新增
+`tools/esp8266-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `ESP8266 ... OK` 响应）。dry-run
+`exit:0`；合成 2 响应 `PASS`（exit 0）；仅 ERROR `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 73. 蜂鸣器缺口已补
+
+Evidence. 复核发现无蜂鸣器脚本。新增
+`tools/beep-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `BEEP ON`/`TRIGGERED` 事件）。dry-run
+`exit:0`；合成 2 事件 `PASS`（exit 0）；仅 OFF `FAIL`（exit 1）；
+不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 74. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 42
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 75. Round 20 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 20 目标模组（ESP8266 /
+蜂鸣器未确认），未烧录任何实例固件；两个新脚本仅用
+合成文件。真实 AT 响应与蜂鸣触发均未实测。
+Verdict. INCONCLUSIVE
