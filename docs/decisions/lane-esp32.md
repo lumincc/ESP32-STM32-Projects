@@ -148,3 +148,79 @@ on GPIO 13, ADC voltage on GPIO 1, and I2C scan results are
 build-only claims until an operator flashes and observes each
 board. In particular, an I2C scan finding no devices would be
 INCONCLUSIVE — it does not prove no device is wired up.
+
+# lane-esp32 — Round 4 decisions
+
+Baseline: `git reset --hard main` on branch `lumin/lane-esp32`
+(`HEAD` before this commit: `4fc6a80` — "Round 4 briefs"). ESP-IDF
+`v5.5.6` at `~/esp/esp-idf`. No flashing or reset was performed.
+First build attempt of wifi failed on `esp_register_event_handler`
+implicit declaration (removed in ESP-IDF 5.5); fixed by using
+`esp_event_handler_register` and rebuilt successfully. All three
+builds then reported zero `warning:` lines.
+
+## 10. spi builds for esp32s3
+
+Evidence. In `examples/esp32s3/spi/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/spi_loopback.bin` (`0x31240` bytes; smallest app partition
+`0x100000`, `0xcedc0` bytes / 81% free). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_SPI_MOSI_GPIO 11`, `CONFIG_SPI_MISO_GPIO 9`,
+`CONFIG_SPI_SCK_GPIO 12`, `CONFIG_SPI_CS_GPIO 10`,
+`CONFIG_SPI_CLOCK_HZ 1000000`. `main/main.c` initializes SPI2
+with `spi_bus_initialize`, adds a device with CS GPIO 10, and
+repeatedly transmits a 16-byte pattern with
+`spi_device_polling_transmit`, logging TX/RX and match/mismatch
+with `ESP_LOGI`.
+
+Verdict. VERIFIED (build only). Loopback behaviour on hardware was
+not flashed or observed; without a MOSI-to-MISO jumper the
+mismatch result is INCONCLUSIVE, not proof the bus works.
+
+## 11. wifi builds for esp32s3
+
+Evidence. In `examples/esp32s3/wifi/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0 after
+the fix. Output ended with `Project build complete.` and generated
+`build/wifi_http_get.bin` (`0xb96c0` bytes; smallest app partition
+`0x100000`, `0x46940` bytes / 28% free). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_WIFI_SSID "YOUR_SSID"`, `CONFIG_WIFI_PASSWORD
+"YOUR_PASSWORD"`, `CONFIG_WIFI_MAX_RETRY 5`,
+`CONFIG_WIFI_HTTP_HOST "example.com"`,
+`CONFIG_WIFI_HTTP_PORT "80"`. `main/main.c` connects as a station
+with `esp_wifi_connect` and performs an HTTP GET with plain
+sockets after `IP_EVENT_STA_GOT_IP`.
+
+Verdict. VERIFIED (build only). Connection and HTTP GET were not
+flashed or observed; SSID/password are placeholders until the
+owner provides real configuration.
+
+## 12. ble builds for esp32s3
+
+Evidence. In `examples/esp32s3/ble/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/ble_gatt.bin` (`0x79520` bytes; smallest app partition
+`0x100000`, `0x86ae0` bytes / 53% free). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_BT_NIMBLE_ENABLED 1`,
+`CONFIG_BLE_DEVICE_NAME "lane-esp32-ble"`. `main/main.c` starts
+NimBLE, registers a GATT service (UUID 0x1234) with one readable
+characteristic (UUID 0x5678), and starts advertising on stack
+sync.
+
+Verdict. VERIFIED (build only). Advertising and characteristic
+reads on hardware were not flashed or observed.
+
+## 13. Round 4 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run in
+any of the three instance directories. Flashing and reset are
+operator actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. SPI loopback, WiFi connection + HTTP GET
+(with placeholder credentials), and BLE advertising are build-only
+claims until an operator flashes and observes each board.
