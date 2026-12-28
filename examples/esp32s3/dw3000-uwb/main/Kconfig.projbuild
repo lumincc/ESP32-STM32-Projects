@@ -1,0 +1,43 @@
+menu "DW3000 UWB Configuration"
+
+    config DW3000_SCK_GPIO
+        int "DW3000 SCK GPIO"
+        range 0 21
+        default 12
+
+    config DW3000_MOSI_GPIO
+        int "DW3000 MOSI GPIO"
+        range 0 21
+        default 11
+
+    config DW3000_MISO_GPIO
+        int "DW3000 MISO GPIO"
+        range 0 21
+        default 13
+
+    config DW3000_CS_GPIO
+        int "DW3000 CS GPIO"
+        range 0 21
+        default 10
+
+    config DW3000_IRQ_GPIO
+        int "DW3000 IRQ GPIO"
+        range 0 21
+        default 14
+
+    config DW3000_RST_GPIO
+        int "DW3000 RST GPIO"
+        range 0 21
+        default 15
+
+    config DW3000_SPI_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 10000000
+        default 1000000
+
+    config DW3000_POLL_INTERVAL_MS
+        int "Poll interval in ms"
+        range 100 5000
+        default 1000
+
+endmenu

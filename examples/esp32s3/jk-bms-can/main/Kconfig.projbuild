@@ -1,0 +1,18 @@
+menu "JK BMS CAN Configuration"
+
+    config JK_BMS_TX_GPIO
+        int "CAN TX GPIO"
+        range 0 21
+        default 17
+
+    config JK_BMS_RX_GPIO
+        int "CAN RX GPIO"
+        range 0 21
+        default 18
+
+    config JK_BMS_BITRATE
+        int "CAN bitrate in kbps"
+        range 50 1000
+        default 500
+
+endmenu
