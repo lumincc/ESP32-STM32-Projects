@@ -15,6 +15,37 @@ GPIO 2（ADC1 通道 1，12 dB 衰减；ESP-IDF 5.5 将原 11 dB
 `1/T = 1/T0 + ln(R/R0)/B`（B=3950，T0=25 °C）求温度。
 每 1 秒打印一次。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_ADC_NTC_GPIO` | 2 | ADC1 通道 1；范围 ENV_GPIO_IN_RANGE_MAX |
+| `CONFIG_ADC_NTC_ATTEN_DB` | 12 | 范围 0–12；ESP-IDF 5.5 将 11 dB 等同 12 dB |
+| `CONFIG_ADC_NTC_INTERVAL_MS` | 1000 | 范围 100–60000 |
+| 参考电压 | 3300 mV | 未校准时按 12 位原始值线性换算 |
+| 固定电阻 / R0 | 10000 Ω | 分压与 25 °C 参考电阻 |
+| B 系数 | 3950 | Steinhart-Hart |
+
+### 校准与换算
+
+- `calibration_init` 先试曲线拟合，失败再试
+  直线拟合；两者都失败打印
+  `eFuse not burnt, skip software calibration`，
+  改用线性换算。
+- `voltage_to_temp_c`：电压 ≤ 0 或 ≥ 1 时
+  返回 −999；否则求 NTC 电阻，再用
+  `1/T = 1/T0 + ln(R/R0)/B` 求温度。
+
+### 故障排查
+
+- 温度恒为 −999：电压越界（≤ 0 或 ≥ 1）；
+  查分压接线与固定电阻。
+- 读数与环境不符：确认 NTC 为 10 kΩ
+  B=3950 型号；B 系数不匹配时读数
+  系统性偏差。
+- 未校准打印警告：eFuse 未烧录时改用
+  线性换算，精度略低。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -26,12 +57,27 @@ GPIO 2（ADC1 通道 1，12 dB 衰减；ESP-IDF 5.5 将原 11 dB
 衰减默认 12 dB（`CONFIG_ADC_NTC_ATTEN_DB`，等同原 11 dB
 设置），采样周期默认 1000 ms。
 
+### 接线要点
+
+- 分压节点接 GPIO 2（ADC1 通道 1）；
+  NTC 一端接 3.3 V，固定电阻接 GND。
+- 衰减固定为 12 dB（`ADC_ATTEN_DB_12`）；
+  `CONFIG_ADC_NTC_ATTEN_DB` 只作记录。
+
 ## 预期行为
 
 烧录后串口每秒打印一次，例如：
 
 ```text
 I (xxx) adc_ntc: GPIO 2: raw 2048, 1650 mV, temp 25.0 C
+```
+
+### 预期输出示例
+
+```text
+Reading GPIO 2 (ADC1 channel 1, 11 dB) every 1000 ms
+GPIO 2: raw 2048, 1650 mV, temp 25.0 C
+GPIO 2: raw 1800, 1450 mV, temp 28.4 C
 ```
 
 ## 构建
@@ -54,6 +100,12 @@ idf.py flash monitor
 
 验证：确认温度读数与环境温度大致相符；加热或冷却
 NTC 时温度随之变化。
+
+### 验证要点
+
+- 每秒打印一次；加热或冷却 NTC 时
+  温度随之变化。
+- 电压越界时温度记 −999；先查分压。
 
 ## 状态
 

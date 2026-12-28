@@ -36,31 +36,20 @@ Read + Notify，订阅后每 100 ms 发送一次。
 - INT1（GPIO 10）只配置为输入，本实例不做
   中断触发采样；采样完全由任务周期驱动。
 
-## 接线
+### 寄存器表
 
-| 信号 | 默认引脚 | 可配置项 |
+| 寄存器 | 用途 |
+| --- | --- |
+| 0x0F | WHO_AM_I（期望 0x70） |
+| 0x10 / 0x11 / 0x12 / 0x13 | CTRL1–CTRL4（0x40 / 0x40 / 0x04 / 0x20） |
+| 0x28 | OUTX_L 起连读 12 字节（加速度 + 陀螺，低字节在先） |
+
+| 参数 | 默认 | 范围 |
 | --- | --- | --- |
-| LSM6DSOX VCC | 3.3 V | — |
-| LSM6DSOX GND | GND | — |
-| I2C SDA | GPIO 8 | `CONFIG_LSM6DSOX_SDA_GPIO` |
-| I2C SCL | GPIO 9 | `CONFIG_LSM6DSOX_SCL_GPIO` |
-| INT1 | GPIO 10 | `CONFIG_LSM6DSOX_INT_GPIO`（可选） |
-| I2C 地址 | 0x44 | `CONFIG_LSM6DSOX_I2C_ADDR` |
-
-I2C 频率默认 400000 Hz，采样间隔默认 100 ms。
-地址为 7 位 0x44（十进制 68）；模块引脚
-定义须与板上标注一致。
-
-## 预期行为
-
-烧录后串口每 100 ms 打印一次，例如：
-
-```text
-I (xxx) lsm6dsox_ble: roll=0.2,pitch=-0.1,yaw=0.0,crc=1234
-```
-
-BLE 扫描工具能看到 `lane-esp32-lsm6dsox` 广播；连接后
-读取特征 0x5678 或订阅通知。
+| `CONFIG_LSM6DSOX_I2C_ADDR` | 68 (0x44) | 64–79 |
+| `CONFIG_LSM6DSOX_I2C_FREQUENCY_HZ` | 400000 | 10000–400000 |
+| `CONFIG_LSM6DSOX_SAMPLE_INTERVAL_MS` | 100 | 10–1000 |
+| 超时 | 1000 ms | I2C 超时 |
 
 ### 故障排查
 
@@ -77,6 +66,47 @@ BLE 扫描工具能看到 `lane-esp32-lsm6dsox` 广播；连接后
 - 读数跳变：降低 `CONFIG_LSM6DSOX_I2C_FREQUENCY_HZ`
   或增大采样间隔，排除 I2C 噪声与 `dt`
   不匹配。
+
+## 接线
+
+| 信号 | 默认引脚 | 可配置项 |
+| --- | --- | --- |
+| LSM6DSOX VCC | 3.3 V | — |
+| LSM6DSOX GND | GND | — |
+| I2C SDA | GPIO 8 | `CONFIG_LSM6DSOX_SDA_GPIO` |
+| I2C SCL | GPIO 9 | `CONFIG_LSM6DSOX_SCL_GPIO` |
+| INT1 | GPIO 10 | `CONFIG_LSM6DSOX_INT_GPIO`（可选） |
+| I2C 地址 | 0x44 | `CONFIG_LSM6DSOX_I2C_ADDR` |
+
+I2C 频率默认 400000 Hz，采样间隔默认 100 ms。
+地址为 7 位 0x44（十进制 68）；模块引脚
+定义须与板上标注一致。
+
+### 引脚冲突提示
+
+默认 SDA/SCL 为 GPIO 8/9，INT1 为 GPIO 10；
+若板上已有占用，改 `CONFIG_LSM6DSOX_*_GPIO`
+后重新构建。总线内部上拉已启用。
+
+## 预期行为
+
+烧录后串口每 100 ms 打印一次，例如：
+
+```text
+I (xxx) lsm6dsox_ble: roll=0.2,pitch=-0.1,yaw=0.0,crc=1234
+```
+
+BLE 扫描工具能看到 `lane-esp32-lsm6dsox` 广播；连接后
+读取特征 0x5678 或订阅通知。
+
+### 预期输出示例
+
+```text
+WHO_AM_I=0x70 (expect 0x70), addr 0x44
+Advertising started as "lane-esp32-lsm6dsox"
+LSM6DSOX BLE ready: every 100 ms
+roll=0.2,pitch=-0.1,yaw=0.0,crc=1234
+```
 
 ## 构建
 
@@ -98,6 +128,12 @@ idf.py flash monitor
 
 验证：确认 WHO_AM_I、姿态读数周期与 BLE 通知。
 BLE 通知未订阅时不发送，验证须先订阅。
+
+### 验证要点
+
+- 启动行确认 WHO_AM_I 0x70；每 100 ms
+  打印姿态与 CRC。
+- 订阅后才发通知；断开后重新广播。
 
 ## 状态
 
