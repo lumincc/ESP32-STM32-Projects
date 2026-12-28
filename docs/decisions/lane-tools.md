@@ -423,3 +423,58 @@ JK BMS / TCA9555 / ST7789 240x240 / SSD1306 / YS-F4Pro+BLDC
 未确认），未烧录任何实例固件；三个新脚本仅用合成文件。
 真实 UWB 测距、CAN 帧与 ST7789 帧均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 14 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r14`（从 `origin/main` `9ecbd7e` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 45. hub75 与 lsm6dsox-ble 复核
+
+Evidence. `hub75-frame-check.py` 已覆盖 128×64 RGB 帧缓冲
+（dry-run `exit:0`）；`ble-scan.py` 已覆盖 BLE 发现
+（dry-run `exit:0`）。但 LSM6DSOX 通知帧 CRC-16 未覆盖，
+新增 `tools/lsm6dsox-frame-check.py`（`--crc ccitt|modbus`）。
+已知向量 `123456789`：ccitt `0x29b1`、modbus `0x4b37`，
+实现复算一致。dry-run `exit:0`；合成 ccitt/modbus 帧
+`OK`（exit 0）；CRC 不符 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 46. OV3660 帧检查缺口已补
+
+Evidence. 复核发现无 MJPEG 帧检查脚本。新增
+`tools/ov3660-frame-check.py`（默认 dry-run；SOI `FF D8`、
+EOI `FF D9`、最短 100 字节）。dry-run `exit:0`；204 字节
+合成帧 `OK`（exit 0）；54 字节 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 47. ILI9163C 帧检查缺口已补
+
+Evidence. 复核发现无 ILI9163C 帧检查脚本。新增
+`tools/ili9163c-frame-check.py`（默认 dry-run，只校验
+128×128 RGB565 帧缓冲 32768 字节）。dry-run `exit:0`；
+32768 字节 `OK`（exit 0）；100 字节 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 48. foc-hall 缺口已补
+
+Evidence. 复核发现无 FOC 三环速率检查脚本。新增
+`tools/foc-hall-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `FOC` 日志中 20kHz/1kHz/200Hz 是否
+齐全）。dry-run `exit:0`；三环齐全 `PASS`（exit 0）；
+仅一环 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 49. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 25
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 50. Round 14 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 14 目标模组（OV3660 /
+ILI9163C / LSM6DSOX / 128×64 HUB75 面板 / YS-F4Pro+BLDC
+未确认），未烧录任何实例固件；四个新脚本仅用合成文件。
+真实相机帧、ILI9163C 帧、LSM6DSOX 通知与 FOC 三环均未实测。
+Verdict. INCONCLUSIVE
