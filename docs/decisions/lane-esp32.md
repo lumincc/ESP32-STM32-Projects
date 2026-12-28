@@ -265,3 +265,31 @@ modifications (plus this decision file). `build/` and generated
 instances.
 
 Verdict. VERIFIED (repository hygiene for this commit).
+
+# lane-esp32 — Round 5 follow-up (Round 4 READMEs)
+
+Baseline: `git reset --hard main` on branch `lumin/lane-esp32`
+(`HEAD` before this commit: `2f3f9b2` — "Record round 5
+lane-esp32 integration"). Documentation only — no code changes.
+The Round 5 brief covered only the six Round 1/3 instances; the
+coordinator's follow-up status message asked for the Round 4
+instances' READMEs to be brought to the same standard.
+
+## 16. README completeness for spi, wifi, ble
+
+Evidence. Each of `examples/esp32s3/spi/README.md`,
+`wifi/README.md`, and `ble/README.md` now has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`:
+目的、原理、接线、预期行为、构建、烧录与验证、状态. Build
+commands use relative paths (`cd examples/esp32s3/<name>` then
+`source ~/esp/esp-idf/export.sh` and `idf.py build`); `grep`
+for `home/lumin/orca` in these READMEs found no absolute lane
+paths. `git diff --stat` shows only these 3 README files changed
+(174 insertions, 67 deletions); no `.c`, `CMakeLists.txt`,
+`Kconfig.projbuild`, or `sdkconfig.defaults` files were touched.
+The local `build/` trees for spi, wifi, and ble were deleted,
+and no `build/` or generated `sdkconfig` entries are tracked.
+
+Verdict. VERIFIED (documentation completeness only). Hardware
+behaviour for spi, wifi, and ble remains INCONCLUSIVE; no
+`idf.py flash`, `idf.py monitor`, or reset was run in this round.
