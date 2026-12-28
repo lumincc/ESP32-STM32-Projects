@@ -1,0 +1,108 @@
+menu "OV3660 Camera Configuration"
+
+    config OV3660_SCCB_SDA_GPIO
+        int "SCCB SDA GPIO"
+        range 0 21
+        default 4
+
+    config OV3660_SCCB_SCL_GPIO
+        int "SCCB SCL GPIO"
+        range 0 21
+        default 5
+
+    config OV3660_D0_GPIO
+        int "DVP D0 GPIO"
+        range 0 21
+        default 11
+
+    config OV3660_D1_GPIO
+        int "DVP D1 GPIO"
+        range 0 21
+        default 9
+
+    config OV3660_D2_GPIO
+        int "DVP D2 GPIO"
+        range 0 21
+        default 8
+
+    config OV3660_D3_GPIO
+        int "DVP D3 GPIO"
+        range 0 21
+        default 10
+
+    config OV3660_D4_GPIO
+        int "DVP D4 GPIO"
+        range 0 21
+        default 12
+
+    config OV3660_D5_GPIO
+        int "DVP D5 GPIO"
+        range 0 21
+        default 18
+
+    config OV3660_D6_GPIO
+        int "DVP D6 GPIO"
+        range 0 21
+        default 17
+
+    config OV3660_D7_GPIO
+        int "DVP D7 GPIO"
+        range 0 21
+        default 16
+
+    config OV3660_PCLK_GPIO
+        int "DVP PCLK GPIO"
+        range 0 21
+        default 13
+
+    config OV3660_DE_GPIO
+        int "DVP DE GPIO"
+        range 0 21
+        default 7
+
+    config OV3660_VSYNC_GPIO
+        int "DVP VSYNC GPIO"
+        range 0 21
+        default 6
+
+    config OV3660_XCLK_GPIO
+        int "XCLK GPIO"
+        range 0 21
+        default 15
+
+    config OV3660_HRES
+        int "Frame horizontal resolution"
+        range 160 2048
+        default 640
+
+    config OV3660_VRES
+        int "Frame vertical resolution"
+        range 120 1536
+        default 480
+
+    config OV3660_UART_PORT
+        int "UART port for control"
+        range 0 2
+        default 1
+
+    config OV3660_UART_TX_GPIO
+        int "UART TX GPIO"
+        range 0 21
+        default 21
+
+    config OV3660_UART_RX_GPIO
+        int "UART RX GPIO"
+        range 0 21
+        default 20
+
+    config OV3660_UART_BAUD
+        int "UART baud rate"
+        range 9600 115200
+        default 115200
+
+    config OV3660_REPORT_INTERVAL_MS
+        int "Report interval in ms"
+        range 100 10000
+        default 1000
+
+endmenu
