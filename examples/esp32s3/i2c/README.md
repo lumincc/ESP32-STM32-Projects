@@ -13,6 +13,29 @@ kHz),然后循环里用 `i2c_master_probe` 逐个探测地址 0x20 到
 关键参数:SDA 默认 GPIO 8,SCL 默认 GPIO 9,频率 100000 Hz,
 扫描间隔 10000 ms,探测超时 50 ms。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_I2C_FREQUENCY_HZ` | 100000 | 范围 10000–1000000 |
+| `CONFIG_I2C_SCAN_INTERVAL_MS` | 10000 | 范围 1000–60000 |
+| 扫描范围 | 0x20–0x7F | `SCAN_MIN_ADDR`/`SCAN_MAX_ADDR` |
+| 探测超时 | 50 ms | `PROBE_TIMEOUT_MS` |
+| 总线 | I2C_NUM_0 | 内部上拉已启用 |
+
+`scan_bus` 逐地址 `i2c_master_probe`；命中打印
+`Found device at 0x%02X` 并计数；无命中打印
+`No devices found`，有命中打印 `Scan complete: N device(s) found`。
+
+### 故障排查
+
+- 无器件：打印 `No devices found in 0x20-0x7F`；
+  无器件时属正常，不证明总线无器件。
+- 已知器件不出现：确认 SDA/SCL 接线
+  与 GND 共地；地址在 0x20–0x7F 范围内。
+- 扫描不打印：先确认总线初始化成功；
+  启动行应打印 `I2C bus ready`。
+
 ## 接线
 
 不需要外部器件即可构建和运行扫描;有 I2C 器件时按其手册接线。
@@ -29,6 +52,11 @@ kHz),然后循环里用 `i2c_master_probe` 逐个探测地址 0x20 到
 `idf.py menuconfig` 在 *I2C Scan Configuration* 里改引脚、频率
 或间隔,或直接编辑 `sdkconfig.defaults`。
 
+### 接线要点
+
+- 器件 SDA→GPIO 8、SCL→GPIO 9、
+  GND 共地；内部上拉已启用。
+
 ## 预期行为
 
 烧录后,每 10 秒打印一次扫描,例如:
@@ -40,6 +68,14 @@ I (xxx) i2c_scan: Scan complete: 1 device(s) found
 ```
 
 无器件时打印 `No devices found in 0x20-0x7F`。
+
+### 预期输出示例
+
+```text
+I2C bus ready: SDA GPIO 8, SCL GPIO 9, 100000 Hz
+Scanning 0x20-0x7F...
+No devices found in 0x20-0x7F
+```
 
 ## 构建
 
@@ -61,6 +97,13 @@ idf.py flash monitor
 
 验证:串口周期打印扫描结果;接上已知地址的器件时,地址应在
 日志中出现。
+
+### 验证要点
+
+- 每 10 秒打印一次扫描；命中打印
+  地址，汇总打印计数。
+- 接上已知地址的器件时，地址
+  应出现在日志中。
 
 ## 状态
 
