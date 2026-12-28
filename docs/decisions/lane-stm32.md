@@ -203,3 +203,20 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — SCD41 availability was
 
 Evidence. No flash or reset command was run. No HID enumeration or SCD41 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 9 — CAN control batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r9 origin/main` from `3f5a12f0e94176936f52fdae1ec3a97476614b17` (Merge PR #11). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## can-control build
+
+Evidence. `cmake -S examples/stm32f4/can-control -B build/can-control -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/can-control` finished with `[100%] Built target can-control`. `file build/can-control/can-control` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 30900, data 37, bss 1144, dec 32081`. `arm-none-eabi-nm` confirms `CAN1_RX0_IRQHandler` and `HAL_CAN_RxFifo0MsgPendingCallback` symbols. CAN1 on PA11/PA12 (GPIO_AF9_CAN1) at 500 kHz (prescaler 8, SJW 1TQ, BS1 13TQ, BS2 2TQ), 32-bit ID-mask filter to FIFO0; pure C99 PID replies at ID 0x200; `HAL_CAN_MODULE_ENABLED` added to shared `stm32f4xx_hal_conf.h`.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — CAN terminal and M3508/SBUS availability were not confirmed, and flashing/CAN traffic were not run.
+
+## Flashing and reset (Round 9)
+
+Evidence. No flash or reset command was run. No CAN hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.

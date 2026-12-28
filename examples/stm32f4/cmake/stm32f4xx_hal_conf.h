@@ -15,6 +15,7 @@
 #define HAL_I2C_MODULE_ENABLED
 #define HAL_SPI_MODULE_ENABLED
 #define HAL_PCD_MODULE_ENABLED
+#define HAL_CAN_MODULE_ENABLED
 
 #ifndef HSE_VALUE
 #define HSE_VALUE 8000000U
@@ -82,6 +83,9 @@
 #endif
 #ifdef HAL_PCD_MODULE_ENABLED
 #include "stm32f4xx_hal_pcd.h"
+#endif
+#ifdef HAL_CAN_MODULE_ENABLED
+#include "stm32f4xx_hal_can.h"
 #endif
 
 #endif
