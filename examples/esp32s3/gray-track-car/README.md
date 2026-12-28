@@ -74,6 +74,25 @@ RIGHT 4096/2048、硬转向 1024/4096 与
 - 输入均上拉；`LOW = on line`，电平
   读数直接映射为压线状态。
 
+### 驱动与初始化语义与边界
+
+- `drive` 每次先固定 IN1/IN3 高、IN2/IN4
+  低（前进方向），再以 `duty_table` 写
+  `LEDC_CHANNEL_0` 与 `LEDC_CHANNEL_1`；
+  `set_motor` 每次先 `ledc_set_duty` 再
+  `ledc_update_duty`。`LEDC_MAX_DUTY` 宏
+  为 `1 << 13`（8192），未参与限幅；
+  占空比表最大为 4096。
+- `ledc_init` 用 `LEDC_TIMER_13_BIT` 与
+  `LEDC_AUTO_CLK`，`intr_type` 为
+  `LEDC_INTR_DISABLE`，`hpoint` 为 0；
+  两个 timer（0/1）与 channel（0/1）分开。
+- 主循环 `prev` 初值 `STATE_STOP`，首轮
+  `decide` 结果若为 `STATE_STOP` 不调用
+  `drive`；传感器初始化为输入加
+  `GPIO_PULLUP_ONLY`，IN1–IN4 为输出。
+  轮询间隔用 `CONFIG_TRACK_POLL_MS`，
+  打印只在状态变化时发生。
 
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |

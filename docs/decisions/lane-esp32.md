@@ -1616,3 +1616,44 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 88. Round 27 documentation deepening (third pass)
+
+Evidence. `bme68x`, `gray-track-car`, `ov3660-camera`,
+`dht11-ble`, `dht20`, and `pmw3901` READMEs were deepened
+a third time without code changes, on top of their Round 23
+`###` blocks. Each still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; the third pass adds
+one further `###` subsection per instance (startup/sample,
+drive/init, control, bit-read, read, and transport
+semantics and boundaries drawn from the existing `main.c`:
+BME68x abort-on-chip-ID-failure, calibration warn-only and
+no-wait enable order; gray-track-car `LEDC_MAX_DUTY` 8192
+unused for clamping, fixed forward IN levels and `prev`
+initial STOP; OV3660 15-byte UART reads, always-`false`
+`on_get_new_trans` return and probe warn-only; DHT11
+200 us windows, `uint8_t` checksum wrap and unupdated
+`last_value` on failure; DHT20 `NULL`/0-length receive
+and discarded CRC bytes; PMW3901 `rx[1]` extraction,
+`elapsed_ms` not accumulated on read failure and integer
+`1000 / SAMPLE_HZ` delay). `git diff --stat` shows only
+the six README files changed (113 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (15 for bme68x/gray-track-car, 14 for
+ov3660-camera, 6 for dht11-ble, 7 for dht20/pmw3901).
+
+## 89. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
