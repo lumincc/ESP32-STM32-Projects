@@ -63,6 +63,27 @@
   `max_transfer_bytes` 128×64，未改动
   `draw_bitmap` 的 128×64 尺寸。
 
+### 图案与句柄语义与边界
+
+- `draw_pattern` 每轮用 `static` 帧缓冲
+  重新生成 128×64 网格：`(x + phase) % 16
+  == 0 || (y + phase) % 16 == 0` 时置 1；
+  `phase` 在 0–3 循环，图案只移动网格线
+  位置，不改变像素位深（1 bit）。`fb` 在
+  函数内静态，首次进入后保留上一次内容，
+  每轮全覆盖。
+- `esp_lcd_new_panel_ssd1306` 的
+  `panel_config` 只设 `reset_gpio_num = -1`
+  与 `bits_per_pixel = 1`，其余默认；面板
+  句柄按 SSD1306 驱动创建，只作通用 i80
+  句柄使用。`panel_init` 与
+  `disp_on_off(true)` 在 `reset` 后执行。
+- OE 在 `app_main` 启动时拉低后不再操作；
+  无行时序、扫描占空比控制代码。CLK 与
+  LAT 分别设为输出方向，但 `dc_gpio_num`
+  与 `wr_gpio_num` 共用 CLK，`cs_gpio_num`
+  用 LAT。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

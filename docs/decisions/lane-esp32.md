@@ -1528,3 +1528,47 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 84. Round 25 documentation deepening (second pass)
+
+Evidence. `mpu6050`, `ssd1306-oled`, `hub75`,
+`lsm6dsox-ble`, `st7735-menu`, and `adc-ntc` READMEs
+were deepened a second time without code changes, on top
+of their Round 19 `###` blocks. Each still has exactly
+seven `##` sections per `docs/project-context/doc-standard.md`;
+the second pass adds one further `###` subsection per
+instance (filter, framebuffer, pattern/handle, attitude/
+payload, drawing/button, and conversion semantics and
+boundaries drawn from the existing `main.c`: MPU6050
+gyro-only calibration, integer `1000 / SAMPLE_HZ`
+truncation and skip-on-read-failure; SSD1306 `PAGES`
+truncation, ignored command failure and 64-byte
+`send_cmds` limit; HUB75 `static` framebuffer, 1-bit
+grid and SSD1306-panel-as-generic-i80-handle; LSM6DSOX
+gyro-only quaternion integration, `uint8_t` angle
+truncation and subscribe-only notify; ST7735 top/bottom
+rows only in `draw_border`, DC toggling and falling-edge
+button trigger; ADC NTC uncalibrated integer-division
+voltage, `11 dB` log wording vs `ADC_ATTEN_DB_12`, and
+curve-then-line calibration fallback). `git diff --stat`
+shows only the six README files changed (136 insertions,
+0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (6 for mpu6050/ssd1306-oled, 11 for hub75/
+lsm6dsox-ble, 10 for st7735-menu, 8 for adc-ntc).
+
+## 85. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

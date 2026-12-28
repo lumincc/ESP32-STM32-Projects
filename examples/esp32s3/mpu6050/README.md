@@ -54,6 +54,28 @@ WHO_AM_I（0x75，应为 0x68）验证器件，写电源管理、采样率、
   零偏残余会缓慢漂移；标定样本数越大
   零偏估计越稳。
 
+### 滤波语义与边界
+
+- 标定只取陀螺原始值（`raw[8]`/`raw[10]`/
+  `raw[12]`）求均值整数零偏，不扣除加速度
+  偏置；每样本间隔固定 10 ms（不是
+  `1000 / SAMPLE_HZ`），且标定读失败直接
+  `ESP_ERROR_CHECK` 中止，无重试。
+- `dt = 1.0f / SAMPLE_HZ` 与 `delay_ms =
+  1000 / SAMPLE_HZ` 是整数除法；`SAMPLE_HZ`
+  设为 100 时 `delay_ms` 为 10 ms，与 `dt`
+  的浮点近似一致；设为非整除值时延迟会
+  截断，实际更新率略低于配置值。
+- 主循环读失败只打印 `MPU6050 read failed`
+  并跳过本轮，`roll`/`pitch` 不更新；打印
+  用 `elapsed_ms` 累加 `delay_ms`，不以
+  实际耗时为准；陀螺只用 X/Y 分量参与
+  Roll/Pitch，Z 分量零偏只在标定中求均值。
+  `complementary_angle` 用 `alpha * (prev +
+  gyro_rate * dt) + (1 - alpha) * acc_angle`，
+  静态角度用 `atan2f(ay, az)` 与
+  `atan2f(-ax, az)`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

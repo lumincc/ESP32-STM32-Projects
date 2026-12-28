@@ -64,6 +64,29 @@ SPI2 以 10 MHz 发送 ST7735 命令（睡眠关闭、RGB565、
   `dark = !sw`，开关接线反接时
   深/浅与电平相反。
 
+### 绘图与按键语义与边界
+
+- `draw_fill` 先 `set_window(0, 0, WIDTH-1,
+  HEIGHT-1)` 并发 0x2D，再逐行发送
+  `WIDTH * 2` 字节的 `static` 缓冲；行数
+  固定 128，`buf` 在函数内静态，每轮
+  重新填充。`draw_border` 只写首行与末行
+  （窗口高 1 行），左右边界不绘制。
+- `send_cmd` 先拉低 DC 再发 8 位命令，
+  `send_data` 先拉高 DC 再发 `len * 8` 位；
+  `send_cmd_data` 依次发送命令与数据。
+  `set_window` 用 0x2E（列）与 0x2F（行）
+  各发 4 字节大端坐标。初始化的
+  `sleep_off` 数组只声明并 `(void)`，
+  实际发 0x11 与 0x28。
+- 按钮检测只在 `!button && last_button`
+  时切换页（上升沿触发）；开关在
+  `sw != last_switch` 时切换 `dark = !sw`。
+  `last_button`/`last_switch` 初值均为
+  `true`，上拉输入下初始按下不触发。
+  轮询固定 50 ms，短于 50 ms 的按键可能
+  漏检；`page` 在 0–1 循环。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
