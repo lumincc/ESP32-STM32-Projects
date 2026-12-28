@@ -220,3 +220,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — CAN terminal and M3508
 
 Evidence. No flash or reset command was run. No CAN hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 10 — display batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r10 origin/main` from `3d1a64b52e973e13eb28d1f1fc661bd6f994ffda` (Merge PR #15). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present. `Middlewares/Third_Party/FatFs` initialized as a submodule (a88a1840c045c38d9c4131350a74c2356064a092).
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## uc1609 build
+
+Evidence. `cmake -S examples/stm32f4/uc1609 -B build/uc1609 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/uc1609` finished with `[100%] Built target uc1609`. `file build/uc1609/uc1609` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 68648, data 9, bss 1844, dec 70501`. SPI1 PA7/PA5 (GPIO_AF5_SPI1) prescaler 2 (42 Mbps), software CS PA4, DC PA3; DMA2 Stream3 channel 3 memory-to-peripheral for `HAL_SPI_Transmit_DMA`; TIM2 1 Hz refresh.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — UC1609 module availability was not confirmed, and flashing/rendering were not run.
+
+## st7789-video build
+
+Evidence. `cmake -S examples/stm32f4/st7789-video -B build/st7789-video -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/st7789-video` finished with `[100%] Built target st7789-video`. `file build/st7789-video/st7789-video` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 50567, data 17, bss 3372, dec 53956`. SPI1 PA7/PA5 (GPIO_AF5_SPI1) with DC PA9, RESET PC7, CS PB6; SPI2 PB13/PB15/PB14 (GPIO_AF5_SPI2) with SD CS PB1; local `diskio.c` + FatFs `ff.c` with local `ffconf.h` (SDK stub diskio.c excluded); `VIDEO.BIN` played as 128x64 RGB565 frames.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — ST7789 and SD card availability were not confirmed, and flashing/playback were not run.
+
+## Flashing and reset (Round 10)
+
+Evidence. No flash or reset command was run. No UC1609 or ST7789/SD hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
