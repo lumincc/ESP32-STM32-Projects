@@ -51,3 +51,26 @@ module wired to PA8/PB4 and check `chip_id=0x10`.
 
 Build VERIFIED (Round 6). Hardware INCONCLUSIVE — BMP388 availability
 was not confirmed and flashing/reading were not run.
+
+## 深度文档
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| I2C3 SCL | PA8 | `GPIO_AF4_I2C3` | pull-up |
+| I2C3 SDA | PB4 | `GPIO_AF4_I2C3` | pull-up |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+
+### 关键参数与调优
+
+- I2C3: 100 kHz, 7-bit addressing, duty cycle 2.
+- BMP388: 7-bit address 0x76; chip ID register 0x00 (expected 0x10); operating mode 0x13 written to 0x1C; raw data 6 bytes at 0x04.
+- Timeout: 100 ms per `HAL_I2C_Mem_*` call.
+
+### 故障排查
+
+- `no device`: I2C3 pins not wired, module absent, or address mismatch.
+- `chip_id` not 0x10: wrong module or bus fault.
+- `raw fail`: register write rejected; check 0x1C write status.

@@ -53,3 +53,27 @@ the ST7920 display and `st7920 ready` on the serial monitor.
 Build VERIFIED (Round 7). Hardware INCONCLUSIVE — ST7920 module and
 RS485-TTL availability were not confirmed, and flashing/display
 verification were not run.
+
+## 深度文档
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| ST7920 MOSI | PA7 | `GPIO_AF5_SPI1` | |
+| ST7920 SCK | PA5 | `GPIO_AF5_SPI1` | |
+| ST7920 CS | PA4 | push-pull | software CS |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | optional XY-MD02 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | optional XY-MD02 |
+
+### 关键参数与调优
+
+- SPI1: master, 8-bit, CPOL low, CPHA 1-edge, prescaler 16, MSB first, software NSS.
+- Command prefix 0x7C, data prefix 0x7A.
+- Init: 0x2F, 0x06, 0xC6; two 128-byte rows, pattern `i & 0xFF`.
+
+### 故障排查
+
+- Blank display: CS not driven, DC/data prefix swapped, or init order wrong.
+- Pattern shifted: row start address not reset before data writes.
+- No `st7920 ready`: board not flashed or USART2 not attached.

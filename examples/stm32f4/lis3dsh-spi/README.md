@@ -57,3 +57,28 @@ and axis values changing with board orientation.
 Build VERIFIED (Round 6). Hardware INCONCLUSIVE — F4DISCOVERY
 on-board LIS3DSH availability was not confirmed and flashing/reading
 were not run.
+
+## 深度文档
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| SPI1 MOSI | PA7 | `GPIO_AF5_SPI1` | F4DISCOVERY LIS3DSH |
+| SPI1 MISO | PA6 | `GPIO_AF5_SPI1` | F4DISCOVERY LIS3DSH |
+| SPI1 SCK | PA5 | `GPIO_AF5_SPI1` | F4DISCOVERY LIS3DSH |
+| CS | PE3 | push-pull | software CS |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+
+### 关键参数与调优
+
+- SPI1: master, 8-bit, CPOL low, CPHA 1-edge, prescaler 16, MSB first, software NSS.
+- WHO_AM_I 0x0F expected 0x7D; CTRL_REG1 0x1E = 0x50; axis registers 0x08-0x0D.
+- Read bit 0x80 set in address byte for reads.
+
+### 故障排查
+
+- `whoami` not 0x7D: board has no LIS3DSH, CS not driven, or SPI polarity wrong.
+- Axis values stuck: CTRL_REG1 not written or chip in power-down.
+- PA5 not changing: Z-axis sign check requires a fresh read.
