@@ -286,3 +286,30 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — EC600K module and SIM 
 
 Evidence. No flash or reset command was run. No USB host or EC600K/XY-MD02 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 13 — display and motor batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r13 origin/main` from `0517089e3dfa57b932ec00dba456fa40c914942c` (Merge PR #24). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## st7789-spi build
+
+Evidence. `cmake -S examples/stm32f4/st7789-spi -B build/st7789-spi -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/st7789-spi` finished with `[100%] Built target st7789-spi`. `file build/st7789-spi/st7789-spi` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35688, data 9, bss 16548, dec 52245`. SPI1 PA7/PA5 (GPIO_AF5_SPI1) prescaler 2 (42 Mbps), software CS PA4, DC PA9, RESET PC7; 240x240 addresses 0..239, pixel format 0x55, white/black fills.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — ST7789 240x240 module availability was not confirmed, and flashing/rendering were not run.
+
+## ssd1306-oled build
+
+Evidence. `cmake -S examples/stm32f4/ssd1306-oled -B build/ssd1306-oled -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ssd1306-oled` finished with `[100%] Built target ssd1306-oled`. `file build/ssd1306-oled/ssd1306-oled` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51508, data 9, bss 2212, dec 53729`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 400 kHz, 7-bit address 0x3C; clear plus two corner pixels.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — F446 board and SSD1306 availability were not confirmed, and flashing/rendering were not run.
+
+## foc-hall build
+
+Evidence. `cmake -S examples/stm32f4/foc-hall -B build/foc-hall -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/foc-hall` finished with `[100%] Built target foc-hall`. `file build/foc-hall/foc-hall` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 59396, data 9, bss 1244, dec 60649`. TIM1 CH1-3 PA8/PA9/PA10 (GPIO_AF1_TIM1) 20 kHz PWM, hall inputs PA0/PA1/PA2, three PID loops (speed 20 kHz / current 1 kHz / angle 200 Hz) writing CCR registers.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — YS-F4Pro board and BLDC availability were not confirmed, and flashing/motor control were not run.
+
+## Flashing and reset (Round 13)
+
+Evidence. No flash or reset command was run. No ST7789, SSD1306, or BLDC hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
