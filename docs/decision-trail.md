@@ -43,3 +43,9 @@ Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
 Evidence. lane-esp32 提交 `b7e83c9`（基于 `0e52747`），25 个文件：`gpio-interrupt`（GPIO 14）、`pwm`（GPIO 13，4000 Hz）、`adc`（GPIO 1，ADC1 CH0）、`i2c`（SDA 8 / SCL 9，100 kHz 扫描）。Lead 合并后复跑四个 `idf.py build`，均 exit 0 且零 warning。
 
 Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
+
+## Round 4 — lane-stm32（2026-12-28）
+
+Evidence. lane-stm32 提交 `ea5270b`（基于 `4fc6a80`），12 个文件：`spi`（SPI1 自检，PA7/PA6/PA5/PA4）与 `tim`（TIM2 约 1 Hz 中断）。Lead 合并后复跑两个构建，均 `[100%] Built target` 成功。
+
+Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
