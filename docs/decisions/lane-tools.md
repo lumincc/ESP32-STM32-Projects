@@ -234,3 +234,54 @@ Evidence. 未运行：本机无 Round 9 目标模组（Heltec/SX1262、I2S
 合成文件；`udp-audio-check` 仅宿主自发自收。真实 LoRa 帧、
 I2S 短接自验证与板端 UDP 音频流均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 10 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r10`（从 `origin/main` `3d1a64b` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 25. GNSS NMEA 解析缺口已补
+
+Evidence. 复核发现无 NMEA 解析脚本：`gpsd`/`gpsdctl`/`cgps`
+均缺失，板端 NMEA 经串口输出。新增 `tools/nmea-parse.py`
+（默认 dry-run；`--file` 离线解析、`--port` 实时收集，
+校验句校验和并按句型计数）。dry-run `exit:0`；含 2 条
+校验和正确句的合成日志 `PASS: 2 valid NMEA sentence(s) … GPGGA=1,
+GPRMC=1`（exit 0）；无有效句 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。（首轮合成校验和算错导致 FAIL，修正后重跑
+通过——脚本本身无误。）
+Verdict. VERIFIED
+
+### 26. UC1609 帧检查缺口已补
+
+Evidence. 复核发现无 UC1609 帧检查脚本：宿主无 `/dev/spi*`，
+板端帧经串口捕获。新增 `tools/uc1609-frame-check.py`（默认
+dry-run，只校验 192×64 帧缓冲形状 1536 字节）。dry-run
+`exit:0`；1536 字节 `OK`（exit 0）；100 字节 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 27. ST7735 菜单按键检查缺口已补
+
+Evidence. 复核发现无菜单切换检查脚本。新增
+`tools/menu-button-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，匹配 `MENU ... page/mode` 切换行）。dry-run
+`exit:0`；含 2 次切换的合成日志 `PASS: 2 MENU transition(s)`
+（exit 0）；无切换 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 28. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 13
+个现有脚本 dry-run 均 `exit:0`（flash、monitor、stm32-flash、
+serial-echo-check、ble-scan、i2c-probe、wifi-scan、spi-frame-check、
+adc-sample、usb-hid-enumerate、lora-frame-check、i2s-selftest、
+udp-audio-check）。
+Verdict. VERIFIED
+
+### 29. Round 10 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 10 目标模组（ST7735 128×128 /
+NEO-6M / BNO085 / UC1609 / ST7789+SD 未确认），未烧录任何
+实例固件；三个新脚本仅用合成文件。真实菜单切换、NMEA 定位
+与 UC1609 帧均未实测。
+Verdict. INCONCLUSIVE
