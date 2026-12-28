@@ -38,6 +38,28 @@
 - 占空比跳变：DMA 缓冲帧平均后映射；
   采样率过高时帧平均更频繁。
 
+### 转换与映射语义与边界
+
+- `conv_done_cb` 以 `IRAM_ATTR` 从 ISR 用
+  `vTaskNotifyGiveFromISR` 通知主任务；
+  主任务 `ulTaskNotifyTake(pdTRUE,
+  portMAX_DELAY)` 阻塞等待。`adc_continuous_read`
+  以 `READ_LEN` 256 字节与超时 0 读取一帧，
+  `ret != ESP_OK` 时 `continue` 跳过。
+- `adc_continuous_parse_data` 的输出缓冲
+  为 `READ_LEN / SOC_ADC_DIGI_RESULT_BYTES`
+  个样本；只对 `valid` 样本求平均，
+  `count == 0` 时 `continue`。占空比按
+  `avg * 8191 / ((1 << SOC_ADC_DIGI_MAX_BITWIDTH)
+  - 1)` 计算（12 位满量程 4095），超限
+  钳为 8191；`ledc_set_duty` 后必须
+  `ledc_update_duty` 才生效。
+- 模式只取 `ADC_CHANNEL_1 & 0x7`、单位
+  `ADC_UNIT_1`、衰减 `ADC_ATTEN_DB_12`、
+  位宽 `SOC_ADC_DIGI_MAX_BITWIDTH`，单模式
+  `pattern_num` 为 1。`max_store_buf_size`
+  为 1024，`conv_frame_size` 为 256。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

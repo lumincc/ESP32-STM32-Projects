@@ -51,6 +51,21 @@ TX、GPIO 16 RX、115200 波特率。
   `BUF_SIZE * 2`（2048）；接收缓冲
   `malloc(BUF_SIZE)` 失败时删除任务。
 
+### 回显语义与边界
+
+- `echo_task` 优先 10；安装顺序为先
+  `uart_driver_install`、再 `uart_param_config`、
+  再 `uart_set_pin`。`uart_driver_install` 的
+  发送缓冲与队列均为 0；`malloc` 失败时
+  `vTaskDelete(NULL)` 直接结束任务。
+- `uart_read_bytes` 的超时为
+  `20 / portTICK_PERIOD_MS`（2 个 tick、
+  约 20 ms）；`len > 0` 时先 `data[len] =
+  '\0'` 再以 `%s` 打印（二进制字节会
+  影响显示），回显长度仍为 `len`。
+  `len == 0` 时静默循环，无日志。
+  `app_main` 只创建任务，不打印日志。
+
 ## 接线
 
 需要外部器件:一个 3.3 V 的 USB 转串口设备。
