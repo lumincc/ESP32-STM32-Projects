@@ -46,6 +46,29 @@ GPIO 2（ADC1 通道 1，12 dB 衰减；ESP-IDF 5.5 将原 11 dB
 - 未校准打印警告：eFuse 未烧录时改用
   线性换算，精度略低。
 
+### 换算语义与边界
+
+- 未校准时电压为 `(raw * 3300) / ((1 << 12)
+  - 1)` 的整数除法（12 位满量程 4095）；
+  校准时先把 `voltage_mv` 置 0 再调
+  `adc_cali_raw_to_voltage`。启动日志仍
+  打印 `11 dB` 字样，但实际衰减为
+  `ADC_ATTEN_DB_12`，`CONFIG_ADC_NTC_ATTEN_DB`
+  只作记录，不参与配置。
+- `voltage_to_temp_c` 把 `v = voltage_mv /
+  3300` 归一化，`v <= 0` 或 `v >= 1` 返回
+  −999；其余用 `R_FIXED_OHM * v / (1 - v)`
+  求 NTC 电阻，再以 `T0_K = 298.15` 与
+  `B_COEFF = 3950` 换算。`calibration_init`
+  先试曲线拟合（带 `chan`），失败再试
+  直线拟合（无 `chan`）；两者都失败时
+  `handle` 为 `NULL`，`calibrated` 为
+  `false` 并打印 eFuse 警告。
+- 通道与单位固定为 `ADC_UNIT_1` /
+  `ADC_CHANNEL_1`（GPIO 2）；`bitwidth`
+  用 `ADC_BITWIDTH_DEFAULT`。读失败直接
+  `ESP_ERROR_CHECK` 中止，无重试。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

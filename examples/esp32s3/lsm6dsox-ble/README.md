@@ -67,6 +67,30 @@ Read + Notify，订阅后每 100 ms 发送一次。
   或增大采样间隔，排除 I2C 噪声与 `dt`
   不匹配。
 
+### 姿态与载荷语义与边界
+
+- `madgwick_update` 只归一化加速度并用陀螺
+  积分四元数，不做加速度/磁力计的姿态
+  校正；`norm < 1e-6f` 时直接返回，四元数
+  保持不变；归一化后若 `n <= 1e-6f` 跳过。
+  `dt` 在 `sample_task` 中一次性算好，
+  不随实际任务耗时变化。
+- 载荷 5 字节把 `roll`/`pitch`/`yaw` 与
+  `roll * 100`/`pitch * 100` 直接转
+  `uint8_t`，负值与超过 255 的角度会
+  截断/回绕；CRC-16 只校验这 5 字节，
+  `last_value` 字符串不含 CRC 字段的
+  校验范围之外数据。读失败打印
+  `LSM6DSOX read failed` 并跳过本轮，
+  四元数保持上一状态。
+- BLE 通知只在 `subscribed` 为真且
+  `conn_handle` 有效时发送；连接失败或
+  断开时 `start_advertising` 重新广播，
+  `subscribed` 复位为 `false`。`last_value`
+  初始为 `no data`；`chr_access` 只处理
+  `BLE_GATT_ACCESS_OP_READ_CHR`，其余
+  操作返回 `BLE_ATT_ERR_UNLIKELY`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

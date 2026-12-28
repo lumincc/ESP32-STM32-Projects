@@ -52,6 +52,29 @@
   块；串口打印 `Framebuffer refreshed`。
 - 归属说明见 `NOTICE.md`。
 
+### 帧缓冲语义与边界
+
+- `fb` 按 `WIDTH * PAGES`（`PAGES =
+  HEIGHT / 8`）组织，`set_pixel` 按 `y >> 3`
+  选页、`y & 7` 选位；`x`/`y` 越界时直接
+  返回，不报错。`HEIGHT` 不是 8 的倍数时
+  `PAGES` 截断，底部像素不显示。
+- `draw_framebuffer` 每页先发 0x21/0x22 命令
+  （列 0..WIDTH-1，页 page..page+1），再以
+  控制字节 0x40 发 `WIDTH + 1` 字节；命令
+  失败只 `(void)` 忽略，数据发送用
+  `ESP_ERROR_CHECK`。`send_cmds` 本地缓冲
+  64 字节，`n + 1 > 64` 时返回
+  `ESP_ERR_INVALID_ARG`，初始化序列长度
+  20 字节在上限内。
+- 每轮 `memset(fb, 0, sizeof(fb))` 后画
+  边框与对角线（`y = i * HEIGHT / WIDTH`，
+  整数除法），中央 16×16 块（x 32–47、
+  y 24–39）在 `blink` 为真时绘制；`blink`
+  每轮翻转。`init_display` 的 `0xD5 0x80`
+  与 `0xD9 0x21` 值固定，`0xA8` 写入
+  `HEIGHT`，改尺寸时初始化随之改变。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
