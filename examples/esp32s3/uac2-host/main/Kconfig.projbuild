@@ -1,0 +1,17 @@
+menu "UAC2 Host Configuration"
+
+    config UAC2_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config UAC2_ENUM_INTERVAL_MS
+        int "Enumeration check interval in ms"
+        range 100 5000
+        default 1000
+        help
+            Delay between USB enumeration status prints.
+
+endmenu
