@@ -1297,3 +1297,38 @@ seven `##` sections. Build commands use relative paths;
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 72. Round 20 documentation deepening
+
+Evidence. `ds3231`, `dma-pwm`, `wifi`, `uart-echo`, `ble`,
+and `i2c` READMEs were deepened without code changes. Each
+still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; deepening adds
+`###` subsections (key parameters/tuning, pin/register/
+command tables, expected-output examples, troubleshooting)
+drawn from the existing `main.c` and Kconfig defaults
+(DS3231 BCD register map and 1 Hz square wave; DMA-PWM
+LEDC 13-bit mapping and ISR notification; wifi retry
+semantics and 30 s timeout; uart-echo 20 ms read timeout
+and buffer sizes; BLE GATT UUIDs and 500-510 ms
+advertising; I2C scan range 0x20-0x7F and 50 ms probe
+timeout). `git diff --stat` shows only the six README
+files changed (287 insertions, no deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (8 for ds3231/dma-pwm, 4 for wifi/ble, 1 for
+uart-echo, 3 for i2c).
+
+## 73. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

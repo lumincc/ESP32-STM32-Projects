@@ -13,6 +13,33 @@ NimBLE 端口,注册 GAP 设备名,添加一个 GATT 服务(UUID 0x1234)
 `ble_gap_adv_start` 以 500 ms 间隔广播。关键参数:设备名默认
 `lane-esp32-ble`,服务 UUID 0x1234,特征 UUID 0x5678。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_BLE_DEVICE_NAME` | `lane-esp32-ble` | 广播与 GAP 设备名 |
+| 服务 UUID / 特征 UUID | 0x1234 / 0x5678 | 16 位 UUID；在 `main/main.c` 中 |
+| 广播间隔 | 500–510 ms | `itvl_min`/`itvl_max` |
+| 特征标志 | `BLE_GATT_CHR_F_READ` | 只读；无 Notify |
+| 特征值 | `"lane-esp32"` | `chr_access` 返回固定字符串 |
+
+`start_advertising` 设置广播数据（名称、appearance
+0x0200、LE peripheral 角色）与扫描响应（设备地址、
+500 ms 间隔），以 `BLE_HS_FOREVER` 启动。`on_stack_sync`
+确保地址、推断地址类型、打印设备地址后启动广播；
+`on_stack_reset` 只打印原因。
+
+### 故障排查
+
+- 广播未出现：确认 NVS 与 NimBLE
+  初始化成功；`Failed to start advertising`
+  时查地址推断。
+- 特征读不到：特征只读；确认 UUID
+  0x5678 与服务 0x1234；返回值固定
+  为 `"lane-esp32"`。
+- 无 Notify：本实例只支持 Read；
+  订阅无意义。
+
 ## 接线
 
 不需要外部器件。手机或电脑的 BLE 扫描工具能看到广播。
@@ -27,6 +54,11 @@ NimBLE 端口,注册 GAP 设备名,添加一个 GATT 服务(UUID 0x1234)
 用 `idf.py menuconfig` 在 *BLE Configuration* 里改设备名,或
 直接编辑 `sdkconfig.defaults`。
 
+### 接线要点
+
+- 不需要外接器件；BLE 扫描工具
+  即可看到广播。
+
 ## 预期行为
 
 烧录后,串口打印设备地址和广播启动,例如:
@@ -37,6 +69,15 @@ I (xxx) ble_gatt: Advertising started as "lane-esp32-ble"
 ```
 
 连接后读取特征 0x5678 应返回 `"lane-esp32"`。
+
+### 预期输出示例
+
+```text
+NimBLE host task started
+Device address: 12:34:56:78:9A:BC
+Advertising started as "lane-esp32-ble"
+BLE GATT server ready; advertising "lane-esp32-ble"
+```
 
 ## 构建
 
@@ -58,6 +99,12 @@ idf.py flash monitor
 
 验证:用 BLE 扫描工具确认广播出现;连接并读取特征 0x5678,
 确认返回 `"lane-esp32"`。
+
+### 验证要点
+
+- 启动行确认设备地址与广播；
+  连接后读特征 0x5678 返回
+  `"lane-esp32"`。
 
 ## 状态
 

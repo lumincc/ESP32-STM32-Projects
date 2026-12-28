@@ -12,6 +12,32 @@
 占空比（5 kHz，低速模式，通道 0）。引脚与 DMA 配置
 已按 ESP32-S3 复核：ADC1 通道 1 对应 GPIO 2。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_DMA_PWM_FREQUENCY_HZ` | 5000 | LEDC 低速模式频率；范围 1000–10000 |
+| `CONFIG_DMA_PWM_ADC_FREQ_HZ` | 10000 | DMA ADC 采样率；范围 1000–20000 |
+| LEDC | timer 0, channel 0, 13-bit | 最大占空比 8191 |
+| ADC | `ADC_CONV_SINGLE_UNIT_1` | 12 位位宽，衰减 12 dB |
+| 转换帧 | `READ_LEN` 256 | `max_store_buf_size` 1024 |
+| 映射 | avg × 8191 / (2^12 − 1) | 超限钳为 8191 |
+
+`conv_done_cb` 用 `vTaskNotifyGiveFromISR` 通知主任务；
+主任务 `ulTaskNotifyTake` 后 `adc_continuous_read`
+取一帧并 `adc_continuous_parse_data` 解析，只计
+`valid` 的样本平均。
+
+### 故障排查
+
+- 占空比不动：确认电位器滑杆接 GPIO 2
+  且两端接 3.3 V/GND；ADC 通道 1
+  对应 GPIO 2。
+- 读失败：主循环 `continue` 跳过该帧；
+  先查 ADC 配置与采样率。
+- 占空比跳变：DMA 缓冲帧平均后映射；
+  采样率过高时帧平均更频繁。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -23,10 +49,24 @@
 
 PWM 频率默认 5000 Hz，ADC 采样率默认 10000 Hz。
 
+### 接线要点
+
+- 电位器滑杆接 GPIO 2（ADC1 通道 1）；
+  两端接 3.3 V 与 GND。
+- PWM 输出为 GPIO 13；LEDC 低速模式
+  timer 0 / channel 0。
+
 ## 预期行为
 
 烧录后串口打印 ADC 平均值与 PWM 占空比；旋转电位器
 时占空比随之变化，GPIO 13 输出 PWM 波形。
+
+### 预期输出示例
+
+```text
+PWM GPIO 13 at 5000 Hz, 13-bit; DMA ADC GPIO 2 at 10000 Hz
+ADC avg 2048 -> PWM duty 4095/8191
+```
 
 ## 构建
 
@@ -48,6 +88,12 @@ idf.py flash monitor
 
 验证：旋转电位器时确认串口占空比变化与 GPIO 13
 波形同步。
+
+### 验证要点
+
+- 启动行确认 PWM 与 ADC 引脚/频率。
+- 旋转电位器时串口占空比随之
+  变化；GPIO 13 波形同步。
 
 ## 状态
 

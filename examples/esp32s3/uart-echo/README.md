@@ -14,6 +14,31 @@
 `uart_write_bytes` 把收到的字节写回。关键参数:UART1、GPIO 17
 TX、GPIO 16 RX、115200 波特率。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_UART_ECHO_PORT_NUM` | 1 | 范围 0–2；UART0 为 USB 串口控制台 |
+| `CONFIG_UART_ECHO_BAUD_RATE` | 115200 | 范围 1200–115200 |
+| `CONFIG_UART_ECHO_TXD` / `_RXD` | 17 / 16 | TX/RX 引脚 |
+| `CONFIG_UART_ECHO_TASK_STACK_SIZE` | 3072 | 范围 1024–16384 |
+| 读超时 | 20 ms | `uart_read_bytes` |
+| 缓冲 | 1024 字节 | 驱动缓冲为 `BUF_SIZE * 2` |
+
+`echo_task` 优先 10；`len > 0` 时打印
+`Recv (N bytes): ...` 后回显；`len == 0`
+时静默循环。分配失败时打印日志并删除任务。
+
+### 故障排查
+
+- 无回显：确认外部串口设备 TxD 接
+  GPIO 16、RxD 接 GPIO 17、GND 共地；
+  波特率须一致。
+- 读超时：20 ms 内无字节则静默循环；
+  终端发送后应立即回显。
+- 栈不足：`TASK_STACK_SIZE` 默认 3072；
+  增大时改 `CONFIG_UART_ECHO_TASK_STACK_SIZE`。
+
 ## 接线
 
 需要外部器件:一个 3.3 V 的 USB 转串口设备。
@@ -31,6 +56,12 @@ UART0 是 USB 串口控制台,本实例不使用。用 `idf.py menuconfig`
 在 *UART Echo Configuration* 里改端口、引脚或波特率,或直接
 编辑 `sdkconfig.defaults`。
 
+### 接线要点
+
+- 外部串口设备 TxD→GPIO 16（RX）、
+  RxD→GPIO 17（TX）、GND 共地。
+- UART0 不使用；UART1 为回显口。
+
 ## 预期行为
 
 烧录后,在 UART1 串口终端输入字符,同一终端会收到回显。
@@ -38,6 +69,13 @@ UART0 是 USB 串口控制台,本实例不使用。用 `idf.py menuconfig`
 
 ```text
 I (xxx) uart_echo: Recv (5 bytes): hello
+```
+
+### 预期输出示例
+
+```text
+UART1: TX GPIO 17, RX GPIO 16, 115200 baud
+Recv (5 bytes): hello
 ```
 
 ## 构建
@@ -64,6 +102,12 @@ idf.py flash monitor
 ```bash
 python3 tools/serial-echo-check.py --port /dev/ttyUSB0 --baud 115200
 ```
+
+### 验证要点
+
+- 终端发送后立即回显；串口日志
+  打印 `Recv (N bytes): ...`。
+- 无字节时静默循环。
 
 ## 状态
 
