@@ -1,0 +1,13 @@
+menu "GPIO Interrupt Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config GPIO_INTERRUPT_GPIO
+        int "Interrupt GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 14
+        help
+            GPIO used as the button input. A pull-up input; a button
+            wired to GND triggers a falling edge on press.
+
+endmenu
