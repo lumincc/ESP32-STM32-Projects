@@ -357,3 +357,25 @@ Verdict. VERIFIED (documentation only). Hardware remains INCONCLUSIVE for all th
 
 Evidence. No flash or reset command was run. No DS18B20 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 16 — HC-SR04 and BH1750 batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r16 origin/main` from `9a2710417d69ad88a3b75d5976c232f904d22f41` (Merge PR #33). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## hcsr04 build
+
+Evidence. `cmake -S examples/stm32f4/hcsr04 -B build/hcsr04 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/hcsr04` finished with `[100%] Built target hcsr04`. `file build/hcsr04/hcsr04` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 59008, data 9, bss 1188, dec 60205`. Trigger PA1 (push-pull), echo PA0 (GPIO_AF1_TIM2) with `TIM_ICPOLARITY_BOTHEDGE`, prescaler 83 (1 MHz); pulse width converted to mm with 343/2000, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — HC-SR04 availability was not confirmed, and flashing/measurements were not run.
+
+## bh1750 build
+
+Evidence. `cmake -S examples/stm32f4/bh1750 -B build/bh1750 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/bh1750` finished with `[100%] Built target bh1750`. `file build/bh1750/bh1750` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51492, data 9, bss 1188, dec 52689`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x23; power-on 0x07, continuous high-resolution 0x10, 180 ms wait, 2-byte big-endian raw converted to lux_x100, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — BH1750 availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 16)
+
+Evidence. No flash or reset command was run. No HC-SR04 or BH1750 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
