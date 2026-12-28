@@ -12,6 +12,40 @@ PMW3901 用 SPI 寄存器：0x0D 为 Product ID（应为 0xA3），
 再发一个字节取回数据；Delta 按有符号 16 位拼接。主循环
 以 50 Hz 读一帧运动与增量，每 200 ms 打印一次。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_PMW3901_CLOCK_HZ` | 1000000 | SPI2 模式 0 时钟；范围 100000–1000000 |
+| `CONFIG_PMW3901_SAMPLE_HZ` | 50 | 采样率；范围 10–50；打印间隔固定 200 ms |
+| `max_transfer_sz` | 16 | 每帧 2 字节传输（命令 + 数据） |
+
+### 寄存器表
+
+| 寄存器 | 用途 |
+| --- | --- |
+| 0x0D | Product ID（期望 0xA3） |
+| 0x02 | Motion（运动标志） |
+| 0x04 / 0x05 | Delta X 低 / 高字节 |
+| 0x06 / 0x07 | Delta Y 低 / 高字节 |
+
+读命令 = 寄存器地址 | 0x80，再发一个 dummy
+字节取回数据；Delta 按有符号 16 位拼接
+（`high << 8 | low`）。启动先读 Product ID
+并与 0xA3 比对，不符时打印警告。
+
+### 故障排查
+
+- Product ID 不是 0xA3：打印
+  `Unexpected product ID; sensor may not be wired`；
+  先查 CS/MOSI/MISO 接线与 SPI 时钟。
+- 读失败打印 `PMW3901 read failed`：逐寄存器
+  排查；单次失败后继续循环。
+- dx/dy 恒为 0：镜头离地不足 8 cm 或表面
+  无纹理；移动板子时应随之变化。
+- 方向反了：Delta 符号由高低字节拼接决定；
+  与移动方向核对后再判断接线。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -26,6 +60,13 @@ PMW3901 用 SPI 寄存器：0x0D 为 Product ID（应为 0xA3），
 镜头朝下，离地 8 cm 以上。SPI 时钟默认 1000000 Hz，
 采样率默认 50 Hz。
 
+### 接线要点
+
+- SPI2 模式 0；CS 单独拉低。镜头朝下、
+  离地 8 cm 以上，地面应有纹理。
+- 引脚默认 10–13；若板上已有 SPI 占用，
+  改 `CONFIG_PMW3901_*_GPIO` 后重新构建。
+
 ## 预期行为
 
 烧录后串口先打印 Product ID（应为 0xA3），然后每 200 ms
@@ -36,6 +77,14 @@ I (xxx) pmw3901: Flow motion=16 dx=2 dy=-1
 ```
 
 移动板子时 dx/dy 随之变化；静止时接近 0。
+
+### 预期输出示例
+
+```text
+PMW3901 product ID 0xA3 (expect 0xA3), SCK GPIO 12, MOSI 11, MISO 13, CS 10, 1000000 Hz
+Flow motion=16 dx=2 dy=-1
+Flow motion=0 dx=0 dy=0
+```
 
 ## 构建
 
@@ -57,6 +106,12 @@ idf.py flash monitor
 
 验证：确认 Product ID 为 0xA3；移动板子时 dx/dy 响应
 方向与移动方向一致。
+
+### 验证要点
+
+- 启动行确认 Product ID 为 0xA3。
+- 移动时 dx/dy 随之变化；静止接近 0。
+- 每 200 ms 打印一次，采样率默认 50 Hz。
 
 ## 状态
 

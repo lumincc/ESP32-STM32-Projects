@@ -22,6 +22,41 @@ ID、校准块与原始测量数据。
 Bosch 数据手册核实。补偿公式与气体电阻换算
 未实现，串口只报告原始值。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_BME68X_ADDR` | 119 (0x77) | SDO 高；范围 118–119，SDO 低用 118 (0x76) |
+| `CONFIG_BME68X_I2C_FREQUENCY_HZ` | 100000 | 范围 10000–400000；读失败先降频排查 |
+| `CONFIG_BME68X_SAMPLE_INTERVAL_MS` | 1000 | 范围 500–10000 |
+| 超时 | 1000 ms | `reg_read`/`reg_write` 的 I2C 超时 |
+| 校准块 | 0x10–0x5F，80 字节 | 只打印前 8 字节；完整解析未实现 |
+
+### 寄存器表
+
+| 寄存器 | 用途 |
+| --- | --- |
+| 0x60 | 芯片 ID（0xD1 = BME680，0xD3 = BME688） |
+| 0x10–0x5F | 校准块（80 字节连续读） |
+| 0x75 | 湿度使能（写 0x01） |
+| 0x74 | 测量使能（写 0x13：温压气体） |
+| 0x1F | 状态（每轮读 1 字节） |
+| 0x33 | 数据区（读 12 字节） |
+
+数据区按小端 24 位解码：偏移 0 压力、3 温度、
+6 湿度、9 气体；`read_u32le` 只取低 3 字节。
+
+### 故障排查
+
+- 芯片 ID 不符：先查 SDO 与 `CONFIG_BME68X_ADDR`
+  （SDO 高 0x77、SDO 低 0x76）。
+- 校准读失败：打印 `Calibration read failed`；
+  先查 I2C 时钟与接线，再查地址。
+- 原始值恒定：测量未使能或状态未就绪；
+  确认 0x75/0x74 已写，采样间隔不小于 500 ms。
+- 想要物理量：补偿公式与气体电阻换算未
+  实现；本实例只报告原始值。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -36,12 +71,27 @@ I2C 地址由 SDO 决定：SDO 高为 0x77（默认，
 `CONFIG_BME68X_ADDR` 119），SDO 低为 0x76
 （`CONFIG_BME68X_ADDR` 118）。模组可用性未确认。
 
+### 引脚冲突提示
+
+默认 SDA/SCL 为 GPIO 8/9；若板上已有 I2C
+占用这些引脚，改 `CONFIG_BME68X_*_GPIO` 后
+重新构建。总线内部上拉已启用。
+
 ## 预期行为
 
 烧录后串口打印 `Chip ID 0xD1`（或 0xD3）与
 校准块前 8 字节，随后每 1 秒打印状态与原始
 压力/温度/湿度/气体数值。原始值随环境变化，
 补偿后的物理量未输出。
+
+### 预期输出示例
+
+```text
+Chip ID 0xD1 (0xD1=BME680, 0xD3=BME688), addr 0x77
+Calibration block 0x10..0x5F first 8 bytes: 12 34 56 78 9A BC DE F0
+Measurement enabled (temperature, pressure, humidity, gas)
+Status 0x08, raw pressure 123456, raw temperature 987654, raw humidity 12345, raw gas 0
+```
 
 ## 构建
 
@@ -64,6 +114,15 @@ idf.py flash monitor
 验证：确认芯片 ID 与校准块可读、原始数值随
 温度/湿度变化；若 ID 不符，先查 SDO 与
 `CONFIG_BME68X_ADDR`。
+
+### 验证要点
+
+- 启动行确认芯片 ID 与地址；校准块前 8 字节
+  应可读。
+- 原始数值随环境变化；物理量（温压/湿度/
+  气体电阻）未输出，属预期。
+- 采样间隔默认 1000 ms；读失败打印
+  `Sample read failed`。
 
 ## 状态
 

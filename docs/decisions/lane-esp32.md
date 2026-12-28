@@ -1180,3 +1180,39 @@ seven `##` sections. Build commands use relative paths;
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 66. Round 17 documentation deepening
+
+Evidence. `bme68x`, `gray-track-car`, `ov3660-camera`,
+`dht11-ble`, `dht20`, and `pmw3901` READMEs were deepened
+without code changes. Each still has exactly seven `##`
+sections per `docs/project-context/doc-standard.md`;
+deepening adds `###` subsections (key parameters/tuning,
+pin/device tables, register/command/decode tables,
+expected-output examples, troubleshooting) drawn from the
+existing `main.c` and Kconfig defaults (BME68x register
+map and SDO address 0x76/0x77; gray-track-car state/duty
+table and LEDC timer 0/1; OV3660 SCCB 0x3660, UART
+commands and FRAME_BUF_MAX; DHT11 50 us pulse threshold
+and GATT UUIDs; DHT20 trigger 0x2C and CRC note;
+PMW3901 register map and 0x80 read command). `git diff
+--stat` shows only the six README files changed (335
+insertions, no code changes).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (15 for bme68x/gray-track-car, 14 for
+ov3660-camera, 6 for dht11-ble, 7 for dht20/pmw3901).
+
+## 67. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
