@@ -98,3 +98,30 @@ Verdict. VERIFIED (build only). No device was attached; scan results on hardware
 
 Evidence. No flash or reset command was run for any Round 3 instance.
 Verdict. INCONCLUSIVE — flashing/reset and all hardware behaviors not run.
+
+# Round 4 — third batch instances
+
+## Baseline sync (Round 4)
+
+Evidence. `git reset --hard main` output: `HEAD is now at 4fc6a80 Round 4 briefs: third batch instances (esp32 spi/wifi/ble, stm32 spi/tim)`. `git log -5` showed `4fc6a80`, `37dd538 Record round 3 lane-esp32 integration`, `50605a5 Integrate lane-esp32 round 3`, `b7e83c9 Round 3: ESP32-S3 instances`, `b3ff2cd Record round 3 lane-stm32 integration`. AGENTS.md and docs/project-context/instructions.md were read.
+Verdict. VERIFIED.
+
+## Shared HAL config (Round 4)
+
+Evidence. `examples/stm32f4/cmake/stm32f4xx_hal_conf.h` now also enables HAL_SPI_MODULE_ENABLED and includes `stm32f4xx_hal_spi.h`. The spi instance links `stm32f4xx_hal_spi.c`; the tim instance reuses the Round 3 TIM modules (`stm32f4xx_hal_tim.c`, `stm32f4xx_hal_tim_ex.c`) plus DMA.
+Verdict. VERIFIED (configuration change only; no hardware run).
+
+## spi build
+
+Evidence. `cmake -S examples/stm32f4/spi -B build/spi -DCMAKE_TOOLCHAIN_FILE=<absolute>/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4` configured; `cmake --build build/spi` finished with `[100%] Built target spi`. `file build/spi/spi` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35392, data 9, bss 1188, dec 36589`. SPI1 master, 8-bit, CPOL low, CPHA 1-edge, prescaler 16, MSB first, hardware NSS; PA7 MOSI, PA6 MISO, PA5 SCK (GPIO_AF5_SPI1), PA4 CS push-pull. Self-test transmits `DE AD BE EF` and prints HAL status and first received byte over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). No device was attached; the self-test result on hardware was not run, so device transfer is INCONCLUSIVE.
+
+## tim build
+
+Evidence. `cmake -S examples/stm32f4/tim -B build/tim -DCMAKE_TOOLCHAIN_FILE=<absolute>/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4` configured; `cmake --build build/tim` finished with `[100%] Built target tim`. `file build/tim/tim` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58400, data 9, bss 1180, dec 59589`. TIM2 base timer, prescaler 15, period 999999 (about 1 Hz at the reset 16 MHz clock), `HAL_TIM_Base_Start_IT` with `TIM2_IRQHandler` and `HAL_TIM_PeriodElapsedCallback` printing `tick=XXXX` over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware tick rate was not run.
+
+## Flashing and reset (Round 4)
+
+Evidence. No flash or reset command was run for either Round 4 instance.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behaviors not run.
