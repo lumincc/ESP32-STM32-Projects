@@ -29,6 +29,9 @@
 | `usb-audio-enumerate.py` | Python 3（读 `/sys/bus/usb/devices`，无需 `lsusb`） |
 | `rgbw-compare.py` | Python 3（解析串口 RGBW 日志并与参考值对比） |
 | `epaper-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `uwb-range-check.py` | Python 3 + pyserial（解析 UWB 测距串口日志） |
+| `can-frame-check.py` | Python 3（校验捕获的经典 CAN 帧形状） |
+| `st7789-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 
 ## esp32-flash.sh
 
@@ -269,6 +272,41 @@ python3 tools/epaper-frame-check.py --file frame.hex --width 200 --height 200  #
 
 Round 12 的 `epaper` 验证用：校验 1-bit 帧缓冲形状
 （默认 250×128 = 4000 字节），不触硬件。退出码：`0` OK、
+`1` 形状不符、`2` 参数 / 文件错误。
+
+## uwb-range-check.py
+
+```sh
+python3 tools/uwb-range-check.py --file uwb-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/uwb-range-check.py --file uwb-log.txt
+python3 tools/uwb-range-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 13 的 `dw3000-uwb` 验证用：解析串口日志中 `UWB ... <距离> m`
+行，判定 0..100 m 的合理测距值。退出码：`0` 有合理距离（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## can-frame-check.py
+
+```sh
+python3 tools/can-frame-check.py --dry-run        # 默认：打印预期帧形状
+python3 tools/can-frame-check.py --file frame.hex # 2 字节 ID（11-bit）+ 长度 + 数据
+python3 tools/can-frame-check.py --file frame.hex --id-len 4  # 4 字节 ID（29-bit）
+```
+
+Round 13 的 `jk-bms-can` 验证用：校验经典 CAN 帧形状
+（ID 范围、长度 ≤ 8、数据长度与声明一致），不触总线。
+退出码：`0` OK、`1` 形状不符、`2` 参数 / 文件错误。
+
+## st7789-frame-check.py
+
+```sh
+python3 tools/st7789-frame-check.py --dry-run            # 默认：打印预期帧形状
+python3 tools/st7789-frame-check.py --file frame.hex     # 240x240 RGB565
+```
+
+Round 13 的 `st7789-spi` 验证用：校验 RGB565 帧缓冲形状
+（默认 240×240 = 115200 字节），不触硬件。退出码：`0` OK、
 `1` 形状不符、`2` 参数 / 文件错误。
 
 ## 边界
