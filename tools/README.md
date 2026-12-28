@@ -64,6 +64,8 @@
 | `lcd-check.py` | Python 3 + pyserial（解析 LCD 字符行） |
 | `json-check.py` | Python 3 + pyserial（校验 JSON 对象/数组） |
 | `onenet-check.py` | Python 3 + pyserial（解析 OneNET 发布/OK） |
+| `modbus-frame-check.py` | Python 3（校验 Modbus RTU 帧 CRC-16） |
+| `usart-echo-check.py` | Python 3 + pyserial（解析 USART 回显） |
 
 ## esp32-flash.sh
 
@@ -728,6 +730,29 @@ python3 tools/onenet-check.py --port /dev/ttyUSB0 --duration 10
 Round 26 的 `one-net` 验证用：解析 `ONENET PUBLISH|OK|SUCCESS`
 行，判定至少一次发布或成功响应。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## modbus-frame-check.py
+
+```sh
+python3 tools/modbus-frame-check.py --file frame.bin --dry-run   # 默认：打印检查意图
+python3 tools/modbus-frame-check.py --file frame.bin
+```
+
+Round 27 的 `w5500-modbus` 验证用：校验二进制捕获的 Modbus RTU
+帧至少 4 字节且末两字节为 CRC-16 Modbus 校验和。退出码：`0`
+CRC 正确（PASS）、`1` 不符（FAIL）、`2` 文件错误。
+
+## usart-echo-check.py
+
+```sh
+python3 tools/usart-echo-check.py --file usart-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/usart-echo-check.py --file usart-log.txt
+python3 tools/usart-echo-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 27 的 `usart` 验证用：解析 `USART ECHO|RX` 行，判定至少
+一次回显/接收。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2`
+端口 / 文件错误。
 
 ## 边界
 

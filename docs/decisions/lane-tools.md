@@ -960,3 +960,41 @@ Evidence. 未运行：本机无 Round 26 目标模组（OneNET 账号与
 Wi-Fi 模组未确认；JSON 为板载串口），未烧录任何实例固件；
 两个新脚本仅用合成文件。真实 JSON 收发与 OneNET 报文均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 27 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r27`（从 `origin/main` `a739322` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 103. W5500 Modbus 帧缺口已补
+
+Evidence. 复核发现无 Modbus 帧脚本。新增
+`tools/modbus-frame-check.py`（默认 dry-run；`--file` 二进制
+捕获，判定至少 4 字节且末两字节为 CRC-16 Modbus）。dry-run
+`exit:0`；合成 8 字节帧 `PASS … address 0x01, function 0x03,
+CRC 0xcdc5`（exit 0）；CRC 篡改 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 104. USART 回显缺口已补
+
+Evidence. 复核发现无 USART 专用脚本（`serial-echo-check.py`
+仅通用回显）。新增 `tools/usart-echo-check.py`（默认 dry-run；
+`--file` 离线、`--port` 实时，判定 `USART ECHO|RX`）。dry-run
+`exit:0`；合成 2 回显 `PASS`（exit 0）；仅 TX `FAIL`（exit 1）；
+不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 105. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 59
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 106. Round 27 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 27 目标模组（W5500 SPI 以太网
+模块与 MAX3485 RS-485 未确认；USART 为板载），未烧录任何
+实例固件；两个新脚本仅用合成文件。真实 Modbus 帧与 USART
+回显均未实测。
+Verdict. INCONCLUSIVE
