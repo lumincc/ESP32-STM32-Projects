@@ -1,0 +1,41 @@
+menu "UART Echo Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config UART_ECHO_PORT_NUM
+        int "UART port number"
+        range 0 2
+        default 1
+        help
+            UART communication port number. UART1 is used by default;
+            UART0 is the USB serial console and is not used here.
+
+    config UART_ECHO_BAUD_RATE
+        int "UART baud rate"
+        range 1200 115200
+        default 115200
+        help
+            UART communication speed.
+
+    config UART_ECHO_TXD
+        int "UART TXD pin number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 17
+        help
+            GPIO number for UART TX pin.
+
+    config UART_ECHO_RXD
+        int "UART RXD pin number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 16
+        help
+            GPIO number for UART RX pin.
+
+    config UART_ECHO_TASK_STACK_SIZE
+        int "UART echo task stack size"
+        range 1024 16384
+        default 3072
+        help
+            Stack size for the UART echo task.
+
+endmenu
