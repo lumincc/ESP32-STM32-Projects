@@ -335,3 +335,25 @@ Verdict. VERIFIED (documentation only). Hardware remains INCONCLUSIVE for all th
 
 Evidence. No flash or reset command was run. No ILI9163C hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 15 — documentation deepening + candidate batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r15 origin/main` from `8ba18f617ba989b0973f89ada151de015ff60dec` (Merge PR #30). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## ds18b20 build
+
+Evidence. `cmake -S examples/stm32f4/ds18b20 -B build/ds18b20 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ds18b20` finished with `[100%] Built target ds18b20`. `file build/ds18b20/ds18b20` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26436, data 9, bss 1100, dec 27545`. OneWire on PA0 (push-pull with pull-up, input sampling); reset pulse, Skip ROM (0xCC), Convert T (0x44), Read Scratchpad (0xBE); 1/16 deg C converted to 1/10 deg C, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — DS18B20 availability was not confirmed, and flashing/reading were not run.
+
+## Documentation deepening
+
+Evidence. `bmp388`, `lis3dsh-spi`, and `st7920` READMEs each gained a `## 深度文档` section with pin/device tables, key parameters/tuning, and fault-troubleshooting notes. No code was changed (`git status` shows only the three READMEs modified, plus the new `ds18b20/` instance).
+Verdict. VERIFIED (documentation only). Hardware remains INCONCLUSIVE for all three instances — no flash or hardware verification was run in Round 15.
+
+## Flashing and reset (Round 15)
+
+Evidence. No flash or reset command was run. No DS18B20 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
