@@ -13,6 +13,29 @@ I2C 读 WHO_AM_I（0x0F，应为 0x70），配置 CTRL1-4
 NimBLE：服务 UUID 0x1234、特征 UUID 0x5678，
 Read + Notify，订阅后每 100 ms 发送一次。
 
+### 关键参数与调优
+
+- CTRL1（0x10）写 0x40、CTRL2（0x11）写 0x40、
+  CTRL3（0x12）写 0x04、CTRL4（0x13）写 0x20，
+  开启加速度与陀螺；数据从 OUTX_L（0x28）起
+  连读 12 字节，低字节在先。
+- 加速度与陀螺量程标度均为 0.000122；
+  `madgwick_update` 先归一化加速度，再以
+  `dt = CONFIG_LSM6DSOX_SAMPLE_INTERVAL_MS / 1000`
+  积分四元数并归一化；Roll/Pitch/Yaw 由
+  四元数公式换算（弧度转度用 57.29578）。
+- 载荷为 5 字节：roll/pitch/yaw 的整数度与
+  roll/pitch 的百分之度，CRC-16（初值 0xFFFF、
+  多项式 0xA001）随 `last_value` 字符串一同
+  打印与通知。
+- BLE 广播间隔 500 ms（`BLE_GAP_ADV_ITVL_MS(500)`），
+  订阅后才发送通知；`CONFIG_LSM6DSOX_SAMPLE_INTERVAL_MS`
+  同时决定 Madgwick 的 `dt` 与通知节律——改小
+  采样间隔时四元数积分会更频繁，姿态漂移
+  特征随之变化。
+- INT1（GPIO 10）只配置为输入，本实例不做
+  中断触发采样；采样完全由任务周期驱动。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -25,6 +48,8 @@ Read + Notify，订阅后每 100 ms 发送一次。
 | I2C 地址 | 0x44 | `CONFIG_LSM6DSOX_I2C_ADDR` |
 
 I2C 频率默认 400000 Hz，采样间隔默认 100 ms。
+地址为 7 位 0x44（十进制 68）；模块引脚
+定义须与板上标注一致。
 
 ## 预期行为
 
@@ -36,6 +61,22 @@ I (xxx) lsm6dsox_ble: roll=0.2,pitch=-0.1,yaw=0.0,crc=1234
 
 BLE 扫描工具能看到 `lane-esp32-lsm6dsox` 广播；连接后
 读取特征 0x5678 或订阅通知。
+
+### 故障排查
+
+- WHO_AM_I 不是 0x70：查 I2C 地址（应为 0x44）
+  与 SDA/SCL 接线；400 kHz 时先降到 100 kHz
+  排除时序问题。
+- 姿态不随转动变化：确认采样任务在运行且
+  CTRL1/CTRL2 已写 0x40；静止时 roll/pitch
+  应接近 0，yaw 漂移是四元数积分的正常
+  特征。
+- BLE 看不到通知：先确认已订阅特征 0x5678，
+  未订阅时 `subscribed` 为 false；断开后
+  广播会重启，连接状态须重新建立。
+- 读数跳变：降低 `CONFIG_LSM6DSOX_I2C_FREQUENCY_HZ`
+  或增大采样间隔，排除 I2C 噪声与 `dt`
+  不匹配。
 
 ## 构建
 
@@ -56,8 +97,10 @@ idf.py flash monitor
 ```
 
 验证：确认 WHO_AM_I、姿态读数周期与 BLE 通知。
+BLE 通知未订阅时不发送，验证须先订阅。
 
 ## 状态
 
-构建 VERIFIED（Round 11）。硬件读数与 BLE 通知未烧录
-验证，记 INCONCLUSIVE，未运行的验证明说未运行。
+构建 VERIFIED（Round 11；Round 14 仅深化文档）。
+硬件读数与 BLE 通知未烧录验证，记
+INCONCLUSIVE，未运行的验证明说未运行。

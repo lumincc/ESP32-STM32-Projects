@@ -1013,3 +1013,66 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+## 56. Round 14 ov3660-camera
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/ov3660-camera` succeeded after fixing the
+DVP flags initializer. `grep -c 'warning:'` returned 0.
+`build/ov3660_camera.bin` is 0x38ca0 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_OV3660_HRES 640`
+and `CONFIG_OV3660_UART_TX_GPIO 21`. `main/main.c` probes
+SCCB at 0x3C (registers 0x3000 expect 0x36, 0x300A expect
+0x60), creates an 8-bit DVP controller with `pic_format_jpeg`,
+allocates a 640x480 buffer, and controls start/stop and
+target FPS via UART1 (TX GPIO 21, RX GPIO 20, 115200 baud).
+ESP-IDF 5.5 has no built-in OV3660 sensor driver, so the
+JPEG format register table is not written and `fps` only
+records the target. Independently rewritten from the
+reference `Badhusha8/ov3660_stream` (no LICENSE); no code
+was copied.
+
+Verdict. VERIFIED (build only). SCCB probe and frame capture
+were not flashed or observed; OV3660 module availability was
+not confirmed, so hardware behaviour is INCONCLUSIVE.
+
+## 57. Round 14 documentation deepening
+
+Evidence. `hub75`, `lsm6dsox-ble`, `bno085`, and
+`st7735-menu` READMEs were deepened without code changes.
+Each still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; the deepening adds
+`###` subsections for key parameters/tuning and
+troubleshooting, drawn from the existing `main.c` and
+Kconfig defaults (i80 DC levels and PCLK; CTRL1-4,
+scales, Madgwick `dt`, BLE advertising interval;
+reset sequence and 0x3E read; ST7735 init commands
+and polling). `git diff --stat` shows only the four
+README files changed for this part.
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the four instances remains INCONCLUSIVE,
+as before.
+
+## 58. Round 14 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any instance directory. Flashing and reset are operator
+actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. All hardware behaviours are build-only
+or documentation-only claims until an operator flashes and
+observes each board.
+
+## 59. README completeness and artifacts excluded
+
+Evidence. The new `ov3660-camera` README and the four
+deepened READMEs each have exactly seven `##` sections.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the touched READMEs found no absolute lane paths.
+`git status` after removing local `build/` trees and
+generated `sdkconfig` files shows only the new instance
+files, the four READMEs, and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).

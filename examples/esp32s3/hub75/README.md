@@ -13,6 +13,28 @@
 主循环每 500 ms 绘制一个网格图案。刷新率目标约
 488 Hz（64 行 × 每行约 32 us 的扫描周期）。
 
+### 关键参数与调优
+
+- `esp_lcd_i80_bus_config_t`：`dc_gpio_num` 与
+  `wr_gpio_num` 均用 CLK（GPIO 8），`data_gpio_nums`
+  为 DATA0 起的 16 条连续 GPIO，`bus_width` 16，
+  `max_transfer_bytes` 为 128×64，`dma_burst_size` 64。
+- `esp_lcd_panel_io_i80_config_t`：`cs_gpio_num` 用
+  LAT（GPIO 9），`pclk_hz` 为
+  `CONFIG_HUB75_PCLK_HZ`，`trans_queue_depth` 10，
+  `lcd_cmd_bits`/`lcd_param_bits` 均为 16，
+  `dc_data_level` 1，其余 DC 电平 0。
+- 面板句柄用 `esp_lcd_new_panel_ssd1306` 作为通用
+  i80 句柄，再 `esp_lcd_panel_reset` / `init` /
+  `disp_on_off(true)`；`draw_pattern` 以
+  `esp_lcd_panel_draw_bitmap` 整帧发送。
+- OE 在启动时拉低；行时序（每行扫描时长）需在
+  硬件上调优——PCLK 越高单行越快，但行间
+  闪烁与亮度会受 OE 占空比影响。
+- `CONFIG_HUB75_REFRESH_MS`（默认 500）是整帧
+  重绘间隔，不是行刷新率；降低它会提高图案
+  变化频率，不改变 488 Hz 行扫描目标。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -25,12 +47,28 @@
 | DATA0 | GPIO 11 | `CONFIG_HUB75_DATA0_GPIO`（DATA1..15 依次 +1） |
 
 像素时钟默认 10000000 Hz，刷新间隔默认 500 ms。
-面板必须 5 V 独立供电，ESP32-S3 只提供逻辑信号。
+面板必须 5 V 独立供电，ESP32-S3 只提供逻辑信号；
+DATA0..15 必须连续递增，断线一根会使对应列
+整体异常。
 
 ## 预期行为
 
 烧录后矩阵显示网格图案并每 500 ms 变化一次相位；
 串口打印 `Frame N drawn`。
+
+### 故障排查
+
+- 整屏全黑：先查 5 V 独立供电与 GND 共地，再查
+  OE 电平与 LAT 时序；串口无 `Frame` 日志时
+  先查 i80 初始化错误。
+- 只有部分列亮：查 DATA0..15 是否连续、是否
+  有虚焊；CLK/LAT 互换会使整帧错位。
+- 闪烁或亮度低：降低 `CONFIG_HUB75_PCLK_HZ`
+  或调整行扫描时长；OE 占空比过低会直接
+  降低亮度。
+- 图案错行：确认 `bus_width` 16 与
+  `max_transfer_bytes` 128×64，未改动
+  `draw_bitmap` 的 128×64 尺寸。
 
 ## 构建
 
@@ -51,9 +89,11 @@ idf.py flash monitor
 ```
 
 验证：确认矩阵亮点与串口帧日志一致；测刷新率
-时观察闪烁。
+时观察闪烁。行时序调优需在硬件上完成，
+未验证前不升级硬件状态。
 
 ## 状态
 
-构建 VERIFIED（Round 11）。硬件显示未烧录验证，记
-INCONCLUSIVE，未运行的验证明说未运行。
+构建 VERIFIED（Round 11；Round 14 仅深化文档）。
+硬件显示未烧录验证，记 INCONCLUSIVE，
+未运行的验证明说未运行。
