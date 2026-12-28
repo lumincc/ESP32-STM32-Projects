@@ -604,3 +604,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — OneNET account and Wi-
 
 Evidence. No flash or reset command was run. No Wi-Fi module hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 27 — w5500-modbus and usart batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r27` cut from `origin/main` `a73932216355720f2157eb40213133796590d592` (Merge PR #66). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## w5500-modbus build
+
+Evidence. `cmake -S examples/stm32f4/w5500-modbus -B build/w5500-modbus -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/w5500-modbus` finished with `[100%] Built target w5500-modbus`. `file build/w5500-modbus/w5500-modbus` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35976, data 9, bss 1260, dec 37245`. SPI1 PA5/PA6/PA7 (GPIO_AF5_SPI1) CPOL=1/CPHA=1, software CS PA8, reset PA0, version-register probe; USART2 PA2/PA3 9600 8N2 Modbus RTU with CRC16 (0xA001), DE/RE PA4, debug USART1 PA9/PA10 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — W5500 and MAX3485 module availability were not confirmed, and flashing/socket traffic were not run.
+
+## usart build
+
+Evidence. `cmake -S examples/stm32f4/usart -B build/usart -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/usart` finished with `[100%] Built target usart`. `file build/usart/usart` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 25184, data 9, bss 1108, dec 26301`; `nm` confirmed `USART2_IRQHandler` and `HAL_UART_RxCpltCallback`. USART2 PA2/PA3 (GPIO_AF7_USART2) at 115200, interrupt-driven echo, no external hardware.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board USART behavior was not flashed or observed.
+
+## Flashing and reset (Round 27)
+
+Evidence. No flash or reset command was run. No W5500 or MAX3485 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
