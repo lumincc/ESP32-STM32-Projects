@@ -22,6 +22,44 @@
 刷新一次。独立实现重写，参考 MIT 的
 `suleymangunel/ePaperV2` 结构。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_EPAPER_SPI_CLOCK_HZ` | 1000000 | SPI2 模式 0 时钟；范围 100000–2000000 |
+| `CONFIG_EPAPER_WIDTH` / `_HEIGHT` | 250 / 122 | 帧缓冲尺寸；`ROW_BYTES = (WIDTH + 7) / 8`，`FRAME_BYTES = ROW_BYTES × HEIGHT`（3904 字节/平面） |
+| `CONFIG_EPAPER_REFRESH_MS` | 5000 | 刷新间隔；范围 1000–60000 |
+| 复位脉冲 | 100 ms 低 / 100 ms 等待 | `epaper_reset` 固定时序，之后等 BUSY 高（超时 2000 ms） |
+| 刷新等待 | BUSY 高，超时 5000 ms | `wait_busy` 每 10 ms 轮询一次 |
+
+### 命令序列
+
+| 命令 | 用途 |
+| --- | --- |
+| 0x28 | 初始化（无数据） |
+| 0x2F | 初始化（无数据） |
+| 0x24 | 写黑帧数据 |
+| 0x26 | 写红帧数据 |
+| 0x22 | 刷新触发，随后发送 0xFF 数据字节 |
+
+`send_cmd` 先把 DC 拉低，`send_data` 先把 DC
+拉高；命令与数据不可混淆。黑帧为 16 像素方格
+棋盘 `((x/16 + y/16) % 2 == 0)`，红帧为 8 像素
+竖条 `(x % 32) < 8`，像素按 `1 << (x & 7)` 置位。
+
+### 故障排查
+
+- 屏无刷新：检查 BUSY 超时日志；BUSY 未变高
+  时先查 BUSY 接线、电源与复位脉冲。
+- 图案错位：确认 `CONFIG_EPAPER_WIDTH` /
+  `CONFIG_EPAPER_HEIGHT` 与模组规格一致；
+  1.54" V2 需改宽高，命令序列不变。
+- 刷新间隔太短：墨水屏刷新本身缓慢，条纹
+  变化以数秒计；`CONFIG_EPAPER_REFRESH_MS`
+  最小 1000 ms。
+- DC 拉错：`send_cmd` 必须 DC 低、`send_data`
+  必须 DC 高；混淆时屏不响应。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -41,12 +79,26 @@
 SPI 频率默认 1000000 Hz，可用
 `CONFIG_EPAPER_SPI_CLOCK_HZ` 调整。
 
+### 接线要点
+
+- MISO 未使用（`miso_io_num = -1`）；只写
+  命令与数据，不读回数据。
+- BUSY 为输入引脚；复位与刷新均等待它变高，
+  接线错误会表现为超时警告。
+
 ## 预期行为
 
 烧录后墨水屏先复位，随后每 5 秒刷新一次：
 黑色棋盘格与红色竖条交替可见；串口打印
 `EPAPER refresh done, BUSY high`。墨水屏刷新
 本身缓慢，条纹变化以数秒计。
+
+### 预期输出示例
+
+```text
+EPAPER SSD1680 250x122: DC GPIO 8, RST GPIO 9, CS GPIO 10, MOSI GPIO 11, SCLK GPIO 12, BUSY GPIO 13, 1000000 Hz, 3904 bytes/plane
+EPAPER refresh done, BUSY high
+```
 
 ## 构建
 
@@ -69,6 +121,15 @@ idf.py flash monitor
 验证：确认屏上棋盘与竖条图案与串口刷新日志
 周期一致；BUSY 超时警告则检查 BUSY 接线与
 电源。模组可用性未确认，硬件状态记 INCONCLUSIVE。
+
+### 验证要点
+
+- 复位后等待 BUSY 高；超时则查 BUSY 与
+  电源。
+- 每 5 秒一次刷新，串口应打印
+  `EPAPER refresh done, BUSY high`；屏上
+  棋盘与竖条与日志周期一致。
+- 刷新缓慢属墨水屏固有特性，不代表故障。
 
 ## 状态
 

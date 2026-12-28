@@ -1145,3 +1145,38 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+## 64. Round 16 documentation deepening
+
+Evidence. `dw3000-uwb`, `jk-bms-can`, `tca9555`,
+`rgbmeter`, `uac2-host`, and `epaper` READMEs were
+deepened without code changes. Each still has exactly
+seven `##` sections per `docs/project-context/doc-standard.md`;
+deepening adds `###` subsections (key parameters/tuning,
+pin/device tables, decode/command tables, expected-output
+examples, troubleshooting) drawn from the existing
+`main.c` and Kconfig defaults (DW3000 reset pulse and
+registers 0x00/0x01; JK BMS bitrate fallback and frame
+decode table; TCA9555 config 0xFB and encoder 4x4
+table; VEML6040 register map and IT formula; USB Host
+enumeration steps; SSD1680 command sequence and
+FRAME_BYTES 3904). `git diff --stat` shows only the six
+README files changed (346 insertions, no code changes).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (13 for dw3000-uwb/jk-bms-can/tca9555, 12 for
+rgbmeter/uac2-host/epaper).
+
+## 65. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
