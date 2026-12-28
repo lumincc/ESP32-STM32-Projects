@@ -31,3 +31,9 @@ Verdict. VERIFIED（构建 only）；INCONCLUSIVE（硬件行为未烧录验证�
 Evidence. lane-stm32 提交 `5c50b31`（基于 `cce5759`），14 个文件。宿主是 Arch/Omarchy（无 apt），用 `pacman` 安装 `arm-none-eabi-gcc` 16.2.0-1 与 `openocd` 1:0.12.0-6（另装 `arm-none-eabi-newlib`）；STM32CubeF4 下载到 `~/stm32-hal/`（HEAD `fedbbfd`），SDK 未提交。两个实例 `cmake --build` 成功，ELF 32-bit ARM。Lead 合并后用绝对路径 `CMAKE_TOOLCHAIN_FILE` 复跑两个构建，均成功。
 
 Verdict. VERIFIED（工具链安装与构建）；INCONCLUSIVE（硬件烧录与行为未验证）。
+
+## Round 3 — lane-stm32（2026-12-28）
+
+Evidence. lane-stm32 提交 `3794691`（基于 `0e52747`），22 个文件：`gpio-interrupt`（PA0 EXTI）、`pwm`（TIM2 CH2 PA1）、`adc`（ADC1 CH4 PA4）、`i2c`（I2C1 扫描 0x20–0x7F）。Lead 合并后复跑四个构建，均 `[100%] Built target` 成功；Round 2 的 blink/uart-echo 在共享 hal_conf 变更后由 lane 重建干净。
+
+Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。

@@ -11,7 +11,11 @@
 | STM32F4 | blink | 构建 VERIFIED（Round 2 合并 `71b8728`） |
 | STM32F4 | uart-echo | 构建 VERIFIED（Round 2 合并 `71b8728`） |
 
-## 第二批实例（Lead 已决定，待 brief 下发）
+## 第二批实例（Round 3 已下发）
+
+STM32F4 的 gpio-interrupt、pwm、adc、i2c 已构建 VERIFIED（Round 3 合并 `c7965b6`）；ESP32-S3 同批实例运行中。
+
+## 第三批实例（待 brief 下发）
 
 ESP32-S3（按依赖与可验证性排序）：
 1. gpio-interrupt — 按键 GPIO 中断，串口打印触发（最小、无外部器件）。
