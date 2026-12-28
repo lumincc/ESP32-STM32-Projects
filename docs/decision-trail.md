@@ -61,3 +61,9 @@ Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证；wif
 Evidence. PR #3 https://github.com/lumincc/ESP32-STM32-Projects/pull/3, branch `lumin/lane-stm32-r6` cut from origin/main `e58b451`, commit `9e34e76` (11 files: bmp388 and lis3dsh-spi, all in exclusive paths). Parent re-verified builds in the lane worktree: bmp388 `[100%] Built target`, ELF ARM text 51360, data 9, bss 1188; lis3dsh-spi `[100%] Built target`, ELF ARM text 36108, data 9, bss 1188 — matching PR claims. Toolchain confirmed: arm-none-eabi-gcc 16.2.0, openocd 0.12.0, SDK `$HOME/stm32-hal/STM32CubeF4`; st-flash NOT FOUND. PR merged via `gh pr merge` (merge commit `8cd6451`, 2026-12-28T11:20:49Z).
 
 Verdict. VERIFIED (build only); INCONCLUSIVE (hardware: BMP388 availability, chip ID, WHO_AM_I, axis/pressure readings not run; no flash/reset).
+
+## Round 6 — lane-tools (PR #2, 2026-12-28)
+
+Evidence. PR #2 https://github.com/lumincc/ESP32-STM32-Projects/pull/2, branch `lumin/lane-tools-r6` cut from origin/main `e58b451`, commit `ce6b2d4` (4 files: tools/ble-scan.py, tools/i2c-probe.sh, tools/README.md, docs/decisions/lane-tools.md, all in exclusive paths). Parent re-verified in the lane worktree: `bash -n tools/*.sh` and `python3 -m py_compile tools/*.py` OK; `ble-scan.py --dry-run` exit 0; `i2c-probe.sh --bus 0` dry-run exit 0; `--bus 99 --probe` exit 1; no `--bus` exit 2; `--bus 0 --probe` exit 0 (host bus table); `ble-scan.py --duration 3` exit 0, 0 devices. PR merged via `gh pr merge` (merge commit `54e2b9d`, 2026-12-28T11:23:19Z).
+
+Verdict. VERIFIED (dry-run / read-only behavior); INCONCLUSIVE (real flashing, sensor hardware hits, BLE broadcast not run).
