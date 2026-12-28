@@ -467,3 +467,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — buzzer availability wa
 
 Evidence. No flash or reset command was run. No ESP8266 or buzzer hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 21 — infrared and water batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r21` cut from `origin/main` `4839a70d304dde9e690e311a363961e1536aec8e` (Merge PR #47). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## infrared build
+
+Evidence. `cmake -S examples/stm32f4/infrared -B build/infrared -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/infrared` finished with `[100%] Built target infrared`. `file build/infrared/infrared` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 27016, data 9, bss 1124, dec 28149`; `nm` confirmed `EXTI0_IRQHandler` and `exti_pending_callback`. PA0 pull-up input, `EXTI_TRIGGER_RISING_FALLING` on EXTI_LINE_0, inter-edge delta decoding reported over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — IR receiver availability was not confirmed, and flashing/decoding were not run.
+
+## water build
+
+Evidence. `cmake -S examples/stm32f4/water -B build/water -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/water` finished with `[100%] Built target water`. `file build/water/water` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 34368, data 9, bss 1172, dec 35549`. ADC1 channel 4 on PA4 (12-bit, software trigger, 15-cycle sampling), 8-sample average converted to millivolts and heuristic level percentage, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — water level sensor availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 21)
+
+Evidence. No flash or reset command was run. No IR receiver or water level sensor hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
