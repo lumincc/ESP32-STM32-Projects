@@ -401,3 +401,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — YL69 module availabili
 
 Evidence. No flash or reset command was run. No INA219 or YL69 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 18 — pH and SW-420 batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r18` cut from `origin/main` `f148febeb61197c7b46d28f5a744471cf710f9f3` (Merge PR #39). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## ph build
+
+Evidence. `cmake -S examples/stm32f4/ph -B build/ph -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ph` finished with `[100%] Built target ph`. `file build/ph/ph` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 34364, data 9, bss 1172, dec 35545`. ADC1 channel 4 on PA4 (12-bit, software trigger, 15-cycle sampling), 8-sample average converted to millivolts and heuristic pH_x100, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — pH probe availability was not confirmed, and flashing/reading were not run.
+
+## sw420 build
+
+Evidence. `cmake -S examples/stm32f4/sw420 -B build/sw420 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/sw420` finished with `[100%] Built target sw420`. `file build/sw420/sw420` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26880, data 9, bss 1116, dec 28005`; `nm` confirmed `EXTI0_IRQHandler` and `exti_pending_callback`. PA0 pull-up input, falling-edge EXTI_LINE_0, trigger count printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — SW-420 module availability was not confirmed, and flashing/triggering were not run.
+
+## Flashing and reset (Round 18)
+
+Evidence. No flash or reset command was run. No pH probe or SW-420 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
