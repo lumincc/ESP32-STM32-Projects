@@ -1256,3 +1256,44 @@ seven `##` sections. Build commands use relative paths;
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 70. Round 19 documentation deepening
+
+Evidence. `mpu6050`, `ssd1306-oled`, `hub75`,
+`lsm6dsox-ble`, `st7735-menu`, and `adc-ntc` READMEs
+were deepened without code changes. Each still has
+exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; deepening adds
+`###` subsections (key parameters/tuning, pin/register/
+command tables, expected-output examples, troubleshooting)
+drawn from the existing `main.c` and Kconfig defaults
+(MPU6050 register map, alpha 0.98 and scales 16384/131;
+SSD1306 init sequence and control bytes 0x00/0x40;
+HUB75 i80 DC/DC levels and PCLK; LSM6DSOX register
+map and CRC-16; ST7735 command table including
+set_window 0x2E/0x2F; ADC-NTC calibration fallback and
+Steinhart-Hart constants). hub75, lsm6dsox-ble and
+st7735-menu already had Round 14 `###` blocks; their
+existing content was preserved and extended. `git diff
+--stat` shows only the six README files changed (330
+insertions, 47 deletions — reformat/extension of the
+Round 14 blocks).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (6 for mpu6050/ssd1306-oled, 11 for hub75,
+11 for lsm6dsox-ble, 10 for st7735-menu, 8 for
+adc-ntc).
+
+## 71. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
