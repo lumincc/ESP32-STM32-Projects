@@ -1076,3 +1076,72 @@ files, the four READMEs, and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+## 60. Round 15 bme68x
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/bme68x` succeeded. `grep -c 'warning:'`
+returned 0. `build/bme68x.bin` is 0x2dd30 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_BME68X_ADDR 119`
+(0x77) and `CONFIG_BME68X_SDA_GPIO 8`. `main/main.c` probes
+chip ID register 0x60 expecting 0xD1 (BME680) or 0xD3
+(BME688), reads the 80-byte calibration block at 0x10-0x5F,
+enables humidity (0x75 = 0x01) and measurement (0x74 = 0x13),
+then polls status (0x1F) and 12 data bytes at 0x33, decoding
+raw pressure/temperature/humidity/gas as little-endian 32-bit
+values. The upstream `mauriciobarroso/bme68x_lib` README
+contained only a licence and no wiring; address and register
+details were checked against Bosch datasheets. Compensation
+formulas and gas-resistance conversion are unimplemented.
+Independently rewritten; no code was copied.
+
+Verdict. VERIFIED (build only). Chip ID, calibration read and
+raw data polling were not flashed or observed; BME68x module
+availability was not confirmed, so hardware behaviour is
+INCONCLUSIVE.
+
+## 61. Round 15 gray-track-car
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/gray-track-car` succeeded. `grep -c
+'warning:'` returned 0. `build/gray_track_car.bin` is
+0x2b490 bytes. Generated `build/config/sdkconfig.h` shows
+`CONFIG_GRAY_D1_GPIO 13` and `CONFIG_MOTOR_ENA_GPIO 18`.
+`main/main.c` uses LEDC low-speed timers 0/1, channels 0/1,
+13-bit duty at 1000 Hz; five LM339 comparator inputs D1-D5
+(GPIO 13-17, LOW means on the black line) drive a six-state
+FSM (STOP, FORWARD, LEFT, RIGHT, LEFT_HARD, RIGHT_HARD) with
+duty pairs {0,0}, {4096,4096}, {2048,4096}, {4096,2048},
+{1024,4096}, {4096,1024} through an L298P (ENA GPIO 18,
+IN1 GPIO 19, IN2 GPIO 20, ENB GPIO 21, IN3 GPIO 8, IN4
+GPIO 9, forward direction IN1/IN3 high, IN2/IN4 low).
+Polling is 50 ms; HC-SR04 optional ranging and encoder
+closed-loop control are unimplemented. Independently
+rewritten from the reference `YONG-UNO/EspCar` (MIT);
+no code was copied.
+
+Verdict. VERIFIED (build only). Gray-sensor thresholds,
+L298P/motor behaviour and tracking were not flashed or
+observed; five-gray, L298P and motor availability was not
+confirmed, so hardware behaviour is INCONCLUSIVE.
+
+## 62. Round 15 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any instance directory. Flashing and reset are operator
+actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. Both hardware behaviours are build-only
+claims until an operator flashes and observes each board.
+
+## 63. README completeness and artifacts excluded
+
+Evidence. Each of the two new READMEs has exactly seven `##`
+sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).
