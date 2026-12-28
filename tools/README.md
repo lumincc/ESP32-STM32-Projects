@@ -62,6 +62,8 @@
 | `l293d-check.py` | Python 3 + pyserial（解析 L293D 方向/速度） |
 | `seven-segment-check.py` | Python 3 + pyserial（解析七段数码管数字） |
 | `lcd-check.py` | Python 3 + pyserial（解析 LCD 字符行） |
+| `json-check.py` | Python 3 + pyserial（校验 JSON 对象/数组） |
+| `onenet-check.py` | Python 3 + pyserial（解析 OneNET 发布/OK） |
 
 ## esp32-flash.sh
 
@@ -702,6 +704,30 @@ python3 tools/lcd-check.py --port /dev/ttyUSB0 --duration 10
 Round 25 的 `lcd16x2` 验证用：解析 `LCD line|char|text <可打印>`
 行，判定至少一行可打印字符。退出码：`0` 有（PASS）、`1` 无
 （FAIL）、`2` 端口 / 文件错误。
+
+## json-check.py
+
+```sh
+python3 tools/json-check.py --file json-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/json-check.py --file json-log.txt
+python3 tools/json-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 26 的 `json` 验证用：逐行校验以 `{` 或 `[` 开头的文本，
+判定至少一个合法 JSON 对象/数组。退出码：`0` 有合法 JSON（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## onenet-check.py
+
+```sh
+python3 tools/onenet-check.py --file onenet-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/onenet-check.py --file onenet-log.txt
+python3 tools/onenet-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 26 的 `one-net` 验证用：解析 `ONENET PUBLISH|OK|SUCCESS`
+行，判定至少一次发布或成功响应。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
