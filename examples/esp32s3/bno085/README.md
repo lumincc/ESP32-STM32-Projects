@@ -30,6 +30,31 @@ INT 引脚电平。ADS1115 前端与 3D 仪表为可选，
 - 400 kHz I2C 下若读失败，先降到 100 kHz
   排除时序问题，再查地址（应为 0x4A）。
 
+### 寄存器表
+
+| 寄存器 | 用途 |
+| --- | --- |
+| 0x00 | 芯片 ID（期望 0x0F） |
+| 0x07 | 页 ID（写 0x00 后回读） |
+| 0x3E | Sensor Hub 状态（只读 1 字节） |
+
+超时固定 1000 ms；I2C 频率默认 400000 Hz，
+范围 10000–400000；地址 74 (0x4A)，范围 64–79。
+
+### 故障排查
+
+- 芯片 ID 不是 0x0F：先确认复位脉冲已执行，
+  再查地址 0x4A 与 SDA/SCL 接线；400 kHz
+  读失败时先降到 100 kHz。
+- Sensor Hub 读失败：查 RST 时序是否被
+  中断；本实例只读 0x3E 单字节，值异常
+  时先确认页 ID 已写为 0x00。
+- INT 电平恒定：INT 只读电平，本实例不
+  配置 Sensor Hub 报告；恒定电平不代表
+  器件失效。
+- 无打印：查 `CONFIG_BNO085_PRINT_INTERVAL_MS`
+  与 I2C 总线是否被其他器件占用。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -46,24 +71,25 @@ I2C 频率默认 400000 Hz，打印间隔默认 1000 ms。
 地址为 7 位 0x4A（十进制 74）；RST/INT
 定义须与板上标注一致。
 
+### 引脚冲突提示
+
+默认 SDA/SCL 为 GPIO 5/6，INT/RST 为 GPIO 1/2；
+若板上已有占用，改 `CONFIG_BNO085_*_GPIO` 后
+重新构建。总线内部上拉已启用。
+
 ## 预期行为
 
 烧录后串口打印 `BNO085 chip ID 0x0F`、页 ID，随后每
 1 秒打印 Sensor Hub 与 INT 电平。
 
-### 故障排查
+### 预期输出示例
 
-- 芯片 ID 不是 0x0F：先确认复位脉冲已执行，
-  再查地址 0x4A 与 SDA/SCL 接线；400 kHz
-  读失败时先降到 100 kHz。
-- Sensor Hub 读失败：查 RST 时序是否被
-  中断；本实例只读 0x3E 单字节，值异常
-  时先确认页 ID 已写为 0x00。
-- INT 电平恒定：INT 只读电平，本实例不
-  配置 Sensor Hub 报告；恒定电平不代表
-  器件失效。
-- 无打印：查 `CONFIG_BNO085_PRINT_INTERVAL_MS`
-  与 I2C 总线是否被其他器件占用。
+```text
+BNO085 chip ID 0x0F (expect 0x0F), addr 0x4A
+Page ID 0x00
+Sensor hub 0x00, INT level 0
+Sensor hub 0x01, INT level 1
+```
 
 ## 构建
 
@@ -84,6 +110,14 @@ idf.py flash monitor
 ```
 
 验证：确认芯片 ID 为 0x0F、Sensor Hub 读数周期正常。
+
+### 验证要点
+
+- 启动行确认芯片 ID 0x0F 与页 ID 0x00。
+- 每 1 秒打印 Sensor Hub 单字节与 INT
+  电平；读失败打印 `BNO085 read failed`。
+- Sensor Hub 数据包与报告模式未配置，
+  属预期。
 
 ## 状态
 

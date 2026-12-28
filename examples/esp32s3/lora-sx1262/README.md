@@ -15,6 +15,54 @@ CR 4/5）、包参数、发送/接收。发送把数据写入缓冲后
 中断后读包长、缓冲、RSSI、SNR。发送端与接收端共用
 同一频率、调制与包参数。
 
+### 关键参数与调优
+
+| 参数 | 默认 | 含义 / 调优 |
+| --- | --- | --- |
+| `CONFIG_LORA_FREQ_MHZ` | 868 | EU 频段；范围 433–923；两端必须一致 |
+| `CONFIG_LORA_TX_INTERVAL_MS` | 2000 | sender 发帧间隔；范围 100–60000 |
+| SPI 时钟 | 1000000 Hz | `sx1262_init` 固定；模式 0 |
+| 调制参数 | SF7, 125 kHz, CR 4/5 | `mod` 数组 {0x01, 0x07, 0x00, 0x04} |
+| 包参数 | header 0x0C, length 1, CRC 0x00 | `pktp` 数组 {0x0C, 0x00, 0x00, 0x01, 0x00} |
+| BUSY 超时 | 1000000 us | `wait_busy` 每 1 ms 轮询 |
+| DIO1 超时 | 500000 us | sender 发送等待；receiver 轮询无超时 |
+
+### 命令与流程
+
+| 命令 | 值 | 用途 |
+| --- | --- | --- |
+| 0x82 | 0x00 | Stand-by |
+| 0x20 | 4 字节大端频率 | 设频率 |
+| 0x40 | 0x00 | LoRa 包类型 |
+| 0x51 | 0x00 | RF 输出 |
+| 0x5B | 0x00, 0x00 | 缓冲基址 |
+| 0x8C | mod 参数 | 调制参数 |
+| 0x8D | pktp 参数 | 包参数 |
+| 0x09 | 起始地址 + 长度 | 发送 (sender) |
+| 0x08 | 起始地址 + 长度 | 接收 (receiver) |
+| 0x0E | 数据 | 写缓冲 (sender) |
+| 0x10 | 偏移 | 读缓冲字节 (receiver) |
+| 0x11 / 0x17 / 0x1D | — | 包长 / RSSI / SNR (receiver) |
+| 0x15 / 0x1B | — | 读 IRQ / 清 IRQ |
+
+`sx1262_init` 先复位（低 10 ms、抬高后等 10 ms），
+再依次配置；最后 `GET_VERSION` 打印版本。sender 的
+`sx1262_tx` 写缓冲后 `SET_TX` 并等 DIO1；receiver 的
+`sx1262_rx_poll` 以 `SET_RX` 轮询，IRQ 0x10 表示
+收到，读包长、逐字节读缓冲（上限 64 字节）、读
+RSSI/SNR。
+
+### 故障排查
+
+- 无 `RX:`：确认两端频率、引脚与调制参数一致；
+  BUSY 超时打印 `BUSY timeout`，先查接线。
+- 发送 DIO1 超时：打印 `TX DIO1 timeout`；查
+  DIO1 接线与频率配置。
+- 版本打印异常：`GET_VERSION` 读失败时先查
+  SPI 时钟与复位脉冲。
+- RSSI/SNR 异常：receiver 只在 IRQ 0x10 时读
+  RSSI/SNR；无包时不打印。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
@@ -32,10 +80,26 @@ CR 4/5）、包参数、发送/接收。发送把数据写入缓冲后
 频率默认 868 MHz（EU 频段）；发送间隔默认 2000 ms。
 两块板须用相同引脚配置。
 
+### 接线要点
+
+- 两块板共用同一引脚配置与频率；任一端
+  改配置需同步另一端。
+- RESET/BUSY/DIO1 为 GPIO 驱动/读数；
+  BUSY 输入、DIO1 输入、RESET 输出。
+
 ## 预期行为
 
 发送端串口每 2 秒打印 `TX hello N`；接收端收到后打印
 `RX: hello N` 与 RSSI/SNR。
+
+### 预期输出示例
+
+```text
+SX1262 version 0x10, freq 868 MHz
+TX hello 0
+RX 8 bytes, RSSI -42 dBm, SNR 9
+RX: hello 0
+```
 
 ## 构建
 
@@ -58,6 +122,13 @@ idf.py flash monitor
 
 验证：发送端每 2 秒发帧，接收端打印 `RX:` 与 RSSI/SNR；
 检查频率与引脚一致。
+
+### 验证要点
+
+- 启动行确认版本与频率；发送端每 2 秒
+  一帧，接收端每帧打印 `RX:` 与 RSSI/SNR。
+- 两端频率、引脚与调制参数必须一致；
+  否则无 `RX:`。
 
 ## 状态
 
