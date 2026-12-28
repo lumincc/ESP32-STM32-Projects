@@ -1,0 +1,47 @@
+menu "HUB75 Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config HUB75_CLK_GPIO
+        int "HUB75 CLK GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 8
+        help
+            GPIO number for the HUB75 clock line.
+
+    config HUB75_LAT_GPIO
+        int "HUB75 LAT GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 9
+        help
+            GPIO number for the HUB75 latch line.
+
+    config HUB75_OE_GPIO
+        int "HUB75 OE GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 10
+        help
+            GPIO number for the HUB75 output enable line.
+
+    config HUB75_DATA0_GPIO
+        int "HUB75 DATA0 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 11
+        help
+            GPIO number for the first HUB75 data line.
+
+    config HUB75_PCLK_HZ
+        int "LCD_CAM pixel clock in Hz"
+        range 1000000 20000000
+        default 10000000
+        help
+            Pixel clock for the i80 bus.
+
+    config HUB75_REFRESH_MS
+        int "Refresh interval in ms"
+        range 100 5000
+        default 500
+        help
+            Delay between successive full-frame redraws.
+
+endmenu

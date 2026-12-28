@@ -775,3 +775,80 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+# lane-esp32 — Round 11 decisions
+
+Branch: `lumin/lane-esp32-r11` cut from `origin/main` (`b5daaf4`).
+ESP-IDF `v5.5.6` at `~/esp/esp-idf`. No flashing or reset was
+performed. Hardware availability for the 128x64 HUB75 panel
+and LSM6DSOX was not confirmed by the owner in this round, so
+hardware behaviour stays INCONCLUSIVE. Both builds reported
+`Project build complete.` and zero `warning:` lines.
+
+## 42. hub75 builds for esp32s3
+
+Evidence. In `examples/esp32s3/hub75/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/hub75.bin` (`0x30050` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_HUB75_CLK_GPIO 8`, `CONFIG_HUB75_LAT_GPIO 9`,
+`CONFIG_HUB75_OE_GPIO 10`, `CONFIG_HUB75_DATA0_GPIO 11`,
+`CONFIG_HUB75_PCLK_HZ 10000000`,
+`CONFIG_HUB75_REFRESH_MS 500`. `main/main.c` creates a 16-bit
+LCD_CAM i80 bus (GDMA-backed) with CLK/LAT/OE and DATA0-15,
+draws a 128x64 1-bit framebuffer, and redraws every 500 ms
+(target ~488 Hz refresh). Panel power is 5 V independent.
+Independently rewritten from the MIT reference
+`sande5h/matrix_panel` (ESP-IDF v6).
+
+Verdict. VERIFIED (build only). Matrix display was not
+flashed or observed.
+
+## 43. lsm6dsox-ble builds for esp32s3
+
+Evidence. In `examples/esp32s3/lsm6dsox-ble/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/lsm6dsox_ble.bin` (`0x7fb00` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_BT_NIMBLE_ENABLED 1`,
+`CONFIG_LSM6DSOX_SDA_GPIO 8`, `CONFIG_LSM6DSOX_SCL_GPIO 9`,
+`CONFIG_LSM6DSOX_INT_GPIO 10`, `CONFIG_LSM6DSOX_I2C_ADDR 68`
+(0x44), `CONFIG_LSM6DSOX_I2C_FREQUENCY_HZ 400000`,
+`CONFIG_LSM6DSOX_BLE_DEVICE_NAME "lane-esp32-lsm6dsox"`,
+`CONFIG_LSM6DSOX_SAMPLE_INTERVAL_MS 100`. `main/main.c`
+checks WHO_AM_I (0x0F, expect 0x70), configures CTRL1-4,
+reads 12 bytes of accel/gyro, integrates a Madgwick
+quaternion, reports Roll/Pitch/Yaw with a CRC-16 payload,
+and publishes it over a NimBLE GATT service (UUID 0x1234)
+with a Read+Notify characteristic (UUID 0x5678).
+Independently rewritten from the MIT reference
+`PPTpat/esp32s3-wearable-imu` (C++20, WIP); this instance
+is plain C and the on-device state of the reference was
+not re-verified.
+
+Verdict. VERIFIED (build only). IMU reads and BLE
+notifications were not flashed or observed.
+
+## 44. Round 11 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in either instance directory. Flashing and reset are operator
+actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. HUB75 matrix display and LSM6DSOX
+attitude/BLE notifications are build-only claims until an
+operator flashes and observes each board.
+
+## 45. README completeness and artifacts excluded
+
+Evidence. Each of the two new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).
