@@ -1447,3 +1447,42 @@ decision file.
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 80. Round 23 documentation deepening (second pass)
+
+Evidence. `bme68x`, `gray-track-car`, `ov3660-camera`,
+`dht11-ble`, `dht20`, and `pmw3901` READMEs were deepened
+a second time without code changes, on top of their
+Round 17 `###` blocks. Each still has exactly seven `##`
+sections per `docs/project-context/doc-standard.md`;
+the second pass adds one further `###` subsection per
+instance (data/state/sampling semantics and boundaries
+drawn from the existing `main.c`: BME68x 24-bit
+`read_u32le` offsets and status handling; gray-track-car
+`decide` priority and change-only drive; OV3660
+single-buffer and `FRAME_BUF_MAX` limits; DHT11 18 ms
+start and checksum failure; DHT20 trigger wait and
+unvalidated CRC; PMW3901 per-register read failure and
+signed delta). `git diff --stat` shows only the six
+README files changed (88 insertions, 5 deletions — the
+`## 接线` heading was initially dropped by an edit and
+restored in the same pass).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (15 for bme68x/gray-track-car, 14 for
+ov3660-camera, 6 for dht11-ble, 7 for dht20/pmw3901).
+
+## 81. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

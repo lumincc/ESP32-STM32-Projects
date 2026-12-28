@@ -62,8 +62,24 @@ JPEG/DVP；`fps` 命令只记录目标，不重新配置
 - `fps` 无效：只记录目标值，不重新配置
   传感器；不要期待实际帧率变化。
 
-## 接线
+### 采集语义与边界
 
+- `on_get_new_trans` 只在 `running` 为真
+  时把单缓冲交给驱动；`bk_buffer_dis = 1`
+  表示无后备缓冲。
+- `FRAME_BUF_MAX` 固定 640×480；改
+  `CONFIG_OV3660_HRES`/`_VRES` 时需
+  同步改缓冲上限，否则大分辨率帧
+  会被截断。
+- `pic_format_jpeg` 与颜色类型
+  `CAM_CTLR_COLOR_RGB565` 冲突时以
+  JPEG 为准；JPEG 格式寄存器表未
+  写入，依赖传感器预配置。
+- `on_trans_finished` 只计数并打印
+  `received_size`；帧内容不保存。
+
+
+## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |
 | SCCB SDA | GPIO 4 | `CONFIG_OV3660_SCCB_SDA_GPIO` |
