@@ -1,0 +1,20 @@
+menu "ADC Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config ADC_GPIO
+        int "ADC input GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 1
+        help
+            GPIO read by the ADC. On ESP32-S3, GPIO 1 is ADC1
+            channel 0 (ADC1_GPIO1_CHANNEL).
+
+    config ADC_INTERVAL_MS
+        int "Sample interval in ms"
+        range 100 60000
+        default 1000
+        help
+            Delay between successive voltage samples.
+
+endmenu
