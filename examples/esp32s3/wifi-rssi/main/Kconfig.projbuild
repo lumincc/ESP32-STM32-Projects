@@ -1,0 +1,38 @@
+menu "WiFi RSSI Configuration"
+
+    config WIFI_RSSI_AP_SSID
+        string "AP SSID"
+        default "lane-esp32-rssi"
+        help
+            SSID of the hotspot this device opens for the web page.
+
+    config WIFI_RSSI_AP_PASSWORD
+        string "AP password"
+        default "rssi-demo-2026"
+        help
+            Password for the hotspot. This is a demo value, not a
+            default credential; change it before any real use.
+
+    config WIFI_RSSI_AP_CHANNEL
+        int "AP channel"
+        range 1 13
+        default 1
+        help
+            WiFi channel of the hotspot.
+
+    config WIFI_RSSI_SCAN_INTERVAL_MS
+        int "Scan interval in ms"
+        range 1000 60000
+        default 5000
+        help
+            Delay between successive AP scans.
+
+    config WIFI_RSSI_CALIB_DISTANCE_M
+        int "Calibration distance in meters"
+        range 1 20
+        default 2
+        help
+            Place the device this distance from a known AP during the
+            10-second calibration so the path-loss exponent can be fitted.
+
+endmenu

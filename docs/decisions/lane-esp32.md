@@ -390,3 +390,97 @@ files shows only the new instance files and this decision file;
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+# lane-esp32 — Round 7 decisions
+
+Branch: `lumin/lane-esp32-r7` cut from `origin/main` (`7393322`).
+ESP-IDF `v5.5.6` at `~/esp/esp-idf`. No flashing or reset was
+performed. Hardware availability for DHT20 and PMW3901 modules
+was not confirmed by the owner in this round, so hardware
+behaviour stays INCONCLUSIVE. All three builds reported
+`Project build complete.` and zero `warning:` lines.
+
+## 22. wifi-rssi builds for esp32s3
+
+Evidence. In `examples/esp32s3/wifi-rssi/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/wifi_rssi.bin` (`0xb7e30` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_WIFI_RSSI_AP_SSID "lane-esp32-rssi"`,
+`CONFIG_WIFI_RSSI_AP_PASSWORD "rssi-demo-2026"` (a demo value,
+not a default credential — README instructs changing it),
+`CONFIG_WIFI_RSSI_AP_CHANNEL 1`,
+`CONFIG_WIFI_RSSI_SCAN_INTERVAL_MS 5000`,
+`CONFIG_WIFI_RSSI_CALIB_DISTANCE_M 2`. `main/main.c` runs in
+APSTA mode, scans APs with `esp_wifi_scan_start` /
+`esp_wifi_scan_get_ap_records`, fits the path-loss exponent
+over a 10-second calibration at the configured distance, and
+serves an HTTP page (port 80) with SSID/BSSID/RSSI and
+estimated distance. Independently rewritten from the MIT
+reference `ozkanerbatuhan/ESP32-Wi-Fi-Positioning`.
+
+Verdict. VERIFIED (build only). AP scanning, HTTP page, and
+distance estimates were not flashed or observed.
+
+## 23. dht20 builds for esp32s3
+
+Evidence. In `examples/esp32s3/dht20/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/dht20.bin` (`0x2db10` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_DHT20_SDA_GPIO 8`, `CONFIG_DHT20_SCL_GPIO 9`,
+`CONFIG_DHT20_I2C_FREQUENCY_HZ 100000`,
+`CONFIG_DHT20_I2C_ADDR 104` (0x68),
+`CONFIG_DHT20_SAMPLE_INTERVAL_MS 2000`. `main/main.c` writes
+trigger byte 0x2C, waits 100 ms, reads 6 bytes, and converts
+with humidity = raw/65535*100 and temperature =
+raw/65535*200-50, printing every 2 seconds from a FreeRTOS
+task. Independently rewritten from the MIT references
+`wernervanmele/esp-idf-dht20` and
+`antonholovchenko35/esp-idf-ds3231` (component style).
+
+Verdict. VERIFIED (build only). DHT20 readings were not
+flashed or observed; module availability is unconfirmed.
+
+## 24. pmw3901 builds for esp32s3
+
+Evidence. In `examples/esp32s3/pmw3901/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/pmw3901.bin` (`0x312b0` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_PMW3901_SCK_GPIO 12`, `CONFIG_PMW3901_MOSI_GPIO 11`,
+`CONFIG_PMW3901_MISO_GPIO 13`, `CONFIG_PMW3901_CS_GPIO 10`,
+`CONFIG_PMW3901_CLOCK_HZ 1000000`,
+`CONFIG_PMW3901_SAMPLE_HZ 50`. `main/main.c` checks Product
+ID 0x0D (expect 0xA3), then reads Motion (0x02) and Delta
+X/Y (0x04-0x07) at 50 Hz over SPI2. Independently rewritten
+from the MIT reference `landesou/esp32s3-pmw3901-flow`.
+
+Verdict. VERIFIED (build only). Product ID, motion, and flow
+deltas were not flashed or observed; module availability is
+unconfirmed.
+
+## 25. Round 7 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any of the three instance directories. Flashing and reset
+are operator actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. WiFi RSSI scanning and HTTP page,
+DHT20 readings, and PMW3901 flow deltas are build-only
+claims until an operator flashes and observes each board.
+
+## 26. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).
