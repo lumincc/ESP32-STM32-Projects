@@ -43,6 +43,8 @@
 | `bh1750-check.py` | Python 3 + pyserial（解析 BH1750 光强） |
 | `ina219-check.py` | Python 3 + pyserial（解析 INA219 电流/电压） |
 | `yl69-check.py` | Python 3 + pyserial（解析 YL69 土壤湿度） |
+| `ph-check.py` | Python 3 + pyserial（解析 pH 读数） |
+| `sw420-check.py` | Python 3 + pyserial（解析 SW-420 触发事件） |
 
 ## esp32-flash.sh
 
@@ -455,6 +457,30 @@ Round 17 的 `yl69` 验证用：解析 `YL69 moisture <值>%` 行，
 判定 0..100 % 的合理读数。ADC 原始采样可用
 `adc-sample.py` 收集。退出码：`0` PASS、`1` FAIL、`2` 端口 /
 文件错误。
+
+## ph-check.py
+
+```sh
+python3 tools/ph-check.py --file ph-log.txt --dry-run    # 默认：打印检查意图
+python3 tools/ph-check.py --file ph-log.txt
+python3 tools/ph-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 18 的 `ph` 验证用：解析 `pH <值>` 行，判定
+0..14 的合理读数。ADC 原始采样可用 `adc-sample.py` 收集。
+退出码：`0` PASS、`1` FAIL、`2` 端口 / 文件错误。
+
+## sw420-check.py
+
+```sh
+python3 tools/sw420-check.py --file sw-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/sw420-check.py --file sw-log.txt
+python3 tools/sw420-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 18 的 `sw420` 验证用：解析 `SW-420 TRIGGERED` 事件行，
+判定至少一次触发。退出码：`0` 有触发（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
 
 ## 边界
 
