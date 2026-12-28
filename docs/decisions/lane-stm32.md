@@ -242,3 +242,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — ST7789 and SD card ava
 
 Evidence. No flash or reset command was run. No UC1609 or ST7789/SD hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 11 — matrix and sensor batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r11 origin/main` from `b5daaf4c2fb0f82b3f893a0bad9e40d2020ca370` (Merge PR #18). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## dht22 build
+
+Evidence. `cmake -S examples/stm32f4/dht22 -B build/dht22 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/dht22` finished with `[100%] Built target dht22`. `file build/dht22/dht22` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 59368, data 9, bss 1348, dec 60725`. TIM2 CH1 PA0 (GPIO_AF1_TIM2), prescaler 83 (1 MHz), `TIM_ICPOLARITY_BOTHEDGE`, 40 edge deltas decoded into 5 bytes with checksum; printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — DHT22 availability was not confirmed, and flashing/reading were not run.
+
+## mpu9250 build
+
+Evidence. `cmake -S examples/stm32f4/mpu9250 -B build/mpu9250 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/mpu9250` finished with `[100%] Built target mpu9250`. `file build/mpu9250/mpu9250` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 53988, data 9, bss 1188, dec 55185`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x68; WHO_AM_I 0x75 check, 14-byte data block at 0x3B, Madgwick2 quaternion fusion printing pitch/roll/yaw over USART2 PA2/PA3 at 115200. Soft-float libm lacks float atan/asin/sqrt, so software approximations are used.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — MPU9250 availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 11)
+
+Evidence. No flash or reset command was run. No DHT22 or MPU9250 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
