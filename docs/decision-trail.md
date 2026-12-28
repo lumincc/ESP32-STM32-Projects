@@ -37,3 +37,9 @@ Verdict. VERIFIED（工具链安装与构建）；INCONCLUSIVE（硬件烧录与
 Evidence. lane-stm32 提交 `3794691`（基于 `0e52747`），22 个文件：`gpio-interrupt`（PA0 EXTI）、`pwm`（TIM2 CH2 PA1）、`adc`（ADC1 CH4 PA4）、`i2c`（I2C1 扫描 0x20–0x7F）。Lead 合并后复跑四个构建，均 `[100%] Built target` 成功；Round 2 的 blink/uart-echo 在共享 hal_conf 变更后由 lane 重建干净。
 
 Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
+
+## Round 3 — lane-esp32（2026-12-28）
+
+Evidence. lane-esp32 提交 `b7e83c9`（基于 `0e52747`），25 个文件：`gpio-interrupt`（GPIO 14）、`pwm`（GPIO 13，4000 Hz）、`adc`（GPIO 1，ADC1 CH0）、`i2c`（SDA 8 / SCL 9，100 kHz 扫描）。Lead 合并后复跑四个 `idf.py build`，均 exit 0 且零 warning。
+
+Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
