@@ -59,6 +59,9 @@
 | `automation-check.py` | Python 3 + pyserial（解析 GPIO HIGH/LOW 状态） |
 | `m24c64-check.py` | Python 3 + pyserial（解析 M24C64 读写偏移） |
 | `mqtt-check.py` | Python 3 + pyserial（解析 MQTT 发布） |
+| `l293d-check.py` | Python 3 + pyserial（解析 L293D 方向/速度） |
+| `seven-segment-check.py` | Python 3 + pyserial（解析七段数码管数字） |
+| `lcd-check.py` | Python 3 + pyserial（解析 LCD 字符行） |
 
 ## esp32-flash.sh
 
@@ -663,6 +666,42 @@ python3 tools/mqtt-check.py --port /dev/ttyUSB0 --duration 10
 Round 24 的 `mqtt` 验证用：解析 `MQTT PUBLISH` 行，判定至少一次
 发布。退出码：`0` 有发布（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误。
+
+## l293d-check.py
+
+```sh
+python3 tools/l293d-check.py --file l293d-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/l293d-check.py --file l293d-log.txt
+python3 tools/l293d-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 25 的 `l293d-motor` 验证用：解析 `L293D FORWARD|REVERSE
+speed|duty <值>` 行，判定至少一个 0..100 的速度。退出码：`0`
+有合理速度（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## seven-segment-check.py
+
+```sh
+python3 tools/seven-segment-check.py --file seg-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/seven-segment-check.py --file seg-log.txt
+python3 tools/seven-segment-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 25 的 `seven-segment` 验证用：解析 `7SEG`/`SEVEN` 行的
+`digit <值>`，判定至少一个 0..9 的数字。退出码：`0` 有数字
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## lcd-check.py
+
+```sh
+python3 tools/lcd-check.py --file lcd-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/lcd-check.py --file lcd-log.txt
+python3 tools/lcd-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 25 的 `lcd16x2` 验证用：解析 `LCD line|char|text <可打印>`
+行，判定至少一行可打印字符。退出码：`0` 有（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 

@@ -878,3 +878,49 @@ Evidence. 未运行：本机无 Round 24 目标模组（M24C64 /
 MQTT broker 与 Wi-Fi 模组未确认），未烧录任何实例固件；两个
 新脚本仅用合成文件。真实读写与 MQTT 发布均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 25 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r25`（从 `origin/main` `3ed0400` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 94. L293D 方向/速度缺口已补
+
+Evidence. 复核发现无 L293D 脚本。新增
+`tools/l293d-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `L293D FORWARD|REVERSE speed|duty` 在
+0..100 内）。dry-run `exit:0`；合成 2 报告 `PASS … (min=25.00,
+max=50.00)`（exit 0）；150 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 95. 数码管段码缺口已补
+
+Evidence. 复核发现无数码管脚本。新增
+`tools/seven-segment-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `7SEG`/`SEVEN` 行的 digit 在 0..9 内）。
+dry-run `exit:0`；合成 2 数字 `PASS … (unique: 2)`（exit 0）；
+digit 12 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 96. LCD 字符缺口已补
+
+Evidence. 复核发现无 LCD 脚本。新增
+`tools/lcd-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `LCD line|char|text` 可打印行）。dry-run
+`exit:0`；合成 2 行 `PASS`（exit 0）；无行 `FAIL`（exit 1）；
+不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 97. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 55
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 98. Round 25 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 25 目标模组（L293D 与 DC
+电机、数码管、16×2 LCD 均未确认），未烧录任何实例固件；三个
+新脚本仅用合成文件。真实方向/速度、段码与 LCD 字符均未实测。
+Verdict. INCONCLUSIVE
