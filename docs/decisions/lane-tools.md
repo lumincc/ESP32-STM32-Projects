@@ -47,3 +47,46 @@ Verdict. INCONCLUSIVE
 Evidence. 本轮探测 `arm-none-eabi-gcc`、`openocd`、`st-flash` 均不在 PATH；
 STM32Cube / HAL SDK 本地位置未确认（与 `docs/project-context/notes.md` 的待确认缺口一致）。
 Verdict. INCONCLUSIVE
+
+## Round 6 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r6`（从 `origin/main` `e58b451` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 6. 串口回显覆盖
+
+Evidence. 现有 `serial-echo-check.py` 与 `esp32-monitor.sh` 已覆盖串口回显
+与监视；本轮回归 dry-run：`esp32-flash.sh`、`esp32-monitor.sh`、
+`stm32-flash.sh`、`serial-echo-check.py --dry-run` 均 `exit:0`，输出与
+Round 1 一致（STM32 dry-run 现已检测到 `openocd` 在 PATH，
+打印 OpenOCD 命令而非警告）。`bash -n` / `py_compile` 仍通过。
+Verdict. VERIFIED
+
+### 7. BLE 扫描缺口已补
+
+Evidence. 复核发现无 BLE 扫描脚本：`bluetoothctl` 在 PATH、`hcitool`
+缺失、`bleak` 未安装。新增 `tools/ble-scan.py`（默认 dry-run，
+`--duration` 秒扫描后打印设备，不配对/连接）。
+`python3 tools/ble-scan.py --dry-run` 输出 `[dry-run] Would run: bluetoothctl
+scan on for 10s… No scan was started.`，`exit:0`。实际短扫描
+`--duration 3` 输出 `Scanned for 3s. Devices found: 0 (no devices discovered)`，
+`exit:0`（本机无邻近 BLE 设备，属预期）。
+Verdict. VERIFIED
+
+### 8. I2C 地址探测缺口已补
+
+Evidence. 复核发现无 I2C 探测脚本：`i2cdetect` / `i2cget` 在 PATH，
+`/dev/i2c-0` 至 `/dev/i2c-8` 存在。新增 `tools/i2c-probe.sh`（默认
+dry-run，`--probe` 只读 `i2cdetect -y <bus>`）。dry-run 输出
+`[dry-run] Would probe: i2cdetect -y 0`，`exit:0`。实际只读探测
+`--bus 0 --probe` 返回地址表（仅 `50` 应答，`exit:0`）；不存在的
+`--bus 99` 以 `exit:1` 报错，无 `--bus` 以 `exit:2` 报错。
+Verdict. VERIFIED
+
+### 9. Round 6 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 6 目标传感器模组（DHT11 / SSD1306 /
+MPU6050 / BMP388 / F4DISCOVERY 板载 LIS3DSH 未确认），未烧录任何
+实例固件，未实测 BLE 广播或 I2C 应答地址（`i2c-probe` 仅探测本机
+宿主总线）。`ble-scan` 与 `i2c-probe` 的真实设备命中未实测。
+Verdict. INCONCLUSIVE
