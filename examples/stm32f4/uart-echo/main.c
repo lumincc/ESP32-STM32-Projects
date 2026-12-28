@@ -1,8 +1,5 @@
 #include "stm32f4xx_hal.h"
 
-/* Skeleton only. Not built: arm-none-eabi-gcc and STM32Cube/HAL were not found
- * locally. See docs/decisions/lane-stm32.md. */
-
 static void clock_init(void)
 {
     HAL_Init();
@@ -16,7 +13,7 @@ static void uart_init(void)
     gpio.Mode = GPIO_MODE_AF_PP;
     gpio.Pull = GPIO_NOPULL;
     gpio.Speed = GPIO_SPEED_FREQ_HIGH;
-    gpio.Alternate = GPIO_AF_7;
+    gpio.Alternate = GPIO_AF7_USART2;
 
     gpio.Pin = GPIO_PIN_2;
     HAL_GPIO_Init(GPIOA, &gpio);
@@ -30,9 +27,6 @@ static void uart_init(void)
     uart_echo_handle.Init.Parity = UART_PARITY_NONE;
     uart_echo_handle.Init.Mode = UART_MODE_TX_RX;
     uart_echo_handle.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-    uart_echo_handle.Init.OverrunDetectMode = UART_OVERRUN_DETECT_DISABLE;
-    uart_echo_handle.Init.TxFifoThreshold = UART_TXFIFO_THRESHOLD_1_4;
-    uart_echo_handle.Init.RxFifoThreshold = UART_RXFIFO_THRESHOLD_1_4;
     HAL_UART_Init(&uart_echo_handle);
 }
 

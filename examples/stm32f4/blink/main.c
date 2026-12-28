@@ -1,8 +1,5 @@
 #include "stm32f4xx_hal.h"
 
-/* Skeleton only. Not built: arm-none-eabi-gcc and STM32Cube/HAL were not found
- * locally. See docs/decisions/lane-stm32.md. */
-
 static void clock_init(void)
 {
     HAL_Init();

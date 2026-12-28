@@ -29,3 +29,35 @@ Verdict. INCONCLUSIVE — flashing/reset not run; hardware behavior not verified
 
 Evidence. The toolchain gap is unchanged from the parent's prior probe and from docs/project-context/notes.md. This lane did not install arm-none-eabi-gcc, openocd, st-flash, or a STM32Cube/HAL SDK.
 Verdict. INCONCLUSIVE — Lead confirmation of toolchain install paths is still needed before a build can be claimed.
+
+# Round 2 — toolchain install and build
+
+## Baseline sync (Round 2)
+
+Evidence. `git reset --hard main` output: `HEAD is now at cce5759 Round 2 brief: lane-stm32 toolchain install and build`. `git log -5` showed `cce5759`, `eba07c4 Record round 1 lane-esp32 integration`, `8d29c74 Integrate lane-esp32 round 1`, `bd75f99 Record round 1 lane-tools and lane-stm32 integration`, `627fbb5 Integrate lane-stm32 round 1`. AGENTS.md and docs/project-context/instructions.md were re-read.
+Verdict. VERIFIED.
+
+## Toolchain install
+
+Evidence. The brief's `apt` does not exist on this Arch/Omarchy host: `sudo -S apt-get update` returned `sudo: apt-get: command not found`; `/usr/bin/apt*` and `/usr/bin/dpkg` do not exist; `/etc/os-release` shows `ID=omarchy`, `ID_LIKE=arch`. `pacman -Ss arm-none-eabi-gcc` found `extra/arm-none-eabi-gcc 16.2.0-1` and `pacman -Ss openocd` found `extra/openocd 1:0.12.0-6`. Install ran as `sudo -S pacman -S --noconfirm arm-none-eabi-gcc openocd` (password used only in the pipe; not recorded here) and completed with exit 0. `arm-none-eabi-newlib` was also installed (needed for `<stdint.h>`; it was not in the brief but is required by the Arch gcc package layout). Verification: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty (2026-08-27-22:55)`; `pacman -Q arm-none-eabi-gcc openocd` -> `arm-none-eabi-gcc 16.2.0-1`, `openocd 1:0.12.0-6`; `command -v` -> `/usr/bin/arm-none-eabi-gcc`, `/usr/bin/openocd`. `st-flash` was not installed, per brief.
+Verdict. VERIFIED (install only; no hardware flash was run).
+
+## STM32Cube HAL download
+
+Evidence. Cloned `https://github.com/STMicroelectronics/STM32CubeF4.git` with `--depth 1` into `/home/lumin/stm32-hal/STM32CubeF4` (outside the repo). CubeF4 HEAD: `fedbbfd96972b1d6d6a59dc96e3c23ebb4ae2c06 [HAL] Upload new fixes`. The HAL driver is a submodule: `git submodule update --init --depth 1 Drivers/STM32F4xx_HAL_Driver` checked out `fc6e7d820491b7bd42758024cdf07902caf4a9f8`; `Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h` and `Src/` are present. The CMSIS device submodule was also initialized: `Drivers/CMSIS/Device/ST/STM32F4xx` at `8c79dcf2f1d866d139a5d66240083ae6194b6dd1`, including `Include/stm32f407xx.h` and `Source/Templates/gcc/startup_stm32f407xx.s`. No SDK files were committed; build outputs stay in local `build/`.
+Verdict. VERIFIED (download and local layout only).
+
+## blink build
+
+Evidence. `cmake -S examples/stm32f4/blink -B build/blink -DCMAKE_TOOLCHAIN_FILE=.../examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=/home/lumin/stm32-hal/STM32CubeF4` configured with `GNU 16.2.0`; `cmake --build build/blink` finished with `[100%] Built target blink`. `file build/blink/blink` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 10016, data 9, bss 1028, dec 11053`; `arm-none-eabi-nm` shows `main`, `Reset_Handler`, `HAL_GPIO_TogglePin`. The build needed `examples/stm32f4/cmake/{arm-none-eabi-toolchain.cmake,stm32f407.ld,stm32f4xx_hal_conf.h}`, per-instance `stm32f4xx_hal_msp.c` and `syscalls.c`, `project(... C ASM)`, and `-nostartfiles -lgcc`. HAL init was limited to GPIO/RCC/PWR/CORTEX/FLASH modules; clock left at reset default.
+Verdict. VERIFIED (build only). Hardware behavior (PA5 toggling) was not run.
+
+## uart-echo build
+
+Evidence. `cmake -S examples/stm32f4/uart-echo -B build/uart-echo -DCMAKE_TOOLCHAIN_FILE=.../examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=/home/lumin/stm32-hal/STM32CubeF4` configured; `cmake --build build/uart-echo` finished with `[100%] Built target uart-echo`. `file build/uart-echo/uart-echo` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 25040, data 9, bss 1100, dec 26149`; `arm-none-eabi-nm` shows `HAL_UART_*` symbols. The UART init was corrected to the F4 HAL shape: no `OverrunDetectMode`/`TxFifoThreshold`/`RxFifoThreshold` fields, `GPIO_AF7_USART2` for PA2/PA3, and `stm32f4xx_hal_dma.c` linked because `stm32f4xx_hal_uart.c` references `HAL_DMA_*`. `stm32f4xx_hal_msp.c` enables USART2 and GPIOA clocks.
+Verdict. VERIFIED (build only). Hardware echo was not run.
+
+## Flashing and reset (Round 2)
+
+Evidence. No flash or reset command was run. `openocd` is installed but no board was attached or probed in this lane.
+Verdict. INCONCLUSIVE — flashing/reset not run; hardware behavior not verified.
