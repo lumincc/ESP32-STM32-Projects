@@ -54,6 +54,26 @@ DHT11 是单总线传感器：主机把数据线拉低 18 ms 后释放，传感�
   时发送；`last_value` 初始为
   `no data`。
 
+### 位读取语义与边界
+
+- `wait_for_level` 用 `esp_timer_get_time`
+  累计超时；主机拉低后 `usleep(30)`
+  再切换为输入；起始等低与等高窗口
+  均为 200 us，超时即返回失败。
+- 每位先等低再测高脉冲宽度，`high_us >
+  50` 判 1；`data` 以 `<< 1 | bit` 逐位
+  组装，`data[0..3]` 为整数/小数湿度与
+  温度，`data[4]` 为校验和，校验和用
+  `uint8_t` 求和（溢出回绕）。失败时
+  `last_value` 不更新。
+- `sample_task` 先设上拉再循环采样；
+  通知只在 `subscribed` 且 `conn_handle`
+  有效时发送；`ble_gatts_notify_custom`
+  失败只打印警告。`last_value` 缓冲
+  32 字节，`snprintf` 截断后仍可读。
+  `gap_event` 的 `BLE_GAP_EVENT_CONNECT`
+  失败时重新广播；`BLE_GAP_EVENT_DISCONNECT`
+  复位 `subscribed` 后重新广播。
 
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |

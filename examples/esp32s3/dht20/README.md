@@ -58,6 +58,23 @@ raw/65535 × 200 − 50。CRC 未校验，读到
 - 采样间隔默认 2000 ms；低于 1000 ms
   时 Kconfig 不允许。
 
+### 读数语义与边界
+
+- `dht20_read` 先发送 1 字节触发 0x2C，
+  `vTaskDelay` 100 ms 后以
+  `i2c_master_transmit_receive` 的
+  `NULL` 指针与长度 0 只读 6 字节；
+  任一步失败直接返回 `ret`，不重试。
+- `h_raw`/`t_raw` 按大端拼接
+  （`data[0] << 8 | data[1]` 与
+  `data[2] << 8 | data[3]`）；`data[4..5]`
+  直接丢弃，不校验 CRC。湿度公式
+  `raw / 65535.0f * 100.0f`、温度公式
+  `raw / 65535.0f * 200.0f - 50.0f`，
+  无范围钳制。
+- `sample_task` 只在 `ESP_OK` 时打印
+  数值，失败只打印 `DHT20 read failed`；
+  采样间隔用 `CONFIG_DHT20_SAMPLE_INTERVAL_MS`。
 
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |

@@ -78,6 +78,28 @@ JPEG/DVP；`fps` 命令只记录目标，不重新配置
 - `on_trans_finished` 只计数并打印
   `received_size`；帧内容不保存。
 
+### 控制语义与边界
+
+- `uart_task` 用 `uart_driver_install`
+  的接收缓冲 1024（发送缓冲与队列为 0），
+  每轮 `uart_read_bytes` 取最多 15 字节
+  （`sizeof(cmd) - 1`，超时 100 ms）；
+  命令以 `strncmp` 前几字符匹配，
+  `fps` 用 `atoi(cmd + 3)` 解析。未知命令
+  不处理，但回显仍发送。
+- `on_get_new_trans` 在 `running` 为假时
+  返回 `false`，不把缓冲交给驱动；返回
+  值恒为 `false`，不代表成功。`probe_sensor`
+  的 I2C 总线与设备句柄在函数内创建，
+  探查失败只打印警告，不退出；`sccb_read16`
+  以 2 字节大端寄存器地址发送。
+- `esp_cam_ctlr_enable` 后 `uart_task` 与
+  主循环并行运行：主循环只打印计数，
+  `frame_count`/`running`/`target_fps`
+  均为 `volatile int`；`target_fps`
+  初值 15，`fps` 命令只改此记录值。
+  `frame_buf_len` 固定为
+  `FRAME_BUF_MAX`（640×480）。
 
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |

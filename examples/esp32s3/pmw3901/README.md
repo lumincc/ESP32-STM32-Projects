@@ -60,6 +60,24 @@ PMW3901 用 SPI 寄存器：0x0D 为 Product ID（应为 0xA3），
 - Product ID 只在启动读一次；不
   符时打印警告后仍继续采样。
 
+### 传输语义与边界
+
+- `read_reg` 发送 2 字节 `{reg | 0x80,
+  0x00}`，`length` 与 `rxlength` 均为
+  16 位，取 `rx[1]`；`ret != ESP_OK` 时
+  `*value` 不更新。`max_transfer_sz`
+  为 16，`queue_size` 为 1。
+- `combine` 以 `int16_t` 把高字节与
+  低字节拼接；`motion` 只打印、不做
+  运动位判断。主循环任一寄存器读失败
+  即 `continue`，`elapsed_ms` 不累加；
+  打印用 `elapsed_ms` 累加 `delay_ms`，
+  `delay_ms` 为 `1000 / SAMPLE_HZ` 的
+  整数除法（50 Hz 时 20 ms）。
+- Product ID 只在启动读一次且用
+  `ESP_ERROR_CHECK`；不符时打印警告
+  后继续；采样率 `CONFIG_PMW3901_SAMPLE_HZ`
+  的 Kconfig 上限为 50。
 
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
