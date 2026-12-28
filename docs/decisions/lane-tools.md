@@ -90,3 +90,52 @@ MPU6050 / BMP388 / F4DISCOVERY 板载 LIS3DSH 未确认），未烧录任何
 实例固件，未实测 BLE 广播或 I2C 应答地址（`i2c-probe` 仅探测本机
 宿主总线）。`ble-scan` 与 `i2c-probe` 的真实设备命中未实测。
 Verdict. INCONCLUSIVE
+
+## Round 7 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r7`（从 `origin/main` `7393322` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 10. Wi-Fi 扫描缺口已补
+
+Evidence. 复核发现无 Wi-Fi 扫描脚本：`iw` / `nmcli` 在 PATH，`iwlist`
+缺失；`iw dev` 显示接口 `wlo1`（managed，SSID `AIMACHIP-5G`）。
+新增 `tools/wifi-scan.sh`（默认 dry-run，`--scan` 执行只读
+`iw dev <iface> scan`）。dry-run 输出 `[dry-run] Would scan: iw dev wlo1 scan`，
+`exit:0`。实际扫描（非特权）返回 `command failed: Operation not permitted (-1)`，
+exit 255 —— 属权限限制（需 root），脚本行为正确；不存在的 `--iface nope`
+以 `exit:1` 报错，无 `--iface` 以 `exit:2` 报错。
+Verdict. VERIFIED
+
+### 11. I2C 0x68 探测已扩展
+
+Evidence. 现有 `i2c-probe.sh` 已支持只读探测，本轮新增 `--address`
+文本检查：`--bus 0 --address 0x68 --probe` 返回地址表并判定
+`Address 0x68: NOT present in i2cdetect output`，`exit:1`；
+`--bus 0 --address 0x50 --probe` 判定 `Address 0x50: present`，`exit:0`。
+（本机宿主总线仅 0x50 应答；0x68 为 DHT20 目标地址，宿主无该模组。）
+Verdict. VERIFIED
+
+### 12. SPI 光流帧检查缺口已补
+
+Evidence. 复核发现无 SPI 帧检查脚本：本机无 `/dev/spi*`、无 `spidev`。
+新增 `tools/spi-frame-check.py`（默认 dry-run，只校验捕获文件的帧形状，
+不触硬件）。dry-run 输出预期形状，`exit:0`。合成帧：12 字节首字节 0x00
+`OK`（exit 0）；首字节 0x01 `FAIL`（exit 1）；期望长度 13 `FAIL`（exit 1）；
+缺失文件 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 13. 现有脚本回归
+
+Evidence. `bash -n` / `py_compile` 通过（`SYNTAX-OK`）。`esp32-flash.sh`、
+`esp32-monitor.sh`、`stm32-flash.sh`、`serial-echo-check.py --dry-run`、
+`ble-scan.py --dry-run`、`i2c-probe.sh --bus 0` 全部 dry-run `exit:0`。
+Verdict. VERIFIED
+
+### 14. Round 7 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 7 目标模组（DHT20 / PMW3901 / ST7920 /
+XY-MD02 / 单脉冲测速传感器未确认），未烧录任何实例固件；`wifi-scan`
+实际扫描因权限未执行；`spi-frame-check` 仅用合成帧。真实 Wi-Fi 扫描、
+I2C 0x68 应答与 SPI 光流帧均未实测。
+Verdict. INCONCLUSIVE

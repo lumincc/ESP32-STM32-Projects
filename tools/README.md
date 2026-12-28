@@ -14,6 +14,8 @@
 | `serial-echo-check.py` | Python 3 + pyserial |
 | `ble-scan.py` | `bluetoothctl`（蓝牙适配器）；无适配器时 `--scan` 明确报错退出 |
 | `i2c-probe.sh` | `i2cdetect`（Linux i2c 总线） |
+| `wifi-scan.sh` | `iw`（Linux 无线接口）；实际扫描需 root / 特权 |
+| `spi-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 
 ## esp32-flash.sh
 
@@ -80,6 +82,30 @@ tools/i2c-probe.sh --bus 0 --probe                # 实际探测（只读地址�
 Round 6 的 I2C 实例（`ssd1306-oled` 0x3C/0x3D、`mpu6050`、
 `bmp388` 0x76）验证用：`i2cdetect -y <bus>` 打印应答地址。
 `--probe` 仅读总线、不写数据；不存在的 `/dev/i2c-<bus>` 以非零退出。
+Round 7 的 `dht20`（地址 0x68）可用 `--address 0x68 --probe`：
+探测后检查该地址是否应答（present / NOT present）。
+
+## wifi-scan.sh
+
+```sh
+tools/wifi-scan.sh --iface wlo1                     # 默认：打印 iw 扫描命令
+tools/wifi-scan.sh --iface wlo1 --scan            # 实际扫描（只读，不关联、不改密码）
+```
+
+Round 7 的 `wifi-rssi` 验证用：`iw dev <iface> scan` 打印周边 AP
+（SSID/BSSID/信号强度）。`--scan` 需 root / 特权（非特权用户返回
+`Operation not permitted`）；不存在的接口以非零退出。
+
+## spi-frame-check.py
+
+```sh
+python3 tools/spi-frame-check.py --check-mode --dry-run     # 默认：打印预期帧形状
+python3 tools/spi-frame-check.py --file capture.hex --check-mode
+```
+
+Round 7 的 `pmw3901` 验证用：校验捕获的 SPI 数据帧形状
+（默认 12 字节、`--check-mode` 要求首字节 0x00），不触硬件。
+退出码：`0` OK、`1` 形状不符、`2` 参数 / 文件错误。
 
 ## 边界
 
