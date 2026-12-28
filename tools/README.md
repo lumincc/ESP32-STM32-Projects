@@ -26,6 +26,9 @@
 | `menu-button-check.py` | Python 3 + pyserial（解析 MENU 页/模式切换日志） |
 | `hub75-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `dht22-timing-check.py` | Python 3（校验 DHT22 脉冲时序捕获） |
+| `usb-audio-enumerate.py` | Python 3（读 `/sys/bus/usb/devices`，无需 `lsusb`） |
+| `rgbw-compare.py` | Python 3（解析串口 RGBW 日志并与参考值对比） |
+| `epaper-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 
 ## esp32-flash.sh
 
@@ -230,6 +233,43 @@ python3 tools/dht22-timing-check.py --file capture.txt
 Round 11 的 `dht22` 验证用：校验 40 脉冲时序捕获（阈值
 40 µs 区分 0/1，末字节校验和），并换算湿度/温度。
 退出码：`0` OK、`1` 形状/校验和不符、`2` 参数 / 文件错误。
+
+## usb-audio-enumerate.py
+
+```sh
+python3 tools/usb-audio-enumerate.py --dry-run   # 默认：打印扫描意图
+python3 tools/usb-audio-enumerate.py             # 实际枚举音频设备（只读 sysfs）
+python3 tools/usb-audio-enumerate.py --require   # 无音频设备时以 exit 1 报错
+```
+
+Round 12 的 `uac2-host` 验证用：遍历 `/sys/bus/usb/devices`，
+列出 `bInterfaceClass` 为 01 的接口及 vendor/product。`--dry-run`
+不扫描。
+
+## rgbw-compare.py
+
+```sh
+python3 tools/rgbw-compare.py --file rgbw-log.txt --dry-run   # 默认：打印对比意图
+python3 tools/rgbw-compare.py --file rgbw-log.txt
+python3 tools/rgbw-compare.py --file rgbw-log.txt --ref-r 1000 --ref-g 2000 --ref-b 1500 --ref-w 3000 --tolerance 10
+```
+
+Round 12 的 `rgbmeter` 验证用：解析串口日志中最后一条
+`RGBW R=.. G=.. B=.. W=..`，无参考值时报告读数（PASS），
+有参考值时按 `--tolerance` 百分比判定。退出码：`0` PASS、
+`1` FAIL、`2` 文件错误。
+
+## epaper-frame-check.py
+
+```sh
+python3 tools/epaper-frame-check.py --dry-run            # 默认：打印预期帧形状
+python3 tools/epaper-frame-check.py --file frame.hex     # 2.13" V4 250x128
+python3 tools/epaper-frame-check.py --file frame.hex --width 200 --height 200  # 1.54" V2
+```
+
+Round 12 的 `epaper` 验证用：校验 1-bit 帧缓冲形状
+（默认 250×128 = 4000 字节），不触硬件。退出码：`0` OK、
+`1` 形状不符、`2` 参数 / 文件错误。
 
 ## 边界
 

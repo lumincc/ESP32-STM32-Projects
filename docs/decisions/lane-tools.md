@@ -329,3 +329,49 @@ LSM6DSOX / DHT22 / MPU9250 未确认），未烧录任何实例固件；
 两个新脚本仅用合成文件。真实 HUB75 帧、DHT22 时序与 MPU9250
 I2C 应答均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 12 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r12`（从 `origin/main` `6f12ad4` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 35. UAC2 设备枚举缺口已补
+
+Evidence. 现有 `usb-hid-enumerate.py` 只枚举 class 03，无音频
+枚举。宿主 `/sys/bus/usb/devices` 可读，class 01 设备 0 个。
+新增 `tools/usb-audio-enumerate.py`（默认 dry-run，只读 sysfs
+列 class 01 接口）。dry-run `exit:0`；实际枚举 `Audio devices
+found: 0`（exit 0，预期）；`--require` 时 `exit:1`。
+Verdict. VERIFIED
+
+### 36. RGBW 对比缺口已补
+
+Evidence. 复核发现无 RGBW 对比脚本。新增 `tools/rgbw-compare.py`
+（默认 dry-run；解析最后一条 `RGBW R=.. G=.. B=.. W=..`，无
+参考值报告读数，有参考值按 `--tolerance` 百分比判定）。
+dry-run `exit:0`；合成日志报告 `PASS: RGBW reading …`（exit 0）；
+参考值在容差内 `PASS`（exit 0）；超出容差 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 37. 墨水屏帧检查缺口已补
+
+Evidence. 复核发现无墨水屏帧检查脚本。新增
+`tools/epaper-frame-check.py`（默认 dry-run，只校验 1-bit 帧
+缓冲：默认 250×128 = 4000 字节，可 `--width/--height` 改
+为 200×200）。dry-run `exit:0`；4000 字节 `OK`（exit 0）；
+100 字节 `FAIL`（exit 1）；200×200 5000 字节 `OK`（exit 0）。
+Verdict. VERIFIED
+
+### 38. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 18
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 39. Round 12 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 12 目标设备（UAC2 设备 /
+VEML6040 / Waveshare SSD1680 / BlackPill / EC600K 未确认），
+未烧录任何实例固件；三个新脚本仅用合成文件或宿主枚举。
+真实 UAC2 枚举、RGBW 测量与墨水屏帧均未实测。
+Verdict. INCONCLUSIVE
