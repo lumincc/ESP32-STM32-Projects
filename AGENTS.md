@@ -29,6 +29,12 @@ ESP32-S3 与 STM32F4 两个独立固件项目放在同一仓库，整理多个�
 - Lane 只改独占路径（见 `docs/project-context/instructions.md` 所有权表），不编辑共享轨迹文件（`docs/decision-trail.md`、`docs/decisions.tsv`、`docs/project-context/**`）。
 - 跨边界沟通走 Orca mail（`orca orchestration send / check / reply`），不打字进别人的终端，不轮询。
 
+## 开发方式（硬性要求）
+
+- 每个 lane 的 grok terminal 平时开发必须使用 `/poteto-mode`：新实例按 Feature playbook（先命名数据形状、写 throughput checkpoint、验证后才报告），修 bug 按 Bug fix playbook（先复现、再定位根因），提交前走 deslop。`/poteto-mode` 由终端手动触发；brief 与 playbook 冲突时以 brief 为准。
+- 标准工程技能（`.agents/skills/`）已同步到每个 lane worktree，lane 应按相关 skill 执行（例如 `test-driven-development`、`debugging-and-error-recovery`、`documentation-and-adrs`）。
+- 流程：每轮从 `origin/main` 切新分支 `lumin/lane-<name>-r<round>`，提交后 push 并开 PR 到 `main`；禁止直接 push `main`，禁止本地 merge 集成。Lead 复验构建后用 `gh pr merge` 合并，见 `docs/dev-process.md`。
+
 ## 共享上下文指针
 
 - 共享事实源：`docs/project-context/instructions.md`
