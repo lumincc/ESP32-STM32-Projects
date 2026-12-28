@@ -1,0 +1,36 @@
+menu "WiFi HTTP GET Configuration"
+
+    config WIFI_SSID
+        string "WiFi SSID"
+        default "YOUR_SSID"
+        help
+            SSID (network name) to connect to. Placeholder until the
+            owner provides the real configuration.
+
+    config WIFI_PASSWORD
+        string "WiFi password"
+        default "YOUR_PASSWORD"
+        help
+            WPA/WPA2 password. Placeholder until the owner provides
+            the real configuration.
+
+    config WIFI_MAX_RETRY
+        int "Maximum reconnect attempts"
+        range 0 20
+        default 5
+        help
+            Reconnect attempts before giving up on this AP.
+
+    config WIFI_HTTP_HOST
+        string "HTTP host"
+        default "example.com"
+        help
+            Host to request with HTTP GET.
+
+    config WIFI_HTTP_PORT
+        string "HTTP port"
+        default "80"
+        help
+            Port for the HTTP GET request.
+
+endmenu

@@ -1,0 +1,9 @@
+menu "BLE Configuration"
+
+    config BLE_DEVICE_NAME
+        string "BLE device name"
+        default "lane-esp32-ble"
+        help
+            Device name advertised on the BLE GATT server.
+
+endmenu
