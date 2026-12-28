@@ -55,6 +55,8 @@
 | `ws2812b-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `light-sensor-check.py` | Python 3 + pyserial（解析光敏 ADC） |
 | `timer-check.py` | Python 3 + pyserial（解析定时器周期/计数） |
+| `oled-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `automation-check.py` | Python 3 + pyserial（解析 GPIO HIGH/LOW 状态） |
 
 ## esp32-flash.sh
 
@@ -609,6 +611,31 @@ python3 tools/timer-check.py --port /dev/ttyUSB0 --duration 10
 
 Round 22 的 `timer` 验证用：解析 `TIMER <数值>` 周期/计数报告，
 判定至少一次报告。退出码：`0` 有报告（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
+
+## oled-frame-check.py
+
+```sh
+python3 tools/oled-frame-check.py --file oled.bin --dry-run   # 默认：打印检查意图
+python3 tools/oled-frame-check.py --file oled.bin              # 默认 128x64 = 1024 字节
+python3 tools/oled-frame-check.py --file oled.bin --width 200 --height 200
+```
+
+Round 23 的 `oled` 验证用：校验二进制捕获帧缓冲区字节数等于
+`width * (height / 8)`（1 位像素）。退出码：`0` 形状正确（PASS）、
+`1` 形状错误（FAIL）、`2` 文件错误。
+
+## automation-check.py
+
+```sh
+python3 tools/automation-check.py --file auto-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/automation-check.py --file auto-log.txt
+python3 tools/automation-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 23 的 `automation` 验证用：解析 `GPIO <引脚> HIGH|LOW`
+状态行，判定至少一次状态记录（同时出现 HIGH 与 LOW 时提示已
+观测到切换）。退出码：`0` 有状态（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
 
 ## 边界

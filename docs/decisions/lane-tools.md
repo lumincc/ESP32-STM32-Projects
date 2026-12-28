@@ -803,3 +803,41 @@ Evidence. 未运行：本机无 Round 22 目标模组（WS2812B 灯带 /
 光敏传感器未确认；定时器为板载），未烧录任何实例固件；三个新
 脚本仅用合成文件。真实灯带帧、光敏读数与定时器均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 23 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r23`（从 `origin/main` `fda0aae` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 86. OLED 帧缺口已补
+
+Evidence. 复核发现无 OLED 帧脚本（`i2c-probe.sh` 仅总线探查）。
+新增 `tools/oled-frame-check.py`（默认 dry-run；`--file` 二进制
+捕获，默认 128x64 = 1024 字节，`--width`/`--height` 可覆盖）。
+dry-run `exit:0`；合成 1024 字节 `PASS`（exit 0）；1000 字节
+`FAIL`（exit 1）；200x200 期望不符 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 87. 自动化 GPIO 状态缺口已补
+
+Evidence. 复核发现无自动化脚本。新增
+`tools/automation-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `GPIO <引脚> HIGH|LOW` 状态）。dry-run
+`exit:0`；合成 3 状态 `PASS … (2 pin(s), levels=['HIGH', 'LOW'])`
+（exit 0）；无状态 `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+首版 `any()` 布尔误用已修复并复测。
+Verdict. VERIFIED
+
+### 88. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 50
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 89. Round 23 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 23 目标模组（OLED 未确认；
+自动化为板载 GPIO），未烧录任何实例固件；两个新脚本仅用
+合成文件。真实 OLED 帧与 GPIO 切换均未实测。
+Verdict. INCONCLUSIVE
