@@ -45,6 +45,8 @@
 | `yl69-check.py` | Python 3 + pyserial（解析 YL69 土壤湿度） |
 | `ph-check.py` | Python 3 + pyserial（解析 pH 读数） |
 | `sw420-check.py` | Python 3 + pyserial（解析 SW-420 触发事件） |
+| `stepper-check.py` | Python 3 + pyserial（解析步进电机步数报告） |
+| `fan-pwm-check.py` | Python 3 + pyserial（解析风扇 PWM 占空比） |
 
 ## esp32-flash.sh
 
@@ -481,6 +483,30 @@ python3 tools/sw420-check.py --port /dev/ttyUSB0 --duration 10
 Round 18 的 `sw420` 验证用：解析 `SW-420 TRIGGERED` 事件行，
 判定至少一次触发。退出码：`0` 有触发（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
+
+## stepper-check.py
+
+```sh
+python3 tools/stepper-check.py --file step-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/stepper-check.py --file step-log.txt
+python3 tools/stepper-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 19 的 `stepper` 验证用：解析 `STEPPER <步数>` 行，
+判定至少一次步数报告。退出码：`0` 有报告（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
+
+## fan-pwm-check.py
+
+```sh
+python3 tools/fan-pwm-check.py --file fan-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/fan-pwm-check.py --file fan-log.txt
+python3 tools/fan-pwm-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 19 的 `fan` 验证用：解析 `FAN` / `PWM` 行的 `duty` 值，
+判定至少一个 0..100 的占空比。退出码：`0` 有合理占空比（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
