@@ -931,3 +931,85 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+## 51. Round 13 dw3000-uwb
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/dw3000-uwb` succeeded after removing two
+unused helpers. `grep -c 'warning:'` returned 0.
+`build/dw3000_uwb.bin` is 0x315a0 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_DW3000_SCK_GPIO 12`.
+`main/main.c` resets via RST, reads chip ID register 0x00
+(expect 0x3000) with SPI command `0xC0 | reg`, then polls
+system-time register 0x01. TWR ranging, pulse configuration,
+and distance calculation are not implemented. Independently
+rewritten from the MIT reference
+`BD8NCF/Skytrack-ESP32S3-UWB-DW3000-DevKit`.
+
+Verdict. VERIFIED (build only). Chip ID and system time were
+not flashed or observed; DW3000 module / dedicated board
+availability was not confirmed, so hardware behaviour is
+INCONCLUSIVE.
+
+## 52. Round 13 jk-bms-can
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/jk-bms-can` succeeded after fixing TWAI
+timing-macro initializers with compound literals.
+`grep -c 'warning:'` returned 0. `build/jk_bms_can.bin` is
+0x2a7d0 bytes. Generated `build/config/sdkconfig.h` shows
+`CONFIG_JK_BMS_TX_GPIO 17` and `CONFIG_JK_BMS_BITRATE 500`.
+The implementation uses the legacy TWAI driver in listen-only
+mode (TX GPIO 17, RX GPIO 18, accept-all filter), logs raw
+frames, and decodes 0x0500 (state, voltage, current, SOC) and
+0x0501-0x0509 (3 cells per frame, big-endian mV). The full
+frame set and temperature frames are not decoded.
+Independently rewritten from the MIT reference
+`sande5h/jk-bms-can-esp32` (ESP-IDF 6.0) using the ESP-IDF
+5.5 legacy TWAI API.
+
+Verdict. VERIFIED (build only). CAN frames were not flashed
+or observed; JK BMS availability was not confirmed, so
+hardware behaviour is INCONCLUSIVE.
+
+## 53. Round 13 tca9555
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/tca9555` succeeded. `grep -c 'warning:'`
+returned 0. `build/tca9555.bin` is 0x2dc30 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_TCA9555_ADDR 32`
+(0x20). `main/main.c` configures P0/P1 as encoder inputs and
+P2 as an LED, polls input port 0 at 20 ms, decodes quadrature
+transitions by lookup table, and toggles P2 every 10 ticks.
+ESP32-S3 has a RISC-V ULP coprocessor, but ESP-IDF 5.5 has
+no ready ULP encoder-decoding library, so polling decoding is
+used as the equivalent fallback and the ULP program is not
+implemented. Independently rewritten from the MIT reference
+`cbaurtx/esp-idf-TCA9555` (IDF 5.1).
+
+Verdict. VERIFIED (build only). Encoder counting and LED
+toggling were not flashed or observed; TCA9555 module
+availability was not confirmed, so hardware behaviour is
+INCONCLUSIVE.
+
+## 54. Round 13 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any instance directory. Flashing and reset are operator
+actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. All three hardware behaviours are
+build-only claims until an operator flashes and observes each
+board.
+
+## 55. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).

@@ -1,0 +1,35 @@
+menu "TCA9555 Configuration"
+
+    config TCA9555_SDA_GPIO
+        int "I2C SDA GPIO"
+        range 0 21
+        default 8
+
+    config TCA9555_SCL_GPIO
+        int "I2C SCL GPIO"
+        range 0 21
+        default 9
+
+    config TCA9555_I2C_FREQUENCY_HZ
+        int "I2C frequency in Hz"
+        range 10000 400000
+        default 100000
+
+    config TCA9555_ADDR
+        int "TCA9555 7-bit I2C address"
+        range 32 39
+        default 32
+        help
+            Decimal form of 0x20.
+
+    config TCA9555_POLL_INTERVAL_MS
+        int "Poll interval in ms"
+        range 5 1000
+        default 20
+
+    config TCA9555_REPORT_INTERVAL_MS
+        int "Report interval in ms"
+        range 100 10000
+        default 1000
+
+endmenu
