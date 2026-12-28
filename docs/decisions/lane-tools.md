@@ -924,3 +924,39 @@ Evidence. 未运行：本机无 Round 25 目标模组（L293D 与 DC
 电机、数码管、16×2 LCD 均未确认），未烧录任何实例固件；三个
 新脚本仅用合成文件。真实方向/速度、段码与 LCD 字符均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 26 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r26`（从 `origin/main` `5c41098` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 99. JSON 校验缺口已补
+
+Evidence. 复核发现无 JSON 校验脚本（`esp32-flash.sh` 仅读
+`flasher_args.json`）。新增 `tools/json-check.py`（默认 dry-run；
+`--file` 离线、`--port` 实时，逐行校验 `{`/`[` 开头的合法 JSON）。
+dry-run `exit:0`；合成 2 条 `PASS`（exit 0）；损坏 JSON `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 100. OneNET 报文缺口已补
+
+Evidence. 复核发现无 OneNET 脚本。新增
+`tools/onenet-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `ONENET PUBLISH|OK|SUCCESS`）。dry-run
+`exit:0`；合成 2 事件 `PASS`（exit 0）；仅 ERROR `FAIL`（exit 1）；
+不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 101. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 57
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 102. Round 26 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 26 目标模组（OneNET 账号与
+Wi-Fi 模组未确认；JSON 为板载串口），未烧录任何实例固件；
+两个新脚本仅用合成文件。真实 JSON 收发与 OneNET 报文均未实测。
+Verdict. INCONCLUSIVE
