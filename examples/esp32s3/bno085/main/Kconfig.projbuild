@@ -1,0 +1,54 @@
+menu "BNO085 Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config BNO085_SDA_GPIO
+        int "I2C SDA GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 5
+        help
+            GPIO number for the I2C data line.
+
+    config BNO085_SCL_GPIO
+        int "I2C SCL GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 6
+        help
+            GPIO number for the I2C clock line.
+
+    config BNO085_INT_GPIO
+        int "INT GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 1
+        help
+            GPIO reading the BNO085 interrupt pin.
+
+    config BNO085_RST_GPIO
+        int "Reset GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 2
+        help
+            GPIO driving the BNO085 reset pin.
+
+    config BNO085_I2C_ADDR
+        int "BNO085 I2C address (7-bit, decimal)"
+        range 64 79
+        default 74
+        help
+            7-bit I2C address: 74 (0x4A).
+
+    config BNO085_I2C_FREQUENCY_HZ
+        int "I2C frequency in Hz"
+        range 10000 400000
+        default 400000
+        help
+            I2C bus clock frequency.
+
+    config BNO085_PRINT_INTERVAL_MS
+        int "Print interval in ms"
+        range 100 5000
+        default 1000
+        help
+            Delay between successive status prints.
+
+endmenu
