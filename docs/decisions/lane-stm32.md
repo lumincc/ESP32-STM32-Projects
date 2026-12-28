@@ -379,3 +379,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — BH1750 availability wa
 
 Evidence. No flash or reset command was run. No HC-SR04 or BH1750 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 17 — INA219 and YL69 batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r17` cut from `origin/main` `7c80d1f9be67f5a843aeab2f469ec4055bdbdf25` (Merge PR #36). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## ina219 build
+
+Evidence. `cmake -S examples/stm32f4/ina219 -B build/ina219 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ina219` finished with `[100%] Built target ina219`. `file build/ina219/ina219` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51680, data 9, bss 1188, dec 52877`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x48; config 0x00 = 0x3997; shunt (0x01), bus (0x02), power (0x03) read via `HAL_I2C_Mem_Read`, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — INA219 module availability was not confirmed, and flashing/reading were not run.
+
+## yl69 build
+
+Evidence. `cmake -S examples/stm32f4/yl69 -B build/yl69 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/yl69` finished with `[100%] Built target yl69`. `file build/yl69/yl69` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 34368, data 9, bss 1172, dec 35549`. ADC1 channel 4 on PA4 (12-bit, software trigger, 15-cycle sampling), 8-sample average converted to millivolts and heuristic moisture percentage, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — YL69 module availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 17)
+
+Evidence. No flash or reset command was run. No INA219 or YL69 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
