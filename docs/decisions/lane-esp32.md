@@ -580,3 +580,101 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+# lane-esp32 — Round 9 decisions
+
+Branch: `lumin/lane-esp32-r9` cut from `origin/main` (`3f5a12f`).
+ESP-IDF `v5.5.6` at `~/esp/esp-idf`. No flashing or reset was
+performed. Hardware availability for the Heltec/SX1262 module,
+I2S microphone/speaker, and INMP441/MAX98357 was not confirmed
+by the owner in this round, so hardware behaviour stays
+INCONCLUSIVE. First lora-sender build failed on missing
+`esp_timer` in PRIV_REQUIRES; fixed. i2s-test and audio-node
+used the wrong `i2s_channel_create` API; fixed with
+`i2s_new_channel` (duplex TX/RX pair). All four final builds
+reported `Project build complete.` and zero `warning:` lines.
+
+## 32. lora-sx1262 sender and receiver build for esp32s3
+
+Evidence. Sender: `source ~/esp/esp-idf/export.sh && idf.py build`
+in `examples/esp32s3/lora-sx1262/sender/` exited 0, generated
+`build/lora_sender.bin` (`0x34ba0` bytes). Receiver: same
+command in `examples/esp32s3/lora-sx1262/receiver/` exited 0,
+generated `build/lora_receiver.bin` (`0x31770` bytes). Both
+`build/config/sdkconfig.h` files contain `CONFIG_IDF_TARGET
+"esp32s3"`, `CONFIG_LORA_SCK_GPIO 12`, `CONFIG_LORA_MOSI_GPIO 11`,
+`CONFIG_LORA_MISO_GPIO 13`, `CONFIG_LORA_CS_GPIO 10`,
+`CONFIG_LORA_RESET_GPIO 14`, `CONFIG_LORA_BUSY_GPIO 15`,
+`CONFIG_LORA_DIO1_GPIO 16`, `CONFIG_LORA_FREQ_MHZ 868`
+(sender adds `CONFIG_LORA_TX_INTERVAL_MS 2000`). Pure C
+`sx1262.c` drives SPI2: reset, Stand-by, frequency,
+LoRa packet type, modulation (SF7/125 kHz/CR 4/5), packet
+params, buffer write/SET_TX for the sender and SET_RX plus
+DIO1 polling with packet length, buffer, RSSI and SNR reads
+for the receiver. Independently rewritten from the MIT
+reference `EnthusiasticEvil/ESP32S3_LoRa_driver`; pins were
+checked against the Heltec-style layout (SPI2 + RESET/BUSY/DIO1).
+
+Verdict. VERIFIED (build only). LoRa TX/RX on hardware was
+not flashed or observed.
+
+## 33. i2s-test builds for esp32s3
+
+Evidence. In `examples/esp32s3/i2s-test/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/i2s_test.bin` (`0x2f6c0` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_I2S_TEST_BCLK_GPIO 5`, `CONFIG_I2S_TEST_WS_GPIO 6`,
+`CONFIG_I2S_TEST_DOUT_GPIO 7`, `CONFIG_I2S_TEST_DIN_GPIO 17`,
+`CONFIG_I2S_TEST_SAMPLE_RATE_HZ 16000`,
+`CONFIG_I2S_TEST_SELF_TEST_MS 10000`. `main/main.c` creates a
+duplex master pair with `i2s_new_channel`, writes a test
+pattern and counts matching frames for 10 seconds (DOUT
+shorted to DIN). Independently rewritten from the MIT
+reference `ericlaiking/ESP32-I2S-Test-Tool` (.ino).
+
+Verdict. VERIFIED (build only). Loopback self-test was not
+flashed or observed.
+
+## 34. audio-node builds for esp32s3
+
+Evidence. In `examples/esp32s3/audio-node/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/audio_node.bin` (`0xbb2b0` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_AUDIO_NODE_BCLK_GPIO 5`, `CONFIG_AUDIO_NODE_WS_GPIO 6`,
+`CONFIG_AUDIO_NODE_DOUT_GPIO 7`, `CONFIG_AUDIO_NODE_DIN_GPIO 17`,
+`CONFIG_AUDIO_NODE_PEER_IP "192.168.1.100"`,
+`CONFIG_AUDIO_NODE_UDP_PORT 5000` (SSID/password are
+placeholders). `main/main.c` connects WiFi as STA, then
+streams 16 kHz/16-bit frames from the INMP441 DIN over UDP
+and writes them to the MAX98357 DOUT. MQTT is optional and
+not implemented. Independently rewritten from the MIT
+reference `shiq21185-cmyk/esp32s3-audio-node`.
+
+Verdict. VERIFIED (build only). Audio capture, UDP stream,
+and speaker playback were not flashed or observed.
+
+## 35. Round 9 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any of the four build directories. Flashing and reset are
+operator actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. LoRa TX/RX, I2S loopback self-test,
+and audio-node streaming are build-only claims until an
+operator flashes and observes each board.
+
+## 36. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).

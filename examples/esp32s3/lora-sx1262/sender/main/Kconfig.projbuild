@@ -1,0 +1,68 @@
+menu "LoRa SX1262 Sender Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config LORA_SCK_GPIO
+        int "SPI SCK GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 12
+        help
+            GPIO number for the SPI clock line.
+
+    config LORA_MOSI_GPIO
+        int "SPI MOSI GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 11
+        help
+            GPIO number for the SPI data out line.
+
+    config LORA_MISO_GPIO
+        int "SPI MISO GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 13
+        help
+            GPIO number for the SPI data in line.
+
+    config LORA_CS_GPIO
+        int "SPI CS GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 10
+        help
+            GPIO number for the SPI chip select line.
+
+    config LORA_RESET_GPIO
+        int "SX1262 reset GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 14
+        help
+            GPIO driving the SX1262 RESET pin.
+
+    config LORA_BUSY_GPIO
+        int "SX1262 BUSY GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 15
+        help
+            GPIO reading the SX1262 BUSY pin.
+
+    config LORA_DIO1_GPIO
+        int "SX1262 DIO1 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 16
+        help
+            GPIO reading the SX1262 DIO1 pin.
+
+    config LORA_FREQ_MHZ
+        int "Carrier frequency in MHz"
+        range 433 923
+        default 868
+        help
+            LoRa carrier frequency (e.g. 868 MHz EU band).
+
+    config LORA_TX_INTERVAL_MS
+        int "Transmit interval in ms"
+        range 100 60000
+        default 2000
+        help
+            Delay between successive transmissions.
+
+endmenu

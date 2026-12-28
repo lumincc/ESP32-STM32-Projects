@@ -1,0 +1,58 @@
+menu "Audio Node Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config AUDIO_NODE_SSID
+        string "WiFi SSID"
+        default "YOUR_SSID"
+        help
+            WiFi network to join for UDP audio streaming.
+
+    config AUDIO_NODE_PASSWORD
+        string "WiFi password"
+        default "YOUR_PASSWORD"
+        help
+            WiFi password. Placeholder; replace before use.
+
+    config AUDIO_NODE_PEER_IP
+        string "UDP peer IP"
+        default "192.168.1.100"
+        help
+            Destination IP for UDP audio packets.
+
+    config AUDIO_NODE_UDP_PORT
+        int "UDP port"
+        range 1 65535
+        default 5000
+        help
+            UDP destination port.
+
+    config AUDIO_NODE_BCLK_GPIO
+        int "I2S BCLK GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 5
+        help
+            GPIO number for the I2S bit clock.
+
+    config AUDIO_NODE_WS_GPIO
+        int "I2S WS GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 6
+        help
+            GPIO number for the I2S word select.
+
+    config AUDIO_NODE_DOUT_GPIO
+        int "I2S DOUT GPIO number (MAX98357)"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 7
+        help
+            GPIO number for the I2S data out (speaker).
+
+    config AUDIO_NODE_DIN_GPIO
+        int "I2S DIN GPIO number (INMP441)"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 17
+        help
+            GPIO number for the I2S data in (microphone).
+
+endmenu
