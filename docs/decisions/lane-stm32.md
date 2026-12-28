@@ -489,3 +489,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — water level sensor ava
 
 Evidence. No flash or reset command was run. No IR receiver or water level sensor hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 22 — light-sensor and timer batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r22` cut from `origin/main` `6a2a570606587fdc4f90eb129c75d0920a10eeed` (Merge PR #51). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## light-sensor build
+
+Evidence. `cmake -S examples/stm32f4/light-sensor -B build/light-sensor -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/light-sensor` finished with `[100%] Built target light-sensor`. `file build/light-sensor/light-sensor` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 34372, data 9, bss 1172, dec 35553`. ADC1 channel 4 on PA4 (12-bit, software trigger, 15-cycle sampling), 8-sample average converted to millivolts and heuristic bright_pct, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — light sensor availability was not confirmed, and flashing/reading were not run.
+
+## timer build
+
+Evidence. `cmake -S examples/stm32f4/timer -B build/timer -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/timer` finished with `[100%] Built target timer`. `file build/timer/timer` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58684, data 9, bss 1180, dec 59873`; `nm` confirmed `TIM2_IRQHandler` and `HAL_TIM_PeriodElapsedCallback`. TIM2 prescaler 83 (1 MHz), period 999999 (1 second); tick count and elapsed_ms printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board timer behavior was not flashed or observed.
+
+## Flashing and reset (Round 22)
+
+Evidence. No flash or reset command was run. No light sensor hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
