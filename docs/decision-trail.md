@@ -49,3 +49,9 @@ Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
 Evidence. lane-stm32 提交 `ea5270b`（基于 `4fc6a80`），12 个文件：`spi`（SPI1 自检，PA7/PA6/PA5/PA4）与 `tim`（TIM2 约 1 Hz 中断）。Lead 合并后复跑两个构建，均 `[100%] Built target` 成功。
 
 Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证）。
+
+## Round 4 — lane-esp32（2026-12-28）
+
+Evidence. lane-esp32 提交 `52ada84`（基于 `4fc6a80`），19 个文件：`spi`（回环自检）、`wifi`（占位 SSID/密码 + HTTP GET）、`ble`（NimBLE 广播）。Lead 合并后复跑三个 `idf.py build`，均 exit 0 且零 warning。
+
+Verdict. VERIFIED（构建）；INCONCLUSIVE（硬件行为未烧录验证；wifi 用占位凭据）。
