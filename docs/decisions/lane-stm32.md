@@ -533,3 +533,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board GPIO behavior
 
 Evidence. No flash or reset command was run. No OLED hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 24 — m24c64 and mqtt batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r24` cut from `origin/main` `d8f6d586cb597ed68dcb18522ea5985cbacca614` (Merge PR #57). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## m24c64 build
+
+Evidence. `cmake -S examples/stm32f4/m24c64 -B build/m24c64 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/m24c64` finished with `[100%] Built target m24c64`. `file build/m24c64/m24c64` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 52012, data 9, bss 1188, dec 53209`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x50 (bus 0xA0), 16-bit memory address, 32-byte pages across 256 pages; erase fills 0xFF, page-split write and verify over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — M24C64 module availability was not confirmed, and flashing/read/write were not run.
+
+## mqtt build
+
+Evidence. `cmake -S examples/stm32f4/mqtt -B build/mqtt -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/mqtt` finished with `[100%] Built target mqtt`. `file build/mqtt/mqtt` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26024, data 9, bss 1172, dec 27205`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 115200 for Wi-Fi AT and broker TCP, USART2 PA2/PA3 at 115200 for console passthrough.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — MQTT broker and Wi-Fi module availability were not confirmed, and flashing/publishing were not run.
+
+## Flashing and reset (Round 24)
+
+Evidence. No flash or reset command was run. No M24C64 or Wi-Fi module hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
