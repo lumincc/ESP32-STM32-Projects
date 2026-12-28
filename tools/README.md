@@ -21,6 +21,9 @@
 | `lora-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `i2s-selftest.py` | Python 3 + pyserial（解析串口自验证日志） |
 | `udp-audio-check.py` | Python 3（宿主 UDP 监听，不触硬件） |
+| `nmea-parse.py` | Python 3 + pyserial（解析 NMEA 校验和与句型） |
+| `uc1609-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `menu-button-check.py` | Python 3 + pyserial（解析 MENU 页/模式切换日志） |
 
 ## esp32-flash.sh
 
@@ -168,6 +171,41 @@ python3 tools/udp-audio-check.py --port 5000 --duration 5 # 宿主监听 UDP
 
 Round 9 的 `audio-node` 验证用：宿主监听 UDP 端口，报告包数
 与字节数；至少收到 1 个包即 PASS。`--dry-run` 不绑定 socket。
+
+## nmea-parse.py
+
+```sh
+python3 tools/nmea-parse.py --file gnss-log.txt --dry-run   # 默认：打印解析意图
+python3 tools/nmea-parse.py --file gnss-log.txt            # 离线解析
+python3 tools/nmea-parse.py --port /dev/ttyUSB0 --baud 9600 --duration 10
+```
+
+Round 10 的 `gnss-neo6m` 验证用：校验 NMEA 句校验和并按句型
+计数（GPGGA/GPRMC 等），首条定位句原样打印。退出码：`0` 有
+有效句（PASS）、`1` 无有效句（FAIL）、`2` 端口 / 文件错误。
+
+## uc1609-frame-check.py
+
+```sh
+python3 tools/uc1609-frame-check.py --dry-run            # 默认：打印预期帧形状
+python3 tools/uc1609-frame-check.py --file frame.hex
+```
+
+Round 10 的 `uc1609` 验证用：校验 192×64 点阵帧缓冲形状
+（192×64/8 = 1536 字节），不触硬件。退出码：`0` OK、`1` 形状
+不符、`2` 参数 / 文件错误。
+
+## menu-button-check.py
+
+```sh
+python3 tools/menu-button-check.py --file menu-log.txt --dry-run  # 默认：打印检查意图
+python3 tools/menu-button-check.py --file menu-log.txt
+python3 tools/menu-button-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 10 的 `st7735-menu` 验证用：解析 `MENU ... page/mode`
+切换行（按钮 GPIO1 切页、开关 GPIO2 切深/浅）。退出码：`0`
+有切换（PASS）、`1` 无切换（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
