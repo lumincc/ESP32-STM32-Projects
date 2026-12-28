@@ -1,0 +1,28 @@
+# Build artifacts
+build/
+build-*
+target/
+*.bin
+*.elf
+*.hex
+*.map
+*.dump
+
+# ESP-IDF
+**/build/
+**/.cache/
+managed_components/
+components/*/build/
+
+# Vendor SDK / binaries (do not commit)
+vendor/
+sdk/
+STM32Cube*/
+esp-idf/
+
+# OS / editor
+.DS_Store
+*.swp
+*.tmp
+__pycache__/
+*.pyc

@@ -1,0 +1,2 @@
+timestamp	phase	decision	why	evidence	result
+2026-12-28T09:48:51Z	baseline	Establish baseline shared context, AGENTS, README and gitignore	Lead confirmed two-board shape; parent coordinator writes baseline before lanes dispatch	Repo was single Initial commit e9e3580; ESP-IDF at ~/esp/esp-idf probed; arm-none-eabi-gcc/openocd/st-flash not in PATH	VERIFIED
