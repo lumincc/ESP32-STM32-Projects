@@ -1486,3 +1486,45 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 82. Round 24 documentation deepening (second pass)
+
+Evidence. `lora-sx1262` (single shared parent README
+covering sender + receiver), `i2s-test`, `audio-node`,
+`wifi-rssi`, `gnss-neo6m`, and `bno085` READMEs were
+deepened a second time without code changes, on top of
+their Round 18 `###` blocks. Each still has exactly seven
+`##` sections per `docs/project-context/doc-standard.md`;
+the second pass adds one further `###` subsection per
+instance (transmit/receive, self-test, audio-stream,
+scan/web, sentence, and read semantics and boundaries
+drawn from the existing `main.c`/`sx1262.c`: LoRa
+DIO1 timeouts, 32-byte `spi_cmd` limit, receiver
+`min(len, 64)` reads and RSSI sign; I2S first-sample-only
+match, `i * 257` int16 truncation and uninitialised
+`w_buf` tail; audio 320-byte frames, send-before-write
+and 30 s WiFi timeout exit; wifi-rssi strongest-RSSI-only
+calibration, `MAX_APS` truncation and shared
+`ap_list`/`ap_count`; GNSS byte-wise `$` resync and
+unused UBX sync constants; BNO085 100-tick timeout and
+abort-on-startup-failure). `git diff --stat` shows only
+the six README files changed (112 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (9 for lora-sx1262/i2s-test/audio-node, 7 for
+wifi-rssi, 10 for gnss-neo6m/bno085).
+
+## 83. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

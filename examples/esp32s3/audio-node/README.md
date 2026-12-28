@@ -37,6 +37,23 @@ MQTT 为可选，当前实现只做 UDP。
 - 无声音：确认 MAX98357 DOUT 接线与
   I2S 使能；麦克风 DIN 只读电平。
 
+### 音频流语义与边界
+
+- `audio_task` 每轮读 `FRAME_BYTES` 320 字节
+  （16 kHz 单声道 16 bit 的 10 ms）；读失败或
+  `got == 0` 时直接跳过该轮，不发送、不播放。
+  读成功后先 `sendto` 再 `i2s_channel_write`；
+  任一失败只打印警告，循环继续，不重试。
+- UDP 套接字创建失败时任务直接返回；
+  `inet_pton` 的返回值未检查。采样率固定为
+  宏 `SAMPLE_RATE_HZ` 16000 Hz，不是 Kconfig
+  项；WiFi 频道硬编码为 1，认证方式为
+  `WPA2_PSK`。
+- `app_main` 用二进制信号量等 WiFi 拿 IP，
+  上限 30000 ms；超时打印占位 SSID 提示并
+  返回，I2S 与音频任务不启动。断开事件只触发
+  `esp_wifi_connect()` 重连；MQTT 未实现。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

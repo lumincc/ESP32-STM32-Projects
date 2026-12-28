@@ -63,6 +63,33 @@ RSSI/SNR。
 - RSSI/SNR 异常：receiver 只在 IRQ 0x10 时读
   RSSI/SNR；无包时不打印。
 
+### 收发语义与边界
+
+- `sx1262_tx` 先写缓冲（`CMD_WRITE_BUFFER` 0x0E，
+  数据后接 `SET_TX` `{0x00, len}`），再等 DIO1
+  抬高，上限 500000 us（500 ms），每 1 ms 轮询；
+  超时打印 `TX DIO1 timeout` 后仍读 IRQ 并清 IRQ，
+  无论成功与否都返回 0。sender 的 `TX` 日志在
+  `sx1262_tx` 返回后打印，与 DIO1 是否超时无关。
+- `spi_cmd` 的本地缓冲固定 32 字节且
+  `max_transfer_sz` 也是 32，所以单次命令载荷
+  上限 31 字节；sender 的 `hello %d` 短消息在此
+  上限内。`spi_cmd_read` 固定发送 16 位、取
+  `rx[1]`，`len` 参数被忽略。
+- receiver 的 `sx1262_rx_poll` 以 `SET_RX` `{0x00,
+  0x00}` 进入接收后无超时地等 DIO1（每 10 ms
+  轮询）；仅当 IRQ 的 `0x10` 位置位时读包长，
+  再逐字节读缓冲，上限 `min(len, 64)` 字节；
+  RSSI 取 `GET_RSSI` 的字节后取负数，SNR 按
+  `int8_t` 有符号解释；非 `0x10` IRQ 直接清 IRQ。
+  receiver 的 `sx1262_tx` 为空实现，返回 0。
+- `sx1262_init` 的 sender 版额外写 `SET_TX_PARAMS`
+  `{0x01, 0x1E}`，receiver 版没有这一条；`BUSY`
+  等待上限 1000000 us、每 1 ms 轮询，超时只打印
+  `BUSY timeout` 后继续。频率以大端 Hz 编码写入。
+  receiver 中 `CMD_GET_VERSION` 与 `CMD_SET_RX`
+  同为 0x08，靠读/写事务区分。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

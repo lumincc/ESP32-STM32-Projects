@@ -55,6 +55,19 @@ INT 引脚电平。ADS1115 前端与 3D 仪表为可选，
 - 无打印：查 `CONFIG_BNO085_PRINT_INTERVAL_MS`
   与 I2C 总线是否被其他器件占用。
 
+### 读数语义与边界
+
+- `reg_read`/`reg_write` 的超时统一为
+  `TIMEOUT_MS / portTICK_PERIOD_MS`（1000 ms，
+  即 100 个 tick）；启动阶段的芯片 ID、页 ID
+  读/写用 `ESP_ERROR_CHECK`，失败直接中止，
+  无重试；循环阶段只读 Sensor Hub 1 字节，
+  成功打印、失败打印 `BNO085 read failed`。
+- 总线启用内部上拉，`glitch_ignore_cnt` 为 7；
+  INT 先设为输入，再执行复位脉冲。打印间隔
+  是 `vTaskDelay`，不是采样率；Sensor Hub
+  只读单字节状态，不解析内部数据包。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
