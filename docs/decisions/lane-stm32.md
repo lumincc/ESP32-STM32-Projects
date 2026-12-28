@@ -61,3 +61,40 @@ Verdict. VERIFIED (build only). Hardware echo was not run.
 
 Evidence. No flash or reset command was run. `openocd` is installed but no board was attached or probed in this lane.
 Verdict. INCONCLUSIVE — flashing/reset not run; hardware behavior not verified.
+
+# Round 3 — second batch instances
+
+## Baseline sync (Round 3)
+
+Evidence. `git reset --hard main` output: `HEAD is now at 0e52747 Round 3 briefs: second batch instances (gpio-interrupt, pwm, adc, i2c)`. `git log -5` showed `0e52747`, `a238fb4 Record round 2 lane-stm32 integration`, `71b8728 Integrate lane-stm32 round 2`, `2618bd4 Add instance catalog`, `5c50b31 lane-stm32 round 2`. AGENTS.md, docs/project-context/instructions.md, and docs/project-context/instance-catalog.md were read.
+Verdict. VERIFIED.
+
+## Shared HAL config
+
+Evidence. `examples/stm32f4/cmake/stm32f4xx_hal_conf.h` now enables HAL_EXTI, HAL_TIM, HAL_ADC, and HAL_I2C modules in addition to the Round 2 modules (GPIO, RCC, PWR, CORTEX, UART, DMA, FLASH). Each instance links the matching HAL source files (exti, tim/tim_ex, adc/adc_ex, i2c) and `stm32f4xx_hal_dma.c` where needed.
+Verdict. VERIFIED (configuration change only; no hardware run).
+
+## gpio-interrupt build
+
+Evidence. `cmake -S examples/stm32f4/gpio-interrupt -B build/gpio-interrupt -DCMAKE_TOOLCHAIN_FILE=<absolute>/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4` configured; `cmake --build build/gpio-interrupt` finished with `[100%] Built target gpio-interrupt`. `file build/gpio-interrupt/gpio-interrupt` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26608, data 9, bss 1116, dec 27733`. PA0 is pull-up input with EXTI_LINE_0 falling-edge interrupt, `HAL_EXTI_GetHandle`/`HAL_EXTI_SetConfigLine`/`HAL_EXTI_RegisterCallback` and `EXTI0_IRQHandler`; the callback prints `interrupt PA0` over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware interrupt behavior was not run.
+
+## pwm build
+
+Evidence. `cmake -S examples/stm32f4/pwm -B build/pwm -DCMAKE_TOOLCHAIN_FILE=<absolute>/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4` configured; `cmake --build build/pwm` finished with `[100%] Built target pwm`. `file build/pwm/pwm` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 46156, data 9, bss 1100, dec 47265`. PA1 is GPIO_AF1_TIM2 push-pull; TIM2 prescaler 15, period 999, pulse 500, PWM1 high polarity, started on channel 2. `stm32f4xx_hal_tim_ex.c` was linked for `TIMEx_DMACommutation*` symbols.
+Verdict. VERIFIED (build only). Hardware PWM output was not run.
+
+## adc build
+
+Evidence. `cmake -S examples/stm32f4/adc -B build/adc -DCMAKE_TOOLCHAIN_FILE=<absolute>/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4` configured; `cmake --build build/adc` finished with `[100%] Built target adc`. `file build/adc/adc` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 33884, data 9, bss 1172, dec 35065`. PA4 is ADC1 channel 4 analog input; the F4 HAL shape was used (ScanConvMode DISABLE, EOCSelection ADC_EOC_SEQ_CONV, ExternalTrigConv ADC_SOFTWARE_START, ExternalTrigConvEdge ADC_EXTERNALTRIGCONVEDGE_NONE, DMAContinuousRequests DISABLE, ClockPrescaler ADC_CLOCKPRESCALER_PCLK_DIV2). Output is printed as zero-padded `adc=XXXX mv=XXXX` over USART2 PA2/PA3 at 115200, assuming 3.3 V reference. `stm32f4xx_hal_adc_ex.c` was linked for `HAL_ADCEx_InjectedConvCpltCallback`.
+Verdict. VERIFIED (build only). Hardware voltage reading was not run.
+
+## i2c build
+
+Evidence. `cmake -S examples/stm32f4/i2c -B build/i2c -DCMAKE_TOOLCHAIN_FILE=<absolute>/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4` configured; `cmake --build build/i2c` finished with `[100%] Built target i2c`. `file build/i2c/i2c` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51156, data 9, bss 1188, dec 52353`. PA6/PA7 are I2C1 SCL/SDA with GPIO_AF4_I2C1 and pull-ups; the scan uses `HAL_I2C_IsDeviceReady` for 7-bit addresses 0x20-0x7F and prints each found address, or `none` if none respond, over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). No device was attached; scan results on hardware were not run, so device discovery is INCONCLUSIVE.
+
+## Flashing and reset (Round 3)
+
+Evidence. No flash or reset command was run for any Round 3 instance.
+Verdict. INCONCLUSIVE — flashing/reset and all hardware behaviors not run.
