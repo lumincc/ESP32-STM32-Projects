@@ -181,3 +181,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — no sensor pulse was ap
 
 Evidence. No flash or reset command was run. No ST7920 display or TIM2 input-capture hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 8 — USB HID and CO2 batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r8 origin/main` from `39dcf1b1d73bcd11b8ea443b1e08185fbbfb7049` (Merge PR #8). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present. `Middlewares/ST/STM32_USB_Device_Library` was initialized as a submodule (2df324bd60d4b0bb27404fd70b1c089b467f0e09) but the HID implementation uses HAL PCD directly.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## hid-keyboard build
+
+Evidence. `cmake -S examples/stm32f4/hid-keyboard -B build/hid-keyboard -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/hid-keyboard` finished with `[100%] Built target hid-keyboard`. `file build/hid-keyboard/hid-keyboard` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 27252, data 9, bss 2300, dec 29561`. HAL PCD on USB_OTG_FS (PA11/PA12, GPIO_AF10_OTG_FS, embedded PHY, EP0 8 bytes); `HAL_PCD_MODULE_ENABLED` added to shared `stm32f4xx_hal_conf.h`. Descriptors and 68-byte keyboard report descriptor implemented in main.c; PA0 EXTI falling triggers a preset key sequence on EP1 (0x81).
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — F411 board availability was not confirmed, and flashing/USB enumeration were not run.
+
+## scd41 build
+
+Evidence. `cmake -S examples/stm32f4/scd41 -B build/scd41 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/scd41` finished with `[100%] Built target scd41`. `file build/scd41/scd41` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51716, data 9, bss 1188, dec 52913`. I2C1 on PB8/PB9 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x62; commands 0x0010 start / 0x1003 read via `HAL_I2C_Master_Transmit`/`HAL_I2C_Master_Receive`, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — SCD41 availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 8)
+
+Evidence. No flash or reset command was run. No HID enumeration or SCD41 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
