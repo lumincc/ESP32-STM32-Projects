@@ -33,6 +33,11 @@ Lane 不编辑共享轨迹文件；父在合并时把 lane 决策记录并入共
 - lane-stm32：`examples/stm32f4/` 下 blink + UART 回显实例。
 - lane-tools：`tools/` 下统一烧录 / 串口验证脚本。
 
+## 开发方式
+
+- 每个 lane 的 grok terminal 平时开发必须使用 `/poteto-mode`（Feature / Bug fix playbook、提交前 deslop）；标准工程技能（`.agents/skills/`）已同步到每个 lane worktree，lane 按相关 skill 执行。
+- 流程：每轮从 `origin/main` 切新分支 `lumin/lane-<name>-r<round>`，push 并开 PR 到 `main`；禁止直接 push `main`、禁止本地 merge。Lead 复验构建后用 `gh pr merge` 合并，见 `docs/dev-process.md`。
+
 ## 边界
 
 - 板子只读：自动化会话不写、复位、烧录；烧录与复位由操作者执行。
