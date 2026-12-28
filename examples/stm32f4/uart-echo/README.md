@@ -1,27 +1,48 @@
 # uart-echo — STM32F407 USART2
 
-HAL example built with CMake and arm-none-eabi-gcc. See
-`docs/decisions/lane-stm32.md` for build evidence.
+## 目的
 
-## Pins
+Echo every byte received on USART2 back over the same UART.
 
-- PA2: USART2 TX
-- PA3: USART2 RX
-- 115200 baud, 8N1, blocking single-byte echo.
+## 原理
 
-## Build
+PA2/PA3 are configured as `GPIO_AF7_USART2` alternate-function push-pull.
+`HAL_UART_Init()` sets USART2 to 115200 baud, 8N1, TX/RX, no flow
+control. The loop calls blocking `HAL_UART_Receive()` for one byte and
+then `HAL_UART_Transmit()` for the same byte. `stm32f4xx_hal_msp.c`
+enables the USART2 and GPIOA clocks.
+
+## 接线
+
+| Signal | Default pin | Configurable |
+| --- | --- | --- |
+| USART2 TX | PA2 | No external device needed |
+| USART2 RX | PA3 | No external device needed |
+
+## 预期行为
+
+After flashing, bytes sent to the serial port are echoed back one byte
+at a time. Example: sending `hello` returns `hello`.
+
+## 构建
 
 ```sh
 cmake -S examples/stm32f4/uart-echo -B build/uart-echo \
-  -DCMAKE_TOOLCHAIN_FILE=/home/lumin/orca/workspaces/ESP32-STM32-Projects/lane-stm32/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake \
-  -DSTM32_HAL_PATH=/home/lumin/stm32-hal/STM32CubeF4
+  -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" \
+  -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"
 cmake --build build/uart-echo
 ```
 
-`STM32_HAL_PATH` points at a local STM32CubeF4 checkout (outside the repo);
+`STM32_HAL_PATH` is a local STM32CubeF4 checkout (outside the repo);
 the HAL driver and CMSIS device submodules must be initialized.
 
-## Flash
+## 烧录与验证
 
 Flashing and reset are performed by the operator. Do not flash from this
-lane. Use `openocd` (installed) once a board is attached.
+lane. Use `openocd` once a board is attached. Verify with a serial
+monitor, or with `tools/serial-echo-check.py` if available.
+
+## 状态
+
+Build VERIFIED (Round 2). Hardware echo INCONCLUSIVE — flashing and
+serial verification were not run.

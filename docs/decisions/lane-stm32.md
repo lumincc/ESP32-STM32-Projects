@@ -125,3 +125,15 @@ Verdict. VERIFIED (build only). Hardware tick rate was not run.
 
 Evidence. No flash or reset command was run for either Round 4 instance.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behaviors not run.
+
+# Round 5 — documentation completeness
+
+## Baseline sync (Round 5)
+
+Evidence. `git reset --hard main` output: `HEAD is now at 5d4a37c Add doc standard and Round 5 briefs: README completeness per instance`. docs/project-context/doc-standard.md and AGENTS.md were read.
+Verdict. VERIFIED.
+
+## README completeness
+
+Evidence. All 8 READMEs were rewritten to the doc standard: 目的, 原理, 接线, 预期行为, 构建, 烧录与验证, 状态. Each has 7 sections (`grep -c '^## '` returned 7 for every file). `grep -n '/home/lumin' examples/stm32f4/*/README.md` returned no matches; build commands now use `$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake` and `-DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"`. Files changed: blink, uart-echo, gpio-interrupt, pwm, adc, i2c, spi, tim. No code was changed. Local `build/` directories were removed; `git status` shows only the 8 READMEs modified.
+Verdict. VERIFIED (documentation only). Hardware behavior remains INCONCLUSIVE for all instances — no flash or hardware verification was run in Round 5.
