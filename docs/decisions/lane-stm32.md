@@ -445,3 +445,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — fan availability was n
 
 Evidence. No flash or reset command was run. No stepper motor or fan hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 20 — ESP8266 and beep batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r20` cut from `origin/main` `34141e18eb49b9ff108ea5724b7beb5e2a94db77` (Merge PR #45). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## esp8266 build
+
+Evidence. `cmake -S examples/stm32f4/esp8266 -B build/esp8266 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/esp8266` finished with `[100%] Built target esp8266`. `file build/esp8266/esp8266` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 25868, data 9, bss 1172, dec 27049`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 115200 for ESP8266 AT commands, USART2 PA2/PA3 at 115200 for console passthrough.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — ESP8266 module availability was not confirmed, and flashing/passthrough were not run.
+
+## beep build
+
+Evidence. `cmake -S examples/stm32f4/beep -B build/beep -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/beep` finished with `[100%] Built target beep`. `file build/beep/beep` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58492, data 9, bss 1172, dec 59673`. PA5 push-pull GPIO toggled every 500 ms, TIM2 channel 2 on PA1 (GPIO_AF1_TIM2) 5 kHz PWM, status printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — buzzer availability was not confirmed, and flashing/sound were not run.
+
+## Flashing and reset (Round 20)
+
+Evidence. No flash or reset command was run. No ESP8266 or buzzer hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
