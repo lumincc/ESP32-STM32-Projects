@@ -52,6 +52,9 @@
 | `ld2410c-check.py` | Python 3 + pyserial（解析 LD2410C moving/still 距离） |
 | `infrared-check.py` | Python 3 + pyserial（解析红外码） |
 | `water-level-check.py` | Python 3 + pyserial（解析水位 ADC） |
+| `ws2812b-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `light-sensor-check.py` | Python 3 + pyserial（解析光敏 ADC） |
+| `timer-check.py` | Python 3 + pyserial（解析定时器周期/计数） |
 
 ## esp32-flash.sh
 
@@ -572,6 +575,41 @@ python3 tools/water-level-check.py --port /dev/ttyUSB0 --duration 10
 Round 21 的 `water` 验证用：解析 `WATER <ADC 值>` 行，判定至少
 一个 0..4095（12 位 ADC）的读数。退出码：`0` 有合理读数（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## ws2812b-frame-check.py
+
+```sh
+python3 tools/ws2812b-frame-check.py --file strip.bin --dry-run   # 默认：打印检查意图
+python3 tools/ws2812b-frame-check.py --file strip.bin --leds 4
+```
+
+Round 22 的 `ws2812b` 验证用：校验二进制捕获帧字节数是 3 的倍数
+（每 LED 一个 GRB 三元组）；`--leds` 指定期望 LED 数。退出码：
+`0` 形状正确（PASS）、`1` 形状错误（FAIL）、`2` 文件错误。
+
+## light-sensor-check.py
+
+```sh
+python3 tools/light-sensor-check.py --file light-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/light-sensor-check.py --file light-log.txt
+python3 tools/light-sensor-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 22 的 `light-sensor` 验证用：解析 `LIGHT <ADC 值>` 行，判定
+至少一个 0..4095（12 位 ADC）的读数。退出码：`0` 有合理读数（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## timer-check.py
+
+```sh
+python3 tools/timer-check.py --file timer-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/timer-check.py --file timer-log.txt
+python3 tools/timer-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 22 的 `timer` 验证用：解析 `TIMER <数值>` 周期/计数报告，
+判定至少一次报告。退出码：`0` 有报告（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
 
 ## 边界
 

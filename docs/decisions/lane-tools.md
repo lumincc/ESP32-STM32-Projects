@@ -757,3 +757,49 @@ Evidence. 未运行：本机无 Round 21 目标模组（LD2410C /
 红外接收头 / 水位传感器未确认），未烧录任何实例固件；三个新
 脚本仅用合成文件。真实距离、红外码与水位均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 22 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r22`（从 `origin/main` `6a2a570` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 81. WS2812B 灯带帧缺口已补
+
+Evidence. 复核发现无 WS2812B 脚本。新增
+`tools/ws2812b-frame-check.py`（默认 dry-run；`--file` 二进制
+捕获，判定字节数是 3 的倍数，`--leds` 可指定期望数量）。
+dry-run `exit:0`；合成 4 LED `PASS … 12 byte(s)`（exit 0）；
+13 字节 `FAIL`（exit 1）；LED 数不符 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 82. 光敏 ADC 缺口已补
+
+Evidence. 复核发现无光敏脚本。新增
+`tools/light-sensor-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `LIGHT <值>` 在 0..4095 内）。dry-run
+`exit:0`；合成 2 读数 `PASS … (min=800, max=1500)`（exit 0）；
+5000 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 83. 定时器缺口已补
+
+Evidence. 复核发现无定时器脚本。新增
+`tools/timer-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `TIMER <数值>` 报告）。dry-run
+`exit:0`；合成 2 报告 `PASS … (min=10, max=1000)`（exit 0）；
+无报告 `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 84. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 48
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 85. Round 22 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 22 目标模组（WS2812B 灯带 /
+光敏传感器未确认；定时器为板载），未烧录任何实例固件；三个新
+脚本仅用合成文件。真实灯带帧、光敏读数与定时器均未实测。
+Verdict. INCONCLUSIVE
