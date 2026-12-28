@@ -1,0 +1,29 @@
+menu "ADC NTC Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config ADC_NTC_GPIO
+        int "NTC input GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 2
+        help
+            GPIO read by the ADC. On ESP32-S3, GPIO 2 is ADC1
+            channel 1 (ADC1_GPIO2_CHANNEL).
+
+    config ADC_NTC_ATTEN_DB
+        int "ADC attenuation in dB"
+        range 0 12
+        default 12
+        help
+            ADC attenuation. ESP-IDF 5.5 deprecated the 11 dB
+            setting and treats it as 12 dB, so this instance uses
+            12 dB (the same physical setting as 11 dB).
+
+    config ADC_NTC_INTERVAL_MS
+        int "Sample interval in ms"
+        range 100 60000
+        default 1000
+        help
+            Delay between successive temperature samples.
+
+endmenu

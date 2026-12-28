@@ -1,0 +1,34 @@
+menu "DMA PWM Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config DMA_PWM_GPIO
+        int "PWM output GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 13
+        help
+            GPIO driven by the LEDC PWM channel.
+
+    config DMA_PWM_ADC_GPIO
+        int "Potentiometer ADC GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 2
+        help
+            GPIO read by the continuous ADC. On ESP32-S3, GPIO 2
+            is ADC1 channel 1 (ADC1_GPIO2_CHANNEL).
+
+    config DMA_PWM_FREQUENCY_HZ
+        int "PWM frequency in Hz"
+        range 1000 10000
+        default 5000
+        help
+            LEDC timer frequency.
+
+    config DMA_PWM_ADC_FREQ_HZ
+        int "ADC sampling frequency in Hz"
+        range 1000 20000
+        default 10000
+        help
+            Continuous ADC conversion rate.
+
+endmenu
