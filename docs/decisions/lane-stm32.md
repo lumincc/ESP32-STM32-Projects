@@ -137,3 +137,25 @@ Verdict. VERIFIED.
 
 Evidence. All 8 READMEs were rewritten to the doc standard: 目的, 原理, 接线, 预期行为, 构建, 烧录与验证, 状态. Each has 7 sections (`grep -c '^## '` returned 7 for every file). `grep -n '/home/lumin' examples/stm32f4/*/README.md` returned no matches; build commands now use `$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake` and `-DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"`. Files changed: blink, uart-echo, gpio-interrupt, pwm, adc, i2c, spi, tim. No code was changed. Local `build/` directories were removed; `git status` shows only the 8 READMEs modified.
 Verdict. VERIFIED (documentation only). Hardware behavior remains INCONCLUSIVE for all instances — no flash or hardware verification was run in Round 5.
+
+# Round 6 — sensor single-instance batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r6 origin/main` from `e58b451d08147200cc787230510b8faa6321d2f8 Merge pull request #1 from lumincc/lumin/process-enforce`. Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; `command -v st-flash` -> `NOT FOUND`. SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h` and `Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h` present. `.github/PULL_REQUEST_TEMPLATE.md` and `docs/dev-process.md` (commit 8e9906f) were read.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only). st-flash remains absent; openocd is the flash path.
+
+## bmp388 build
+
+Evidence. `cmake -S examples/stm32f4/bmp388 -B build/bmp388 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/bmp388` finished with `[100%] Built target bmp388`. `file build/bmp388/bmp388` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51360, data 9, bss 1188, dec 52557`. I2C3 on PA8/PB4 (GPIO_AF4_I2C3) at 100 kHz, 7-bit address 0x76; `HAL_I2C_Mem_Read`/`HAL_I2C_Mem_Write` with `I2C_MEMADD_SIZE_8BIT` probe chip ID at 0x00, write 0x13 to 0x1C, read 6 bytes at 0x04, print over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — BMP388 availability was not confirmed, and flashing/reading were not run.
+
+## lis3dsh-spi build
+
+Evidence. `cmake -S examples/stm32f4/lis3dsh-spi -B build/lis3dsh-spi -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/lis3dsh-spi` finished with `[100%] Built target lis3dsh-spi`. `file build/lis3dsh-spi/lis3dsh-spi` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 36108, data 9, bss 1188, dec 37305`. SPI1 on PA7/PA6/PA5 (GPIO_AF5_SPI1) with software CS on PE3, CPOL low, CPHA 1-edge, prescaler 16; single-byte register reads use the 0x80 read bit. WHO_AM_I (0x0F) read, CTRL_REG1 (0x1E) written 0x50, X/Y/Z low/high registers (0x08-0x0D) printed over USART2 PA2/PA3 at 115200; PA5 driven from the Z-axis sign.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — F4DISCOVERY on-board LIS3DSH availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 6)
+
+Evidence. No flash or reset command was run. No BMP388 or LIS3DSH hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and sensor readings not run.
