@@ -159,3 +159,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — F4DISCOVERY on-board L
 
 Evidence. No flash or reset command was run. No BMP388 or LIS3DSH hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and sensor readings not run.
+
+# Round 7 — display and input-capture batch
+
+## Branch and toolchain confirmation
+
+Evidence. `git fetch origin` then `git checkout -b lumin/lane-stm32-r7 origin/main` from `739332246f061d5c62966b5a7432a1ba3789c8e0` (Merge PR #6). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4` with `Drivers/STM32F4xx_HAL_Driver` and `Drivers/CMSIS/Device/ST/STM32F4xx` present.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## st7920 build
+
+Evidence. `cmake -S examples/stm32f4/st7920 -B build/st7920 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/st7920` finished with `[100%] Built target st7920`. `file build/st7920/st7920` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35432, data 9, bss 1188, dec 36629`. SPI1 on PA7 MOSI / PA5 SCK with software CS on PA4 (GPIO_AF5_SPI1); command prefix 0x7C, data prefix 0x7A; init 0x2F, 0x06, 0xC6; two 128-byte rows.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — display wiring and rendering were not run.
+
+## tim2-input-capture build
+
+Evidence. `cmake -S examples/stm32f4/tim2-input-capture -B build/tim2-input-capture -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/tim2-input-capture` finished with `[100%] Built target tim2-input-capture`. `file build/tim2-input-capture/tim2-input-capture` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58720, data 9, bss 1180, dec 59909`. TIM2 CH1 on PA0 (GPIO_AF1_TIM2), prescaler 15, rising-edge input capture; `HAL_TIM_IC_CaptureCallback` computes period ticks and prints `period=NNNNNNN freq=NNNN` over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — no sensor pulse was applied and no capture was observed.
+
+## Flashing and reset (Round 7)
+
+Evidence. No flash or reset command was run. No ST7920 display or TIM2 input-capture hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
