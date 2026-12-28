@@ -66,6 +66,8 @@
 | `onenet-check.py` | Python 3 + pyserial（解析 OneNET 发布/OK） |
 | `modbus-frame-check.py` | Python 3（校验 Modbus RTU 帧 CRC-16） |
 | `usart-echo-check.py` | Python 3 + pyserial（解析 USART 回显） |
+| `bno055-check.py` | Python 3 + pyserial（解析 BNO055 Euler 姿态） |
+| `adc-check.py` | Python 3 + pyserial（解析单通道 ADC 原始采样） |
 
 ## esp32-flash.sh
 
@@ -753,6 +755,30 @@ python3 tools/usart-echo-check.py --port /dev/ttyUSB0 --duration 10
 Round 27 的 `usart` 验证用：解析 `USART ECHO|RX` 行，判定至少
 一次回显/接收。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2`
 端口 / 文件错误。
+
+## bno055-check.py
+
+```sh
+python3 tools/bno055-check.py --file bno-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/bno055-check.py --file bno-log.txt
+python3 tools/bno055-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 28 的 `bno055` 验证用：解析 `BNO055 heading|pitch|roll`
+三角度，判定每个角度在 -180..180 内。退出码：`0` 有合理
+姿态（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## adc-check.py
+
+```sh
+python3 tools/adc-check.py --file adc-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/adc-check.py --file adc-log.txt
+python3 tools/adc-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 28 的 `adc` 验证用：解析 `ADC raw <值>` 单通道原始
+采样，判定至少一个 0..4095 的读数。退出码：`0` 有合理
+读数（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
