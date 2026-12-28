@@ -678,3 +678,100 @@ files shows only the new instance files and this decision file.
 
 Verdict. VERIFIED (documentation completeness and repository
 hygiene for this commit).
+
+# lane-esp32 — Round 10 decisions
+
+Branch: `lumin/lane-esp32-r10` cut from `origin/main` (`3d1a64b`).
+ESP-IDF `v5.5.6` at `~/esp/esp-idf`. No flashing or reset was
+performed. Hardware availability for the ST7735 128x128 module,
+NEO-6M, and BNO085 was not confirmed by the owner in this
+round, so hardware behaviour stays INCONCLUSIVE. First gnss
+build failed on old UART enum names and `xTaskCreate` core
+argument; fixed with `UART_DATA_8_BITS` / `UART_PARITY_DISABLE`
+/ `UART_HW_FLOWCTRL_DISABLE` and `xTaskCreatePinnedToCore`.
+All three final builds reported `Project build complete.` and
+zero `warning:` lines.
+
+## 37. st7735-menu builds for esp32s3
+
+Evidence. In `examples/esp32s3/st7735-menu/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/st7735_menu.bin` (`0x31ce0` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_ST7735_SCK_GPIO 12`, `CONFIG_ST7735_MOSI_GPIO 11`,
+`CONFIG_ST7735_CS_GPIO 10`, `CONFIG_ST7735_DC_GPIO 8`,
+`CONFIG_ST7735_RST_GPIO 9`, `CONFIG_ST7735_BUTTON_GPIO 1`,
+`CONFIG_ST7735_SWITCH_GPIO 2`, `CONFIG_ST7735_CLOCK_HZ 10000000`.
+`main/main.c` drives the ST7735 directly with bare SPI
+commands (DC GPIO 8, window 0x2A/0x2B, pixel data 0x2D,
+RGB565), fills and borders two pages, toggles pages on
+button GPIO 1 and dark/light mode on switch GPIO 2.
+Independently rewritten from the MIT reference
+`mgurlek/esp32-st7735-freertos-menu`.
+
+Verdict. VERIFIED (build only). Display and button/switch
+behaviour were not flashed or observed.
+
+## 38. gnss-neo6m builds for esp32s3
+
+Evidence. In `examples/esp32s3/gnss-neo6m/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0
+after the fix. Output ended with `Project build complete.`
+and generated `build/gnss_neo6m.bin` (`0x2e2f0` bytes).
+Generated `build/config/sdkconfig.h` contains
+`CONFIG_IDF_TARGET "esp32s3"`, `CONFIG_GNSS_UART_PORT 1`,
+`CONFIG_GNSS_TX_GPIO 4`, `CONFIG_GNSS_RX_GPIO 5`,
+`CONFIG_GNSS_PPS_GPIO 6`, `CONFIG_GNSS_BAUD_RATE 9600`.
+`main/main.c` assembles NMEA sentences from UART1 and
+prints RMC/GGA/GSA, notes the UBX sync header 0xB5 0x62,
+and counts PPS rising edges; UART task pinned to core 0
+and PPS task to core 1. Independently rewritten from the
+MIT reference `JSerr5/esp32-s3-gnss-observatory`.
+
+Verdict. VERIFIED (build only). NMEA/PPS on hardware were
+not flashed or observed.
+
+## 39. bno085 builds for esp32s3
+
+Evidence. In `examples/esp32s3/bno085/`:
+`source ~/esp/esp-idf/export.sh && idf.py build` exited 0.
+Output ended with `Project build complete.` and generated
+`build/bno085.bin` (`0x2df40` bytes). Generated
+`build/config/sdkconfig.h` contains `CONFIG_IDF_TARGET "esp32s3"`,
+`CONFIG_BNO085_SDA_GPIO 5`, `CONFIG_BNO085_SCL_GPIO 6`,
+`CONFIG_BNO085_INT_GPIO 1`, `CONFIG_BNO085_RST_GPIO 2`,
+`CONFIG_BNO085_I2C_ADDR 74` (0x4A),
+`CONFIG_BNO085_I2C_FREQUENCY_HZ 400000`,
+`CONFIG_BNO085_PRINT_INTERVAL_MS 1000`. `main/main.c`
+resets the chip, reads chip ID (0x00, expect 0x0F) and
+page ID (0x07), then reads the Sensor Hub (0x3E) every
+second with the INT level. ADS1115 front-end and 3D
+instrument are optional and not implemented. Independently
+rewritten from the MIT reference `weixinzhou/esp32s3-bno085-imu`
+(ESP-IDF v6.0.2).
+
+Verdict. VERIFIED (build only). Chip ID and Sensor Hub
+reads were not flashed or observed.
+
+## 40. Round 10 hardware behaviour
+
+Evidence. No `idf.py flash`, `idf.py monitor`, or reset was run
+in any of the three instance directories. Flashing and reset
+are operator actions under the read-only board rule.
+
+Verdict. INCONCLUSIVE. ST7735 menu, GNSS NMEA/PPS, and
+BNO085 register reads are build-only claims until an
+operator flashes and observes each board.
+
+## 41. README completeness and artifacts excluded
+
+Evidence. Each of the three new READMEs has exactly the seven
+`##` sections required by `docs/project-context/doc-standard.md`.
+Build commands use relative paths; `grep` for `home/lumin/orca`
+in the new READMEs found no absolute lane paths. `git status`
+after removing local `build/` trees and generated `sdkconfig`
+files shows only the new instance files and this decision file.
+
+Verdict. VERIFIED (documentation completeness and repository
+hygiene for this commit).

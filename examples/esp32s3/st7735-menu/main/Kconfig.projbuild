@@ -1,0 +1,61 @@
+menu "ST7735 Menu Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config ST7735_SCK_GPIO
+        int "SPI SCK GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 12
+        help
+            GPIO number for the SPI clock line.
+
+    config ST7735_MOSI_GPIO
+        int "SPI MOSI GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 11
+        help
+            GPIO number for the SPI data out line.
+
+    config ST7735_CS_GPIO
+        int "SPI CS GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 10
+        help
+            GPIO number for the SPI chip select line.
+
+    config ST7735_DC_GPIO
+        int "LCD DC GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 8
+        help
+            GPIO selecting command/data on the ST7735.
+
+    config ST7735_RST_GPIO
+        int "LCD reset GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 9
+        help
+            GPIO driving the ST7735 RESET pin.
+
+    config ST7735_BUTTON_GPIO
+        int "Button GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 1
+        help
+            GPIO for the button that toggles the menu page.
+
+    config ST7735_SWITCH_GPIO
+        int "Switch GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 2
+        help
+            GPIO for the switch that toggles dark/light mode.
+
+    config ST7735_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 20000000
+        default 10000000
+        help
+            SPI bus clock frequency.
+
+endmenu

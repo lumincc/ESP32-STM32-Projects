@@ -1,0 +1,40 @@
+menu "GNSS NEO-6M Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config GNSS_UART_PORT
+        int "UART port number"
+        range 0 3
+        default 1
+        help
+            UART port for the GNSS module.
+
+    config GNSS_TX_GPIO
+        int "UART TX GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 4
+        help
+            GPIO number for the UART transmit line.
+
+    config GNSS_RX_GPIO
+        int "UART RX GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 5
+        help
+            GPIO number for the UART receive line.
+
+    config GNSS_PPS_GPIO
+        int "PPS GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 6
+        help
+            GPIO reading the 1 pulse-per-second line.
+
+    config GNSS_BAUD_RATE
+        int "UART baud rate"
+        range 4800 115200
+        default 9600
+        help
+            Baud rate of the NEO-6M UART.
+
+endmenu
