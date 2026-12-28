@@ -18,6 +18,9 @@
 | `spi-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `adc-sample.py` | Python 3 + pyserial（从串口输出收集 ADC 采样） |
 | `usb-hid-enumerate.py` | Python 3（读 `/sys/bus/usb/devices`，无需 `lsusb`） |
+| `lora-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
+| `i2s-selftest.py` | Python 3 + pyserial（解析串口自验证日志） |
+| `udp-audio-check.py` | Python 3（宿主 UDP 监听，不触硬件） |
 
 ## esp32-flash.sh
 
@@ -132,6 +135,39 @@ python3 tools/usb-hid-enumerate.py --require   # 无 HID 设备时以 exit 1 报
 Round 8 的 `hid-keyboard` 验证用：遍历 `/sys/bus/usb/devices`，
 列出 `bInterfaceClass` 为 03 的接口及 vendor/product。无
 `lsusb` 时亦可使用；`--dry-run` 不扫描。
+
+## lora-frame-check.py
+
+```sh
+python3 tools/lora-frame-check.py --dry-run            # 默认：打印预期帧形状
+python3 tools/lora-frame-check.py --file capture.hex   # 校验捕获帧
+```
+
+Round 9 的 `lora-sx1262` 验证用：校验捕获的 LoRa 帧形状
+（默认 32 字节、首字节魔数 `AA55`），不触射频硬件。
+退出码：`0` OK、`1` 形状不符、`2` 参数 / 文件错误。
+
+## i2s-selftest.py
+
+```sh
+python3 tools/i2s-selftest.py --dry-run          # 默认：打印自验证预期
+python3 tools/i2s-selftest.py --file serial-log.txt
+python3 tools/i2s-selftest.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 9 的 `i2s-test` 验证用：解析串口日志中 `I2S ... PASS/FAIL`
+行（DOUT 短接 DIN、10 秒窗口）。退出码：`0` PASS、`1` 无 PASS、
+`2` 端口 / 文件错误。`--dry-run` 不开端口。
+
+## udp-audio-check.py
+
+```sh
+python3 tools/udp-audio-check.py --dry-run                # 默认：打印监听意图
+python3 tools/udp-audio-check.py --port 5000 --duration 5 # 宿主监听 UDP
+```
+
+Round 9 的 `audio-node` 验证用：宿主监听 UDP 端口，报告包数
+与字节数；至少收到 1 个包即 PASS。`--dry-run` 不绑定 socket。
 
 ## 边界
 

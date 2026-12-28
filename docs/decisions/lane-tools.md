@@ -188,3 +188,49 @@ Evidence. 未运行：本机无 Round 8 目标模组（DS3231 / NTC 10kΩ /
 仅用合成日志；`usb-hid-enumerate` 仅枚举宿主（0 个 HID 设备）。
 真实 RTC 0x68 应答、板端 ADC 采样与 HID 键盘枚举均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 9 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r9`（从 `origin/main` `3f5a12f` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 20. LoRa 帧检查缺口已补
+
+Evidence. 复核发现无 LoRa 帧检查脚本：宿主无 SX1262 / 无 `/dev/spi*`，
+板端帧经串口捕获。新增 `tools/lora-frame-check.py`（默认 dry-run，
+只校验捕获文件帧形状：32 字节、魔数 `AA55`）。dry-run `exit:0`；
+合成帧 OK（exit 0）；魔数错误 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 21. I2S 自验证缺口已补
+
+Evidence. 复核发现无 I2S 自验证脚本。新增 `tools/i2s-selftest.py`
+（默认 dry-run；`--file` 解析 `I2S ... PASS/FAIL` 行，`--port` 实时
+收集 10 秒窗口）。dry-run `exit:0`；合成 PASS 日志 `PASS`（exit 0）；
+合成 FAIL 日志 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 22. UDP 音频流缺口已补
+
+Evidence. 复核发现无 UDP 监听脚本：`socat` 在 PATH、`nc` 缺失。
+新增 `tools/udp-audio-check.py`（默认 dry-run；宿主绑定 UDP 端口，
+统计包数 / 字节数）。dry-run `exit:0`；无流量 `FAIL`（exit 1）；
+先启动监听再发送 2 个包 `PASS: 2 UDP packet(s), 24 byte(s)`（exit 0）。
+Verdict. VERIFIED
+
+### 23. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 10 个
+现有脚本 dry-run 均 `exit:0`（flash、monitor、stm32-flash、
+serial-echo-check、ble-scan、i2c-probe、wifi-scan、spi-frame-check、
+adc-sample、usb-hid-enumerate）。
+Verdict. VERIFIED
+
+### 24. Round 9 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 9 目标模组（Heltec/SX1262、I2S
+麦克风/喇叭、INMP441/MAX98357、CAN 终端/M3508/SBUS 未确认），
+未烧录任何实例固件；`lora-frame-check` 与 `i2s-selftest` 仅用
+合成文件；`udp-audio-check` 仅宿主自发自收。真实 LoRa 帧、
+I2S 短接自验证与板端 UDP 音频流均未实测。
+Verdict. INCONCLUSIVE
