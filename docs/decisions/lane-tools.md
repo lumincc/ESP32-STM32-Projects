@@ -375,3 +375,51 @@ VEML6040 / Waveshare SSD1680 / BlackPill / EC600K 未确认），
 未烧录任何实例固件；三个新脚本仅用合成文件或宿主枚举。
 真实 UAC2 枚举、RGBW 测量与墨水屏帧均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 13 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r13`（从 `origin/main` `0517089` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 40. UWB 测距缺口已补
+
+Evidence. 复核发现无 UWB 测距脚本：宿主无 DW3000 / 无 UWB
+总线，板端测距经串口输出。新增 `tools/uwb-range-check.py`
+（默认 dry-run；`--file` 离线、`--port` 实时，判定
+`UWB ... <距离> m` 在 0..100 m 内）。dry-run `exit:0`；
+合成日志 `PASS: 2 UWB distance(s) … (min=1.23 m, max=2.45 m)`
+（exit 0）；250 m `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 41. CAN 帧检查缺口已补
+
+Evidence. 复核发现无 CAN 帧检查脚本：`candump`/`can-utils`
+缺失、宿主无 CAN 接口。新增 `tools/can-frame-check.py`（默认
+dry-run；ID 字节数 `--id-len` 2/4、长度 ≤ 8、数据长度与声明
+一致）。dry-run `exit:0`；11-bit `OK: CAN ID 0410, length 2`
+（exit 0）；长度声明不符 `FAIL`（exit 1）；29-bit 8 字节
+`OK`（exit 0）。（首轮合成 ID 0x1234 超 11-bit 范围导致 FAIL，
+属 fixture 错误，修正后重跑通过。）
+Verdict. VERIFIED
+
+### 42. SPI 彩屏帧检查缺口已补
+
+Evidence. 复核发现无 ST7789 帧检查脚本。新增
+`tools/st7789-frame-check.py`（默认 dry-run，只校验 240×240
+RGB565 帧缓冲 115200 字节）。dry-run `exit:0`；115200 字节
+`OK`（exit 0）；100 字节 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 43. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 21
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 44. Round 13 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 13 目标模组（DW3000 专用板 /
+JK BMS / TCA9555 / ST7789 240x240 / SSD1306 / YS-F4Pro+BLDC
+未确认），未烧录任何实例固件；三个新脚本仅用合成文件。
+真实 UWB 测距、CAN 帧与 ST7789 帧均未实测。
+Verdict. INCONCLUSIVE
