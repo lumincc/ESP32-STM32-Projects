@@ -1,0 +1,35 @@
+menu "WS2812B LED Strip Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config WS2812B_GPIO
+        int "WS2812B data GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 38
+        help
+            GPIO number for the WS2812B data line (RMT TX).
+
+    config WS2812B_LED_COUNT
+        int "Number of WS2812B LEDs"
+        range 1 300
+        default 24
+        help
+            Number of LEDs in the strip.
+
+    config WS2812B_RESOLUTION_HZ
+        int "RMT resolution in Hz"
+        range 1000000 20000000
+        default 10000000
+        help
+            RMT TX clock resolution. WS2812B bit timings are
+            0.3 us / 0.9 us, so 10 MHz (1 tick = 0.1 us) is
+            the standard choice.
+
+    config WS2812B_FRAME_MS
+        int "Frame interval in ms"
+        range 10 1000
+        default 50
+        help
+            Delay between successive color frames.
+
+endmenu

@@ -1390,3 +1390,60 @@ decision file.
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 77. Round 22 ws2812b
+
+Evidence. `source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/ws2812b` succeeded. `grep -c 'warning:'`
+returned 0. `build/ws2812b.bin` is 0x30100 bytes. Generated
+`build/config/sdkconfig.h` shows `CONFIG_WS2812B_GPIO 38`,
+`CONFIG_WS2812B_LED_COUNT 24`, `CONFIG_WS2812B_RESOLUTION_HZ
+10000000`. `main/main.c` uses `rmt_new_tx_channel` (GPIO 38,
+10 MHz, mem_block_symbols 64, trans_queue_depth 4) and a
+simple-encoder callback encoding MSB-first bits ('0' 0.3/0.9 us,
+'1' 0.9/0.3 us) in G,R,B order, with a 50 us reset symbol;
+frames are drawn every 50 ms with sine-generated rainbow
+pixels. Independently rewritten from the MIT reference
+`grzegorzwozny/ESP32-WS2812B`; the ESP-IDF 5.5
+`led_strip_simple_encoder` example timing was used as an
+API reference. LED strip availability was not confirmed.
+
+Verdict. VERIFIED (build only). RMT transmission and
+rainbow display were not flashed or observed; WS2812B
+strip availability is unconfirmed, so hardware behaviour
+is INCONCLUSIVE.
+
+## 78. Round 22 documentation deepening (second pass)
+
+Evidence. `uart-echo`, `i2c`, `spi`, `pwm`, `adc`, and
+`blink` READMEs were deepened a second time without code
+changes, on top of their Round 21 `###` blocks. Each
+still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; the second pass
+adds one further `###` subsection per instance
+(frame/boundary semantics drawn from the existing
+`main.c`: UART 8N1 format and 1023-byte read limit;
+I2C probe semantics and 0x20-0x7F reserved range;
+SPI 128-bit simultaneous transfer and queue_size 1;
+PWM 13-bit clamp 8191 and `hpoint` 0; ADC calibration
+fallback order and single-sample noise; blink
+write-then-log ordering and tick rounding).
+`git diff --stat` shows only the six README files
+changed (74 insertions, no deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before.
+
+## 79. README completeness and artifacts excluded
+
+Evidence. The new `ws2812b` README and the six deepened
+READMEs each have exactly seven `##` sections. Build
+commands use relative paths; `grep -c 'home/lumin'` in
+each touched README returned 0. `git status` after
+removing local `build/` and generated `sdkconfig` shows
+only the new instance files, the six READMEs, and this
+decision file.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
