@@ -1,2 +1,4 @@
 timestamp	phase	decision	why	evidence	result
 2026-12-28T09:48:51Z	baseline	Establish baseline shared context, AGENTS, README and gitignore	Lead confirmed two-board shape; parent coordinator writes baseline before lanes dispatch	Repo was single Initial commit e9e3580; ESP-IDF at ~/esp/esp-idf probed; arm-none-eabi-gcc/openocd/st-flash not in PATH	VERIFIED
+2026-12-28T09:59:17Z	round1	Integrate lane-tools round 1	Dry-run flash/monitor/serial scripts delivered; real flash unverified	Lane commit f0c832f; bash -n and py_compile SYNTAX-OK; dry-runs exit without touching board	VERIFIED dry-run; INCONCLUSIVE real flash/echo
+2026-12-28T09:59:17Z	round1	Integrate lane-stm32 round 1 (skeletons only)	No arm-none-eabi-gcc/openocd/st-flash or STM32Cube SDK locally; owner decides toolchain install	Lane commit 7ab39d27; probe INCONCLUSIVE; no build run	INCONCLUSIVE

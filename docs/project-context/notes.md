@@ -1,16 +1,17 @@
 # 任务板 — notes.md
 
-## Round 1（待下发）
+## Round 1
 
 | Lane | 任务 | 状态 |
 | --- | --- | --- |
-| lane-esp32 | ESP32-S3 blink + UART 串口回显（`examples/esp32s3/`） | 待下发 |
-| lane-stm32 | STM32F4 blink + UART 串口回显（`examples/stm32f4/`） | 待下发 |
-| lane-tools | 统一烧录 / 串口验证脚本（`tools/`） | 待下发 |
+| lane-esp32 | ESP32-S3 blink + UART 串口回显（`examples/esp32s3/`） | 运行中 |
+| lane-stm32 | STM32F4 blink + UART 串口回显（`examples/stm32f4/`） | 已合并（骨架，工具链缺失，INCONCLUSIVE） |
+| lane-tools | 统一烧录 / 串口验证脚本（`tools/`） | 已合并（dry-run VERIFIED） |
 
 ## Done
 
-（暂无）
+- Round 1 lane-tools：`f0c832f`，合并 `c9bb0b3`。
+- Round 1 lane-stm32：`7ab39d27`，合并 `627fbb5`（骨架 only）。
 
 ## 待 Lead 确认的工具链缺口
 

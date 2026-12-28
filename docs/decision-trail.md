@@ -7,3 +7,15 @@ Evidence. 仓库初始状态为单个 `Initial commit`（`e9e3580`），仅含 `
 Verdict. VERIFIED（基线文件已创建并提交；工具链缺口已记录为待 Lead 确认，见 notes.md）。
 
 未运行的验证：`idf.py build` 与 STM32 构建均未运行（无实例代码），明说未运行。
+
+## Round 1 — lane-tools（2026-12-28）
+
+Evidence. lane-tools 提交 `f0c832f`（基于 `888bcca`），6 个文件：`tools/esp32-flash.sh`、`tools/esp32-monitor.sh`、`tools/stm32-flash.sh`、`tools/serial-echo-check.py`、`tools/README.md`、`docs/decisions/lane-tools.md`。Lead 合并后验证：`bash -n` 与 `py_compile` 全部 SYNTAX-OK；`esp32-flash.sh` 与 `stm32-flash.sh` 的 dry-run 退出并打印用法，未触板。
+
+Verdict. VERIFIED（dry-run 与无设备行为）；INCONCLUSIVE（真实烧录、真实回显、STM32 工具链可用性未运行，未凭猜测升级）。
+
+## Round 1 — lane-stm32（2026-12-28）
+
+Evidence. lane-stm32 提交 `7ab39d27`（基于 `888bcca`），7 个文件：`examples/stm32f4/blink/` 与 `examples/stm32f4/uart-echo/` 的 HAL 骨架与 `docs/decisions/lane-stm32.md`。工具链探查：`arm-none-eabi-gcc`、`openocd`、`st-flash` 均 NOT FOUND，STM32Cube/HAL SDK 未找到；未安装工具链，未构建。
+
+Verdict. INCONCLUSIVE（骨架未构建、硬件行为未验证；工具链安装路径待 owner 决定）。
