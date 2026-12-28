@@ -1,24 +1,51 @@
 # gpio-interrupt — STM32F407 PA0 EXTI
 
-HAL example built with CMake and arm-none-eabi-gcc. See
-`docs/decisions/lane-stm32.md` for build evidence.
+## 目的
 
-## Pins
+Print a message over UART whenever a button press triggers a falling-edge
+interrupt on PA0.
 
-- PA0: button input, pull-up, EXTI falling-edge interrupt (EXTI0).
-- PA2 / PA3: USART2 TX / RX, 115200 8N1.
-- On each trigger, UART prints `interrupt PA0`.
+## 原理
 
-## Build
+PA0 is a pull-up input. `HAL_EXTI_GetHandle()` and
+`HAL_EXTI_SetConfigLine()` configure EXTI line 0 for falling-edge
+interrupts with `EXTI_GPIOA` selection; `HAL_EXTI_RegisterCallback()`
+registers the pending callback, and `EXTI0_IRQHandler()` calls
+`HAL_EXTI_IRQHandler()`. The callback prints `interrupt PA0` over
+USART2 (PA2/PA3, 115200 8N1).
+
+## 接线
+
+| Signal | Default pin | Configurable |
+| --- | --- | --- |
+| Button input | PA0 (pull-up) | Button to GND; no external device needed beyond a button |
+| USART2 TX | PA2 | No external device needed |
+| USART2 RX | PA3 | No external device needed |
+
+## 预期行为
+
+After flashing, UART prints `ready`. Each falling edge on PA0 prints
+`interrupt PA0`.
+
+## 构建
 
 ```sh
 cmake -S examples/stm32f4/gpio-interrupt -B build/gpio-interrupt \
-  -DCMAKE_TOOLCHAIN_FILE=/home/lumin/orca/workspaces/ESP32-STM32-Projects/lane-stm32/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake \
-  -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4
+  -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" \
+  -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"
 cmake --build build/gpio-interrupt
 ```
 
-## Flash
+`STM32_HAL_PATH` is a local STM32CubeF4 checkout (outside the repo);
+the HAL driver and CMSIS device submodules must be initialized.
+
+## 烧录与验证
 
 Flashing and reset are performed by the operator. Do not flash from this
-lane. Use `openocd` once a board is attached.
+lane. Use `openocd` once a board is attached. Verify by pressing the
+button and watching for `interrupt PA0` on the serial monitor.
+
+## 状态
+
+Build VERIFIED (Round 3). Hardware interrupt behavior INCONCLUSIVE —
+flashing and button verification were not run.

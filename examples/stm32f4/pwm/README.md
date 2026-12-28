@@ -1,24 +1,47 @@
 # pwm — STM32F407 TIM2 CH2 PA1
 
-HAL example built with CMake and arm-none-eabi-gcc. See
-`docs/decisions/lane-stm32.md` for build evidence.
+## 目的
 
-## Pin
+Drive a PWM output on PA1 from TIM2 channel 2.
 
-- PA1: TIM2 channel 2 PWM, GPIO_AF1_TIM2, push-pull.
-- Prescaler 15, period 999, pulse 500 (about 50% duty at the reset
-  clock). PWM1, high polarity.
+## 原理
 
-## Build
+PA1 is configured as `GPIO_AF1_TIM2` push-pull. `HAL_TIM_PWM_Init()`
+sets TIM2 prescaler 15 and period 999; `HAL_TIM_PWM_ConfigChannel()`
+sets channel 2 to PWM1, pulse 500, high polarity; `HAL_TIM_PWM_Start()`
+starts the channel. At the reset clock this is about 50% duty. The
+MSP enables the TIM2 and GPIOA clocks.
+
+## 接线
+
+| Signal | Default pin | Configurable |
+| --- | --- | --- |
+| PWM output | PA1 (TIM2 CH2) | No external device needed |
+
+## 预期行为
+
+After flashing, PA1 outputs a PWM waveform at about 50% duty. No serial
+output.
+
+## 构建
 
 ```sh
 cmake -S examples/stm32f4/pwm -B build/pwm \
-  -DCMAKE_TOOLCHAIN_FILE=/home/lumin/orca/workspaces/ESP32-STM32-Projects/lane-stm32/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake \
-  -DSTM32_HAL_PATH=$HOME/stm32-hal/STM32CubeF4
+  -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" \
+  -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"
 cmake --build build/pwm
 ```
 
-## Flash
+`STM32_HAL_PATH` is a local STM32CubeF4 checkout (outside the repo);
+the HAL driver and CMSIS device submodules must be initialized.
+
+## 烧录与验证
 
 Flashing and reset are performed by the operator. Do not flash from this
-lane. Use `openocd` once a board is attached.
+lane. Use `openocd` once a board is attached. Verify with an oscilloscope
+or logic analyzer on PA1.
+
+## 状态
+
+Build VERIFIED (Round 3). Hardware PWM output INCONCLUSIVE — flashing
+and measurement were not run.
