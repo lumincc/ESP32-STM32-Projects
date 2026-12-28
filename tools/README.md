@@ -49,6 +49,9 @@
 | `fan-pwm-check.py` | Python 3 + pyserial（解析风扇 PWM 占空比） |
 | `esp8266-check.py` | Python 3 + pyserial（解析 ESP8266 AT OK 响应） |
 | `beep-check.py` | Python 3 + pyserial（解析蜂鸣器触发事件） |
+| `ld2410c-check.py` | Python 3 + pyserial（解析 LD2410C moving/still 距离） |
+| `infrared-check.py` | Python 3 + pyserial（解析红外码） |
+| `water-level-check.py` | Python 3 + pyserial（解析水位 ADC） |
 
 ## esp32-flash.sh
 
@@ -533,6 +536,42 @@ python3 tools/beep-check.py --port /dev/ttyUSB0 --duration 10
 Round 20 的 `beep` 验证用：解析 `BEEP ON` / `BEEP TRIGGERED`
 事件行，判定至少一次触发。退出码：`0` 有触发（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
+
+## ld2410c-check.py
+
+```sh
+python3 tools/ld2410c-check.py --file ld-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ld2410c-check.py --file ld-log.txt
+python3 tools/ld2410c-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 21 的 `ld2410c` 验证用：解析 `LD2410C moving|still dist <值>`
+行，判定至少一个 0..500 cm 的距离。退出码：`0` 有合理距离（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## infrared-check.py
+
+```sh
+python3 tools/infrared-check.py --file ir-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/infrared-check.py --file ir-log.txt
+python3 tools/infrared-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 21 的 `infrared` 验证用：解析 `IR`/`INFRARED` 行的十六进制
+码（`code 0x…`），判定至少一个码。退出码：`0` 有码（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## water-level-check.py
+
+```sh
+python3 tools/water-level-check.py --file water-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/water-level-check.py --file water-log.txt
+python3 tools/water-level-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 21 的 `water` 验证用：解析 `WATER <ADC 值>` 行，判定至少
+一个 0..4095（12 位 ADC）的读数。退出码：`0` 有合理读数（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
