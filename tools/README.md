@@ -36,6 +36,9 @@
 | `ili9163c-frame-check.py` | Python 3（仅校验捕获文件帧形状，不触硬件） |
 | `lsm6dsox-frame-check.py` | Python 3（校验 CRC-16 通知帧） |
 | `foc-hall-check.py` | Python 3 + pyserial（解析 FOC 三环速率日志） |
+| `bme68x-check.py` | Python 3 + pyserial（解析 BME68x 环境读数） |
+| `gray-track-check.py` | Python 3 + pyserial（解析灰度循迹状态日志） |
+| `ds18b20-check.py` | Python 3 + pyserial（解析 DS18B20 一线温度） |
 
 ## esp32-flash.sh
 
@@ -358,6 +361,45 @@ python3 tools/foc-hall-check.py --port /dev/ttyUSB0 --duration 10
 Round 14 的 `foc-hall` 验证用：解析 `FOC` 日志，判定
 20kHz / 1kHz / 200Hz 三环速率是否齐全。退出码：`0` 三环
 齐全（PASS）、`1` 不齐（FAIL）、`2` 端口 / 文件错误。
+
+## bme68x-check.py
+
+```sh
+python3 tools/bme68x-check.py --file bme-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/bme68x-check.py --file bme-log.txt
+python3 tools/bme68x-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 15 的 `bme68x` 验证用：解析 `BME68x temp … hum … pres …`
+完整读数行。退出码：`0` 有完整读数（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。`--dry-run` 不开端口。I2C 地址可用
+`i2c-probe.sh --bus <n> --address 0x76 --probe` 探测。
+
+## gray-track-check.py
+
+```sh
+python3 tools/gray-track-check.py --file track-log.txt --dry-run  # 默认：打印检查意图
+python3 tools/gray-track-check.py --file track-log.txt
+python3 tools/gray-track-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 15 的 `gray-track-car` 验证用：解析 `TRACK` 状态行，
+判定六状态（straight/left/right/sharp-left/sharp-right/lost）
+是否出现且无未知状态。退出码：`0` PASS、`1` FAIL、`2` 端口 /
+文件错误。
+
+## ds18b20-check.py
+
+```sh
+python3 tools/ds18b20-check.py --file ds-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ds18b20-check.py --file ds-log.txt
+python3 tools/ds18b20-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 15 的 `ds18b20` 验证用：解析 `DS18B20 ... <温度> C`
+行，判定 -40..85 °C 的合理读数。宿主无 `/sys/bus/w1` 时
+仍可离线解析板端日志。退出码：`0` PASS、`1` FAIL、`2` 端口 /
+文件错误。
 
 ## 边界
 

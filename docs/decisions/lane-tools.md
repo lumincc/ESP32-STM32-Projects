@@ -478,3 +478,51 @@ ILI9163C / LSM6DSOX / 128×64 HUB75 面板 / YS-F4Pro+BLDC
 未确认），未烧录任何实例固件；四个新脚本仅用合成文件。
 真实相机帧、ILI9163C 帧、LSM6DSOX 通知与 FOC 三环均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 15 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r15`（从 `origin/main` `8ba18f6` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 51. BME68x 读取缺口已补
+
+Evidence. 复核发现无 BME68x 读取脚本。新增
+`tools/bme68x-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `BME68x temp … hum … pres …` 完整读数）。
+dry-run `exit:0`；合成完整读数 `PASS`（exit 0）；不完整
+`FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。I2C 地址
+探测仍由 `i2c-probe.sh --address 0x76` 覆盖。
+Verdict. VERIFIED
+
+### 52. 灰度循迹状态缺口已补
+
+Evidence. 复核发现无循迹状态检查脚本。新增
+`tools/gray-track-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定六状态 straight/left/right/sharp-left/
+sharp-right/lost 是否出现且无未知状态）。dry-run `exit:0`；
+合成 3 状态 `PASS`（exit 0）；未知状态 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 53. DS18B20 一线温度缺口已补
+
+Evidence. 复核发现无 DS18B20 温度检查脚本：宿主无
+`/sys/bus/w1`，板端读数经串口输出。新增
+`tools/ds18b20-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `DS18B20 ... <温度> C` 在 -40..85 °C
+内）。dry-run `exit:0`；合成 2 读数 `PASS … (min=23.5 C,
+max=24.1 C)`（exit 0）；120 °C `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 54. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 28
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 55. Round 15 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 15 目标模组（BME68x /
+五路灰度+L298P+电机 / DS18B20 未确认），未烧录任何
+实例固件；三个新脚本仅用合成文件。真实 BME68x 读数、
+循迹状态与 DS18B20 温度均未实测。
+Verdict. INCONCLUSIVE
