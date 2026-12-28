@@ -39,6 +39,18 @@ TX、GPIO 16 RX、115200 波特率。
 - 栈不足：`TASK_STACK_SIZE` 默认 3072；
   增大时改 `CONFIG_UART_ECHO_TASK_STACK_SIZE`。
 
+### 帧格式与边界
+
+- 串口格式固定：8 数据位、无校验、1
+  停止位、无硬件流控；发送端须用
+  相同格式，否则回显字节错位。
+- 单次读取上限 1023 字节（`BUF_SIZE - 1`）；
+  超长输入按块回显；`data[len] = '\0'`
+  仅用于日志打印，回显长度为 `len`。
+- `uart_driver_install` 的驱动缓冲为
+  `BUF_SIZE * 2`（2048）；接收缓冲
+  `malloc(BUF_SIZE)` 失败时删除任务。
+
 ## 接线
 
 需要外部器件:一个 3.3 V 的 USB 转串口设备。
