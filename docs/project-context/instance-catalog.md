@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | ESP32-S3 | blink | 构建 VERIFIED（Round 1 合并 `8d29c74`） |
 | ESP32-S3 | uart-echo | 构建 VERIFIED（Round 1 合并 `8d29c74`） |
-| STM32F4 | blink | 骨架 INCONCLUSIVE（Round 1 合并 `627fbb5`），Round 2 正在构建 |
-| STM32F4 | uart-echo | 骨架 INCONCLUSIVE（Round 1 合并 `627fbb5`） |
+| STM32F4 | blink | 构建 VERIFIED（Round 2 合并 `71b8728`） |
+| STM32F4 | uart-echo | 构建 VERIFIED（Round 2 合并 `71b8728`） |
 
 ## 第二批实例（Lead 已决定，待 brief 下发）
 

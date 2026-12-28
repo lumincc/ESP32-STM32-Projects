@@ -25,3 +25,9 @@ Verdict. INCONCLUSIVE（骨架未构建、硬件行为未验证；工具链安�
 Evidence. lane-esp32 提交 `ae6564f`（基于 `888bcca`），13 个文件：`examples/esp32s3/blink/` 与 `examples/esp32s3/uart-echo/` 的 ESP-IDF 项目与 `docs/decisions/lane-esp32.md`。lane 构建：ESP-IDF v5.5.6，`idf.py build` 两个实例 exit 0，`blink.bin` 0x28d10 字节、`uart_echo.bin` 0x2dfd0 字节。Lead 合并后复跑两个构建，均成功（flash 提示输出），未烧录、未复位。
 
 Verdict. VERIFIED（构建 only）；INCONCLUSIVE（硬件行为未烧录验证：LED 时序与 UART 回显未观测）。
+
+## Round 2 — lane-stm32（2026-12-28）
+
+Evidence. lane-stm32 提交 `5c50b31`（基于 `cce5759`），14 个文件。宿主是 Arch/Omarchy（无 apt），用 `pacman` 安装 `arm-none-eabi-gcc` 16.2.0-1 与 `openocd` 1:0.12.0-6（另装 `arm-none-eabi-newlib`）；STM32CubeF4 下载到 `~/stm32-hal/`（HEAD `fedbbfd`），SDK 未提交。两个实例 `cmake --build` 成功，ELF 32-bit ARM。Lead 合并后用绝对路径 `CMAKE_TOOLCHAIN_FILE` 复跑两个构建，均成功。
+
+Verdict. VERIFIED（工具链安装与构建）；INCONCLUSIVE（硬件烧录与行为未验证）。
