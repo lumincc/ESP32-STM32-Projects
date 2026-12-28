@@ -285,3 +285,47 @@ NEO-6M / BNO085 / UC1609 / ST7789+SD 未确认），未烧录任何
 实例固件；三个新脚本仅用合成文件。真实菜单切换、NMEA 定位
 与 UC1609 帧均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 11 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r11`（从 `origin/main` `b5daaf4` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 30. HUB75 帧检查缺口已补
+
+Evidence. 复核发现无 HUB75 帧检查脚本。新增
+`tools/hub75-frame-check.py`（默认 dry-run，只校验 128×64 RGB
+帧缓冲 24576 字节）。dry-run `exit:0`；24576 字节 `OK`（exit 0）；
+100 字节 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 31. DHT22 时序缺口已补
+
+Evidence. 复核发现无 DHT22 时序检查脚本。新增
+`tools/dht22-timing-check.py`（默认 dry-run；40 脉冲、阈值
+40 µs、末字节校验和，换算湿度/温度）。dry-run `exit:0`；
+合成捕获 `OK: humidity=13.0%, temperature=10.0 C, checksum=e6`
+（exit 0）；3 脉冲 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 32. MPU9250 I2C 探测已覆盖
+
+Evidence. 现有 `i2c-probe.sh --address` 已覆盖 I2C 地址探测：
+回归 `--bus 0 --address 0x68 --probe` 判定 `NOT present`（exit 1）；
+`--address 0x50 --probe` 判定 `present`（exit 0）。MPU9250
+（典型 0x68）可用同一 `--address 0x68` 检查，无需新脚本。
+Verdict. VERIFIED
+
+### 33. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 16
+个现有脚本 dry-run 均 `exit:0`。
+Verdict. VERIFIED
+
+### 34. Round 11 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 11 目标模组（128×64 HUB75 面板 /
+LSM6DSOX / DHT22 / MPU9250 未确认），未烧录任何实例固件；
+两个新脚本仅用合成文件。真实 HUB75 帧、DHT22 时序与 MPU9250
+I2C 应答均未实测。
+Verdict. INCONCLUSIVE
