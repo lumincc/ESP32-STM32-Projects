@@ -711,3 +711,49 @@ Evidence. 未运行：本机无 Round 20 目标模组（ESP8266 /
 蜂鸣器未确认），未烧录任何实例固件；两个新脚本仅用
 合成文件。真实 AT 响应与蜂鸣触发均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 21 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r21`（从 `origin/main` `4839a70` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 76. LD2410C UART 帧缺口已补
+
+Evidence. 复核发现无 LD2410C 脚本。新增
+`tools/ld2410c-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `LD2410C moving|still dist` 在 0..500 cm 内）。
+dry-run `exit:0`；合成 2 报告 `PASS … (min=85.00, max=120.00)`
+（exit 0）；9999 cm `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 77. 红外码缺口已补
+
+Evidence. 复核发现无红外脚本。新增
+`tools/infrared-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `IR`/`INFRARED` 行的十六进制码）。
+dry-run `exit:0`；合成 2 码 `PASS … (unique: 1)`（exit 0）；
+无码 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 78. 水位 ADC 缺口已补
+
+Evidence. 复核发现无水位脚本（`adc-sample.py` 仅通用采集）。
+新增 `tools/water-level-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `WATER <值>` 在 0..4095 内）。dry-run
+`exit:0`；合成 2 读数 `PASS … (min=1200, max=2400)`（exit 0）；
+5000 `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 79. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 45
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 80. Round 21 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 21 目标模组（LD2410C /
+红外接收头 / 水位传感器未确认），未烧录任何实例固件；三个新
+脚本仅用合成文件。真实距离、红外码与水位均未实测。
+Verdict. INCONCLUSIVE
