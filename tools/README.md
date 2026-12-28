@@ -41,6 +41,8 @@
 | `ds18b20-check.py` | Python 3 + pyserial（解析 DS18B20 一线温度） |
 | `hcsr04-check.py` | Python 3 + pyserial（解析 HC-SR04 距离） |
 | `bh1750-check.py` | Python 3 + pyserial（解析 BH1750 光强） |
+| `ina219-check.py` | Python 3 + pyserial（解析 INA219 电流/电压） |
+| `yl69-check.py` | Python 3 + pyserial（解析 YL69 土壤湿度） |
 
 ## esp32-flash.sh
 
@@ -427,6 +429,32 @@ Round 16 的 `bh1750` 验证用：解析 `BH1750 lux <值>` 行，
 判定 0..200000 lux 的合理光强。I2C 地址（典型 0x23）
 可用 `i2c-probe.sh --bus <n> --address 0x23 --probe` 探测。
 退出码：`0` PASS、`1` FAIL、`2` 端口 / 文件错误。
+
+## ina219-check.py
+
+```sh
+python3 tools/ina219-check.py --file ina-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ina219-check.py --file ina-log.txt
+python3 tools/ina219-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 17 的 `ina219` 验证用：解析 `INA219 current … bus …`
+完整读数行。退出码：`0` 有完整读数（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。I2C 地址（典型 0x40）可用
+`i2c-probe.sh --bus <n> --address 0x40 --probe` 探测。
+
+## yl69-check.py
+
+```sh
+python3 tools/yl69-check.py --file yl-log.txt --dry-run     # 默认：打印检查意图
+python3 tools/yl69-check.py --file yl-log.txt
+python3 tools/yl69-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 17 的 `yl69` 验证用：解析 `YL69 moisture <值>%` 行，
+判定 0..100 % 的合理读数。ADC 原始采样可用
+`adc-sample.py` 收集。退出码：`0` PASS、`1` FAIL、`2` 端口 /
+文件错误。
 
 ## 边界
 
