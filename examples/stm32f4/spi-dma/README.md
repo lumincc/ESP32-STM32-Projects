@@ -585,3 +585,76 @@ SPI 数据寄存器上。方向相反的两路共用同一组增量
 | 16 位模式下数据错位半个字节 | 对齐仍为字节，长度按字节计数 | 改半字对齐，长度按 16 位项计算 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 FIFO 禁用与单突发下 4 字节 DMA 搬运、启用 FIFO 或改 16 位对齐后的硬件行为。
+
+## 深度文档（Round 55）
+
+### 原理
+
+本页讲 `spi_init` 的 GPIO 初始化顺序与 CS
+默认电平。`spi_init` 先用同一份
+`GPIO_InitTypeDef gpio` 配置 PA7、PA6、PA5：
+`GPIO_MODE_AF_PP`、`GPIO_NOPULL`、
+`GPIO_SPEED_FREQ_HIGH`、`GPIO_AF5_SPI1`，
+逐个 `HAL_GPIO_Init(GPIOA, &gpio)`。随后把
+同一结构改成 PA4：`GPIO_MODE_OUTPUT_PP`、
+`GPIO_PULLUP`、`GPIO_SPEED_FREQ_HIGH`，
+初始化后立即 `HAL_GPIO_WritePin(GPIOA,
+GPIO_PIN_4, GPIO_PIN_SET)`。`HAL_GPIO_Init`
+只写模式与上下拉寄存器，不保证输出数据
+寄存器的电平，复位后的 ODR 默认低电平。
+`WritePin` 的 `SET` 补上这一缺口，让 CS
+在 `HAL_SPI_Init` 完成之前就进入未选中
+状态。`spi_handle.Init.NSS` 为
+`SPI_NSS_SOFT`，硬件 NSS 不驱动 PA4，
+CS 的每一次拉低与释放都由软件决定。
+
+`main` 的顺序是 `HAL_Init`、`uart_init`、
+`spi_init`。诊断通道先于 SPI 与 DMA 的
+MSP 初始化就绪。首次传输时 `main` 先
+拉低 PA4，再调 `HAL_SPI_TransmitReceive_DMA`，
+轮询 `spi_done` 后释放 CS。初始化阶段的
+高电平覆盖配置完成到首次拉低的整个
+空闲窗口。PA4 若停在输入模式且无上拉，
+电平由漏电与干扰决定，从机可能把随机
+低电平当作选中信号。输出模式下的
+`GPIO_PULLUP` 不驱动高电平，真正建立
+默认高电平的是 `WritePin` 的 `SET`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | AF5_SPI1，推挽，高速，先初始化 |
+| PA4 | 软件 CS | 输出推挽，上拉，初始化后 `WritePin` 置高，`SPI_NSS_SOFT` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1，`uart_init` 先于 `spi_init` |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，`HAL_SPI_MspInit` 配置 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，`HAL_SPI_MspInit` 配置 |
+
+### 关键参数与调优
+
+- 保持 AF 三线先于 CS 的顺序，并保持
+  `HAL_GPIO_Init` 之后紧跟 `WritePin` 的
+  `SET`。把 `SET` 推迟到 `HAL_SPI_Init`
+  之后，CS 高电平的建立窗口会向后移动。
+- `SPI_NSS_SOFT` 与 PA4 软件 CS 是一对。
+  改回硬件 NSS 后 PA4 的手动 `RESET` /
+  `SET` 失去作用，CS 改由外设 NSS 信号
+  驱动，初始化顺序须随之重写。
+- `GPIO_SPEED_FREQ_HIGH` 同时用于 AF 线
+  与 CS 输出。降档前先确认从机对 SCK
+  边沿的采样裕量，CS 降档会拉长电平
+  翻转时间。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后
+`rx[0]=0x..` 与 `spi-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 初始化后从机即被选中 | `WritePin` 的 `SET` 缺失，ODR 默认低电平 | 在 PA4 初始化后立即置高 |
+| CS 电平随机，读数不稳定 | PA4 停在输入模式且无上拉，电平悬空 | 配置为输出推挽并保持上拉与置高 |
+| 首次传输前从机已有响应 | CS 高电平建立晚于 SPI 初始化完成 | 把 `SET` 放在 GPIO 初始化阶段 |
+| SCK 边沿毛刺，从机漏采样 | SPI 引脚速度档位被降为低速 | 恢复 `GPIO_SPEED_FREQ_HIGH` |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 AF 先于 CS 初始化与 `WritePin` 置高建立默认高电平、PA4 悬空时从机误选中的硬件行为。

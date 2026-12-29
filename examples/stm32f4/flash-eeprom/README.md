@@ -618,3 +618,86 @@ seq 与 value 各走一遍完整流程。
 | 上锁后中断里写入成功 | 上锁被推迟，Flash 处于解锁状态 | 每次操作后立即 `HAL_FLASH_Lock` |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证解锁 / 上锁成对纪律、`HAL_FLASH_Program` 单 word 编程与 `sector_error` 未检查时擦除失败的硬件行为。
+
+## 深度文档（Round 55）
+
+### 原理
+
+本页讲 `eeprom_store` 的流程与序号获取。
+函数先调 `eeprom_find_next`：从索引 1 扫描
+`EEPROM_WORD_COUNT` 即 256 个 word，返回
+第一个读数为 `0xFFFFFFFF` 的索引，未找到
+时返回 0。`slot == 0U` 表示日志已满，先
+`flash_erase_sector` 擦除 `FLASH_SECTOR_11`，
+再 `flash_program_word(0U, EEPROM_MAGIC)`
+重写魔数 `0x45504552`，把 `slot` 置为 1。
+随后执行 `(void)eeprom_last_value(&seq)` 读
+出上一条序号，再以
+`flash_program_word(slot, seq + 1U)` 与
+`flash_program_word(slot + 1U, value)` 写入
+新的一对记录。`eeprom_last_value` 按步长 2
+扫描，`seq` 取自 `flash_word(i)`，
+`last_value` 取自 `flash_word(i + 1U)`，
+遇到 `0xFFFFFFFF` 停止。
+
+序号读取必须先于两写。读取时新记录尚未
+落盘，`seq + 1U` 恰好比最后一条大 1；若
+先写序号再读，扫描会把刚写入的记录算作
+最后一条，单调递增的性质随之破坏。日志
+写满时擦除在序号读取之前，`eeprom_last_value`
+遇到第一个擦除 word 返回 `seq` 为 0，首条
+新记录的序号重新从 1 开始，全部历史记录
+一并消失。各返回值都没有被检查：
+`eeprom_last_value` 以 `(void)` 丢弃，
+`HAL_FLASH_Program` 与 `HAL_FLASHEx_Erase`
+的返回状态同样未被读取。擦除失败时
+`slot` 仍被置为 1，后续编程落在未擦除的
+旧记录上，写入静默无效。`slot` 上限为
+255 时 `slot + 1U` 可达 256，超出 256 个
+word 窗口，代码没有对这一边界做检查。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word，魔数 `0x45504552` |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每次一个 32 位 word，`EEPROM_BASE_ADDR + index * 4U` |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`NbSectors = 1`，`FLASH_VOLTAGE_RANGE_3` |
+
+### 关键参数与调优
+
+- 保持 `eeprom_last_value` 在两写之前。
+  序号读取与两写之间的任何交换都会
+  让 `seq + 1U` 建立在未提交或自身
+  记录之上，`after_store_seq` 的递增
+  关系随之失效。
+- 满日志分支的顺序为擦除、写魔数、
+  `slot = 1U`、读序号。把读序号移到
+  擦除之前会保留旧序号，但新记录会
+  与擦除后的存储区状态脱节。
+- `slot + 1U` 应保持在
+  `EEPROM_WORD_COUNT` 之内。把
+  `eeprom_find_next` 的扫描上限留出
+  一个 word，或在写入前检查上界。
+- 检查 `HAL_FLASH_Program` 与
+  `HAL_FLASHEx_Erase` 的返回状态后再
+  推进流程。当前 `(void)` 丢弃与未读
+  的 `sector_error` 让擦除失败与
+  `slot = 1U` 的赋值一起被当作成功。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` /
+`last_value=`，写入 12345 后 `after_store_seq=`
+递增 1、`after_store_value=12345`，最后
+`flash-eeprom done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `after_store_seq` 不递增 1 | 序号读取在两写之后，扫描读到自身记录 | 把 `eeprom_last_value` 放回两写之前 |
+| 满日志后序号从旧值继续 | 读序号发生在擦除之前，旧序号未被清零 | 保持擦除在读序号之前，序号随擦除归零 |
+| 写满后旧数据仍在 `slot = 1` | 擦除失败未被检查，`slot` 仍被置为 1 | 读取 `sector_error` 与擦除返回状态后再写魔数 |
+| 值写到窗口外一个 word | `slot` 为 255 时 `slot + 1U` 达 256 | 给 `slot + 1U` 加上界检查 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `eeprom_store` 先读序号后两写、满日志擦除后序号归零与 `slot + 1U` 越出 256 word 窗口的硬件行为。

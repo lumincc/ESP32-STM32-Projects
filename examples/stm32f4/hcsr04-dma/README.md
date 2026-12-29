@@ -608,3 +608,93 @@ TIM2 预分频 83 使计数频率为 1 MHz，1 个计数
 | 只有下降沿无上升沿 | 回调进入时引脚已回到低电平 | 缩短中断延迟，或改用双通道分边沿捕获 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证双边沿捕获回调读引脚电平分类、Trig 期间捕获被清零与 `ICFilter = 0` 毛刺响应的硬件行为。
+
+## 深度文档（Round 55）
+
+### 原理
+
+本页讲 `store_sample` 的寄存器编程顺序。
+函数以 `DMA1_Stream2->CR &= ~DMA_SxCR_EN`
+开场，先关断流，再依次写入
+`DMA1_Stream2->PAR = (uint32_t)&duration_us`、
+`DMA1_Stream2->M0AR = (uint32_t)
+&sample_buffer[sample_index]` 与
+`DMA1_Stream2->NDTR = 1U`，最后以
+`DMA1_Stream2->CR |= DMA_SxCR_EN` 使能。
+关断在前、使能在后，保证地址与计数在
+流启动之前全部就位；`NDTR` 为 1，流只
+搬一个 32 位字，字宽与 `HAL_TIM_MspInit`
+里配置的 `DMA_PDATAALIGN_WORD` 与
+`DMA_MDATAALIGN_WORD` 一致。`PAR` 指向
+`store_sample` 参数 `duration_us` 的地址，
+即函数栈帧内的参数副本，值由调用时
+`main` 的局部变量复制进来。`M0AR` 指向
+环形缓冲当前槽位，搬运完成后函数才执行
+`sample_index = (sample_index + 1U) %
+SAMPLE_COUNT`，索引取模后归零时才置
+`sample_ready = 1U`。主循环只在
+`sample_ready` 置位后调用
+`average_duration` 求 8 个样本的均值，
+再换算 `avg_mm = (avg_us * 343U) / 2000U`。
+
+`PAR` 指向栈局部而非捕获寄存器，是因为
+源数据是软件算出的脉宽差
+`falling_capture - rising_capture`，只存在
+于 `main` 的局部变量与参数副本里。DMA
+启动后函数立即返回，没有等待传输完成
+标志，参数栈槽位的有效期依赖于 DMA
+在栈帧被复用前搬完这一个字。
+`HAL_TIM_MspInit` 把 `DMA1_Stream2` 配为
+通道 5、`DMA_PERIPH_TO_MEMORY`、
+`DMA_CIRCULAR` 并挂到
+`tim->hdma[TIM_DMA_ID_CC1]`，逐次关断
+与重编程把它收敛为每次一字的单次搬运。
+若在 `PAR`、`M0AR`、`NDTR` 写完前就置
+`EN`，流会用上一轮残留的地址与计数
+启动，搬运可能把旧值写进当前槽位，
+`sample_index` 仍照常递增，环满时
+`sample_ready` 仍照常置位，均值静默混入
+错误样本。关断也是无条件的，函数不
+检查流是否仍在传输上一字。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，空闲低电平，`trigger_pulse` 高 10 ms |
+| PA0 | HC-SR04 Echo | AF1_TIM2，CH1 双边沿捕获，`TIM_ICPOLARITY_BOTHEDGE` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA1 Stream2 | 样本搬运 | 通道 5，字对齐，`store_sample` 逐次关断后重写 `PAR` / `M0AR` / `NDTR` |
+| TIM2 | 捕获计数器 | 预分频 83，周期 `0xFFFFFFFF`，1 us / 计数 |
+
+### 关键参数与调优
+
+- 寄存器顺序固定为关断、`PAR`、`M0AR`、
+  `NDTR`、使能。任何重排都会让流在
+  地址或计数未就位时启动，`NDTR` 保持
+  1 与字对齐配置配套。
+- `sample_index` 的递增放在 `M0AR` 编程
+  之后。提前递增会让第一个样本写进
+  索引 1，环满判定也会整体错位一位。
+- `sample_ready` 只在索引取模归零时
+  置位，对应 8 个样本集满。主循环消费
+  后立即清 0，下一轮从索引 0 重新积累。
+- `PAR` 指向参数副本，函数返回后栈槽
+  位即不再受保护。需要更稳妥的源地址
+  时，把脉宽存入文件作用域变量再编程
+  `PAR`，并等待传输完成再返回。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效
+测量打印一次 `avg_mm=` 与 `avg_us=`；
+无回波时打印 `no echo`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 样本值重复上一轮 | `EN` 在 `PAR` / `M0AR` 写完前置位，流用了残留地址 | 保持关断、编程、使能的顺序 |
+| 样本出现 0 或陈旧值 | 参数栈槽位在 DMA 搬完前被复用 | 把脉宽存入静态变量再编程 `PAR` |
+| 均值混入错误样本但 `sample_ready` 正常 | `sample_index` 照常递增，搬运错误未被任何标志报告 | 核对 `NDTR = 1` 与字对齐配置 |
+| 只有首个样本正确，其余写错槽位 | `sample_index` 递增提前到 `M0AR` 编程之前 | 把递增放回编程之后 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `store_sample` 关断后重写 `PAR` / `M0AR` / `NDTR` 再使能的单字搬运、参数栈地址在函数返回后仍被 DMA 读取的硬件行为。
