@@ -1,0 +1,76 @@
+menu "Motor Monitor Configuration"
+
+    config MOTOR_ADXL_SCK_GPIO
+        int "ADXL345 SPI SCK GPIO number"
+        range 0 48
+        default 12
+        help
+            GPIO number for the SPI clock line.
+
+    config MOTOR_ADXL_MOSI_GPIO
+        int "ADXL345 SPI MOSI GPIO number"
+        range 0 48
+        default 11
+        help
+            GPIO number for the SPI data out line.
+
+    config MOTOR_ADXL_MISO_GPIO
+        int "ADXL345 SPI MISO GPIO number"
+        range 0 48
+        default 13
+        help
+            GPIO number for the SPI data in line.
+
+    config MOTOR_ADXL_CS_GPIO
+        int "ADXL345 SPI CS GPIO number"
+        range 0 48
+        default 10
+        help
+            GPIO number for the SPI chip select line.
+
+    config MOTOR_ADXL_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 5000000
+        default 1000000
+        help
+            SPI bus clock frequency.
+
+    config MOTOR_ADXL_RANGE
+        int "ADXL345 full-scale range"
+        range 0 3
+        default 0
+        help
+            0=+/-2g 1=+/-4g 2=+/-8g 3=+/-16g
+
+    config MOTOR_TACH_GPIO
+        int "TCRT5000 tach GPIO number"
+        range 0 48
+        default 47
+        help
+            GPIO number for the optical tach sensor input.
+
+    config MOTOR_BLADES
+        int "Blades per revolution"
+        range 1 32
+        default 2
+        help
+            Number of blade passes counted per motor revolution.
+
+    config MOTOR_BASELINE_G
+        int "Healthy 1x vibration baseline in milli-g"
+        range 1 200
+        default 100
+        help
+            Healthy 1x vibration baseline in milli-g (100 = 0.100 g).
+            The 1x component above this value flags imbalance.
+
+    config MOTOR_FFT_SIZE
+        int "FFT size"
+        range 64 1024
+        default 256
+        help
+            FFT length. The transform is radix-2, so only power-of-two
+            sizes work; a non-power-of-two value falls back to 256
+            at runtime.
+
+endmenu
