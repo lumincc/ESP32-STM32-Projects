@@ -92,6 +92,7 @@
 | `artnet-dmx-check.py` | Python 3 + pyserial（解析 Art-Net 宇宙与 DMX512 帧） |
 | `obd-kline-check.py` | Python 3 + pyserial（解析 OBD-II K-Line PID / DTC） |
 | `uprint-check.py` | Python 3 + pyserial（解析 µprint G-code / M73 进度） |
+| `bms-can-check.py` | Python 3 + pyserial（解析 BMS CSV 行与 CAN 0x300 帧） |
 
 ## esp32-flash.sh
 
@@ -1107,6 +1108,20 @@ python3 tools/uprint-check.py --port /dev/ttyUSB0 --duration 10
 Round 46 的 `uprint` 验证用：解析 `UPRINT` 行的 G-code
 （`G0`..`G999`）与 `M73 P <值>` 进度（0..100 %），判定至少
 一行 G-code 且至少一个合理 M73 进度。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## bms-can-check.py
+
+```sh
+python3 tools/bms-can-check.py --file bms-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/bms-can-check.py --file bms-log.txt
+python3 tools/bms-can-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 47 的 `usb-bms-can` 验证用：解析 `BMS` 行的
+`voltage <值>`（0..100 V）、`current <值>`（-500..500 A）、
+`delta <值>`（0..1000 mV）与 `CAN id 0x300` 帧，判定至少
+一行合理 BMS 数据且至少一个 0x300 帧。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界

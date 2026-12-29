@@ -1631,3 +1631,34 @@ Evidence. 未运行：本机无 Round 46 目标硬件（3D 打印机 /
 microSD 未确认），未烧录任何实例固件；新脚本仅用合成文件。
 真实 G-code 流式发送与 M73 进度未实测。
 Verdict. INCONCLUSIVE
+
+## Round 47 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r47`（从 `origin/main` `f854b11` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 171. BMS CSV / CAN 0x300 缺口已补
+
+Evidence. 复核发现 `can-frame-check.py` 仅校验通用经典 CAN
+帧形状，`tools/` 无 BMS / MCP2515 / pack 电压相关脚本。新增
+`tools/bms-can-check.py`（默认 dry-run；判定 `BMS` 行 voltage
+0..100 V、current -500..500 A、delta 0..1000 mV 且至少一个
+`CAN id 0x300` 帧）。dry-run `exit:0`；合成日志 `PASS: 2 BMS
+row(s), 2 CAN 0x300 frame(s)`（exit 0）；CAN id 0x301 `FAIL`
+（exit 1）；电压 150 V `FAIL`（exit 1）；无 BMS 行 `FAIL`
+（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 172. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 86
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 173. Round 47 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 47 目标硬件（USB BMS / MCP2515
+CAN 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
+BMS CSV 读取与 CAN 0x300 转发未实测。
+Verdict. INCONCLUSIVE
