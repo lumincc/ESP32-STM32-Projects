@@ -127,3 +127,70 @@ DMA 参数（`stm32f4xx_hal_msp.c`）：DMA1 Stream2、通道 5
 | 上电初期无输出 | 样本未满 8 个 | 等待 8 次测量后打印 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证。
+
+## 深度文档（Round 48）
+
+### 原理
+
+本页复盘捕获与 DMA 的协作细节：`HAL_TIM_IC_CaptureCallback`
+按当前 PA0 电平区分边沿——读到高电平记为 `rising_capture`，
+读到低电平记为 `falling_capture` 并置 `pulse_done`。这种
+“用引脚电平判边沿”的做法依赖双边沿捕获在边沿时刻触发，
+HAL 回调执行时引脚状态尚未翻转回原态；若回调延迟超过
+脉冲宽度，判定会错位。`store_sample` 不走 HAL DMA API，
+而是直接写 `DMA1_Stream2->CR/PAR/M0AR/NDTR`：先清 EN 位
+停流，再写源/目的/长度，最后置 EN 位启动一次单 word 搬运。
+这种直写方式绕过 `dma_rx` 句柄（声明了但未使用），MSP 里
+的 `HAL_DMA_Init` 只是预置流配置，实际搬运完全由寄存器
+编程控制。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| Trig | PA1 | `GPIO_MODE_OUTPUT_PP`，10 ms 高脉冲 |
+| Echo | PA0 (`GPIO_AF1_TIM2`) | TIM2 CH1，双边沿输入捕获 |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 器件 | HC-SR04 超声波模块 | 测距 2 cm–4 m |
+
+捕获参数：`TIM_ICPOLARITY_BOTHEDGE`、`TIM_ICPSC_DIV1`、
+`ICFilter = 0`；DMA1 Stream2 通道 5、word 对齐、
+`DMA_CIRCULAR`（配置层面）。
+
+### 关键参数与调优
+
+- `DMA_CIRCULAR` 与单次搬运的矛盾：MSP 把 DMA1 Stream2
+  配为循环模式，但 `store_sample` 每次只写 `NDTR = 1`
+  并重新编程 `M0AR`，实际行为是单次搬运；循环模式在这里
+  只是配置残留。若改用 HAL 循环 DMA，应让 `M0AR` 指向
+  整个 `sample_buffer` 并让 DMA 自行回绕。
+- `dma_rx` 句柄未使用：`static DMA_HandleTypeDef dma_rx;`
+  声明后从未初始化或调用，真正的配置在 MSP 的局部
+  `dma_sample` 里。清理时应删除未用句柄或改用 HAL API
+  统一编程，避免两套配置并存。
+- 边沿判定的时序窗口：回调里 `HAL_GPIO_ReadPin` 读到的
+  是边沿触发后约几十纳秒的电平；极短脉冲（< 1 µs）下
+  判定不可靠，本例 1 µs 计数分辨率已足够 HC-SR04。
+- `falling_capture > rising_capture` 的校验：计数器自由
+  运行不回绕，正常情况下下降沿计数恒大于上升沿；校验
+  失败说明捕获错位或上一次的 `pulse_done` 残留。
+- `trigger_pulse` 清零捕获变量：每次触发前重置
+  `pulse_done` / `rising_capture` / `falling_capture`，
+  防止上一轮残留值被误判为新脉冲。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready` 后每 8 次有效测量打印一次
+`avg_mm=` 与 `avg_us=`；无回波时打印 `no echo`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 边沿判定错位 | 回调延迟超过脉冲宽度 | 缩短回调路径，检查中断优先级 |
+| 样本不更新 | DMA 直写寄存器错误 | 核对 `CR/PAR/M0AR/NDTR` 编程顺序 |
+| `falling < rising` | 捕获错位或残留值 | 检查 `trigger_pulse` 的清零逻辑 |
+| DMA 配置无效 | `dma_rx` 句柄未用 | 确认 MSP 的 `dma_sample` 已初始化 |
+| 循环模式异常 | `NDTR` 与 `M0AR` 重新编程 | 改用 HAL 循环 DMA 或保持单次搬运 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证。

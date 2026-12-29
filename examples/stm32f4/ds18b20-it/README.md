@@ -124,3 +124,67 @@ ROM 码存入 `rom_table`；随后 TIM2 每 1 s 置 `poll_pending`，
 | 读数偶发缺失 | `ow_reset` 返回 0 | 检查总线空闲电平与上拉 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 DS18B20 验证。
+
+## 深度文档（Round 48）
+
+### 原理
+
+本页深入 ROM 搜索算法：每轮 `ow_search` 从复位开始发送
+`0xF0`，随后 64 次逐位读取两个比较位——第一个是“总线上有
+器件的 bit 0”，第二个是“bit 1”。两者不同时方向唯一；
+两者都为 0 时出现分歧，`last_discrepancy` 记录本次搜索
+最后一次分歧的位置，下一轮在该位置翻转方向以遍历另一支；
+两者都为 1 时总线上无器件，返回 0。`last_family` 保存
+上一轮找到的家族码（ROM 第 8 位），当 `i < last_discrepancy`
+或家族码非零时，方向取自上一轮已找到的 ROM 码而非默认 0，
+保证单器件时第二轮立即发现无更多器件。`discrepancy_found`
+为 0 时把 `last_discrepancy` 清零，表示本轮未遇到分歧，
+下一轮从头开始并最终返回 0 结束枚举。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| 1-Wire DQ | PA0 | 输出/输入切换，`GPIO_PULLUP` |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 器件 | DS18B20 ×1–4 | 独立供电（非寄生） |
+
+ROM 搜索参数：`OW_MAX_DEVICES = 4`，`rom_table[4][8]`；
+定时器 `TIM2` 预分频 83、周期 999999（1 s）。
+
+### 关键参数与调优
+
+- `last_discrepancy` 的语义：它是“上一次搜索最后一次
+  分歧的位序号”，不是“已找到器件数”。单器件时第一轮
+  无分歧（`discrepancy_found = 0`），清零后第二轮
+  `i < 0` 永不成立、方向取 0，64 位走完返回 1 却读到
+  同一 ROM——本例靠 `while` 循环里 `device_count < 4`
+  与重复 ROM 的隐含问题，实际枚举依赖 `ow_search`
+  在无新器件时返回 0；调试多器件时应记录每轮
+  `last_discrepancy` 变化确认遍历正确。
+- 64 位遍历的位序：`rom[(i - 1) / 8]` 与 `((i - 1) % 8)`
+  把位序号映射到字节/位偏移，低位在前，与 1-Wire
+  的 LSB-first 传输一致；颠倒位序会得到错误 ROM。
+- 复位失败的兜底：`ow_reset` 无 presence 脉冲时
+  `ow_search` 直接返回 0 并清零 `last_discrepancy`，
+  避免脏状态污染下一轮枚举。
+- 枚举与轮询的分离：枚举只在上电时执行一次，`rom_table`
+  之后只读；若器件中途接入或拔出，需要重新枚举，
+  本例不做热插拔检测。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，每个器件一行 `found rom=...`，
+`devices=N`，随后每轮 `dev=` / `rom=` / `temp_x10=`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 枚举提前结束 | `last_discrepancy` 状态残留 | 重新上电枚举，检查静态变量 |
+| 重复 ROM | 方向选择逻辑错误 | 核对分歧分支的 `search_direction` |
+| 找不到第二只 | `last_family` 未保存 | 确认 `last_family = rom[0]` |
+| 复位后无器件 | presence 脉冲未检测 | 检查 PA0 上拉与供电 |
+| 枚举死循环 | `ow_search` 恒返回 1 | 检查 `i < last_discrepancy` 分支 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 DS18B20 验证。

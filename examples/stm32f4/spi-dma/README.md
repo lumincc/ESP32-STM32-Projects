@@ -122,3 +122,67 @@ SPI 参数：主模式、双线、8 位、模式 0（`SPI_POLARITY_LOW` /
 | 数据错位 | CPOL/CPHA 与从设备不匹配 | 对照器件手册改 `CLKPolarity` / `CLKPhase` |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证。
+
+## 深度文档（Round 48）
+
+### 原理
+
+本页复盘 DMA 传输的完成判定路径：`HAL_SPI_TransmitReceive_DMA`
+同时启动 TX 与 RX 两个 DMA 流，数据搬运由 DMA 引擎完成，
+SPI 外设只负责时序。两个流各自的完成中断
+（`DMA2_Stream3_IRQHandler` / `DMA2_Stream4_IRQHandler`）经
+`HAL_DMA_IRQHandler` 把事件送回 HAL，HAL 在 SPI 层面确认
+TX 与 RX 都完成后才调用 `HAL_SPI_TxRxCpltCallback` 置
+`spi_done`。因此 `spi_done` 意味着“收发都已结束”，而非
+单侧 DMA 完成——只看其中一个 DMA 流的中断标志会提前判定。
+`DMA_NORMAL` 模式下每个流传输完一次即停止，第二次传输
+必须重新调用 `HAL_SPI_TransmitReceive_DMA` 重新武装。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| SPI1 MOSI | PA7 (`GPIO_AF5_SPI1`) | DMA2 Stream3 ch3 内存→外设 |
+| SPI1 MISO | PA6 (`GPIO_AF5_SPI1`) | DMA2 Stream4 ch3 外设→内存 |
+| SPI1 SCK | PA5 (`GPIO_AF5_SPI1`) | 分频 16，模式 0 |
+| CS（软件） | PA4 | `GPIO_MODE_OUTPUT_PP`，初始高 |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 器件 | SPI 从设备 / 逻辑分析仪 | 任意响应字节即可验证 |
+
+DMA 配置（`stm32f4xx_hal_msp.c`）：字节对齐、内存自增、
+外设地址固定、`DMA_NORMAL`、优先级 HIGH、FIFO 关闭、
+`DMA_MBURST_SINGLE` / `DMA_PBURST_SINGLE`。
+
+### 关键参数与调优
+
+- FIFO 关闭与单突发：`DMA_FIFOMODE_DISABLE` 让 DMA 每个
+  请求只搬一个字节，适合 8 位数据的 SPI；若改用 16 位
+  数据宽度或突发传输，需同步调整 `PeriphDataAlignment`
+  与突发配置。
+- 优先级 HIGH：`DMA_PRIORITY_HIGH` 让 SPI 的 DMA 请求
+  优先于低优先级流；多外设共用 DMA2 时应评估仲裁冲突。
+- `spi_done` 的复用：本例只传输一次，静态初值 0 足够；
+  循环传输时必须在每次 `HAL_SPI_TransmitReceive_DMA`
+  之前清零，否则 `while (!spi_done)` 立即退出并拉高片选。
+- 片选与 DMA 的先后：拉低片选在发起 DMA 之前，拉高在
+  `spi_done` 之后；颠倒顺序会让从设备在数据未到齐时
+  采样，或在传输中途释放片选。
+- SPI 中断与 DMA 中断并存：`SPI1_IRQHandler` 处理 SPI
+  控制器事件，DMA 流中断处理搬运完成；两者都使能，
+  缺一不可——只使能 DMA 中断时 HAL 无法推进 SPI 状态机。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 等待循环不退出 | 只有单侧 DMA 完成 | 确认 `HAL_SPI_TxRxCpltCallback` 而非 DMA 标志 |
+| 第二次传输立即返回 | `spi_done` 未清零 | 每次传输前复位 `spi_done` |
+| 数据只收一半 | RX 流未武装 | 检查 `HAL_SPI_TransmitReceive_DMA` 的 RX 参数 |
+| 片选时序错乱 | 片选与 DMA 顺序颠倒 | 拉低在前、拉高在 `spi_done` 后 |
+| DMA 中断无响应 | 流中断未使能 | 检查 DMA2 Stream3/4 IRQ |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证。

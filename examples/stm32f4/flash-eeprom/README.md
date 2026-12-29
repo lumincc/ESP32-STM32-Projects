@@ -126,3 +126,72 @@ Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
 | `last_seq` 不递增 | 扫描步进错误 | 确认每条记录占 2 个 word |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证擦除/编程持久性。
+
+## 深度文档（Round 48）
+
+### 原理
+
+本页复盘 Flash 物理约束对日志设计的决定：Flash 擦除以扇区
+为单位（F4 的 Sector 11 为 128 KiB），编程以 word 为单位，
+且只能把位从 1 翻转为 0——已编程的 word 无法直接修改，
+必须整扇区擦除后重写。`eeprom_store` 因此采用追加写：
+`eeprom_find_next` 找第一个 `0xFFFFFFFF`（擦除态全 1）空位，
+写 `(seq + 1, value)` 两个 word；`eeprom_last_value` 从
+word 1 顺序扫描，遇到 `0xFFFFFFFF` 即停止并返回最后一条。
+`seq` 单调递增使“最后一条”定义明确：即使擦除/编程中断电，
+未写完的记录只会留下一个 `0xFFFFFFFF` 终止符或半条记录，
+扫描在终止符处停下，不会读到垃圾数据（半条记录的 `seq`
+已写而 `value` 未写时，`flash_word(i + 1)` 读到 `0xFFFFFFFF`，
+该值会被当作 `last_value` 返回——写入顺序 seq 先、value
+后保证了这种情况最多影响最后一条）。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 存储区 | Sector 11（0x080E0000） | 前 256 个 word，1 KiB |
+
+Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
+`FLASH_BANK_1`、`FLASH_VOLTAGE_RANGE_3`；每次操作前
+`HAL_FLASH_Unlock()`，完成后 `HAL_FLASH_Lock()`。
+
+### 关键参数与调优
+
+- 写入顺序 seq 先、value 后：`eeprom_store` 先写 `seq + 1`
+  再写 `value`，断电时最坏只丢失最后一条的 value，
+  `last_value` 读到 `0xFFFFFFFF` 而非随机数；若顺序颠倒，
+  断电可能留下无 seq 的孤值，扫描会把它误认为有效记录。
+- 满扇区擦除的数据丢失：`eeprom_find_next` 返回 0 时
+  `eeprom_store` 整扇区擦除并重写魔数，全部历史记录丢失。
+  256 条记录 × 每条 2 个 word = 512 个 word，`EEPROM_WORD_COUNT`
+  为 256 时实际只存 127 条（word 0 为魔数）；容量规划应
+  按 `EEPROM_WORD_COUNT / 2 - 1` 条计算。
+- `eeprom_init` 的魔数检查：word 0 不为 `0x45504552` 时
+  擦除重写，覆盖了“扇区从未初始化”与“魔数损坏”两种情况；
+  若固件误写 Sector 11，魔数检查会把日志恢复为空。
+- 返回值未校验：`HAL_FLASHEx_Erase` 与 `HAL_FLASH_Program`
+  的返回值均未检查，擦除失败时 `eeprom_store` 仍会尝试
+  写入，日志可能写坏；生产实现应校验返回值并在失败时
+  重试或上报错误。
+- 擦除耗时：128 KiB 扇区擦除约 100–200 ms，期间 Flash
+  访问被锁；`eeprom_store` 满扇区擦除会阻塞主循环，
+  实时场景应把擦除放到低优先级任务。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`
+（上电前保存的值），写入 12345 后 `after_store_seq=` /
+`after_store_value=12345`，最后 `flash-eeprom done`；复位后
+`last_value` 应仍为 12345。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 复位后 `last_value` 丢失 | 扇区擦除或魔数不匹配 | 检查 `eeprom_init` 与固件占用 |
+| 写入后读回错误 | 编程未完成就读取 | 检查 `HAL_FLASH_Program` 返回值 |
+| 日志突然清空 | 存储区写满触发擦除 | 满 127 条时擦除重写，属预期行为 |
+| 擦除失败 | 电压范围/解锁问题 | 核对 `FLASH_VOLTAGE_RANGE_3` 与 Unlock |
+| `last_seq` 不递增 | 扫描步进错误 | 确认每条记录占 2 个 word |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证擦除/编程持久性。
