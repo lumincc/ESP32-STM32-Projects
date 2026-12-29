@@ -2849,3 +2849,38 @@ unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 130. Round 55 new instance motor-monitor
+
+New instance `examples/esp32s3/motor-monitor` (DC motor
+vibration monitor): ADXL345 SPI mode 3 (read `0x80 | reg`,
+write `reg`, DEVID 0xE5 checked at 0x00), DATA_FORMAT
+`0x08 | range_code`, BW_RATE 0x0C (400 Hz), POWER_CTL 0x08;
+10-bit samples decoded with `>> 6` and scaled by
+`range_g / 512.0f`. A self-contained iterative radix-2 FFT
+(256 points at 400 Hz, Hann window, mean removed) finds the
+bin nearest rpm/60 Hz per axis and reports the vector
+magnitude in g as the 1x component. A TCRT5000 GPIO
+falling-edge tach counts blade passes; RPM is computed over
+a 1-second `esp_timer` window. The 1x component is compared
+against the `MOTOR_BASELINE_G` healthy baseline (milli-g,
+default 100 = 0.100 g) and flagged `IMBALANCE` above it.
+Implementation delegated to a `pstack:poteto-agent`
+subagent under the Feature playbook; parent reviewed the
+diff, ran deslop (four unreachable Kconfig-range guards
+removed, behavior unchanged), and rebuilt independently.
+Build: `source ~/esp/esp-idf/export.sh && idf.py fullclean
+&& idf.py build` in `examples/esp32s3/motor-monitor`
+succeeded with 0 `warning:` occurrences; `motor-monitor.bin`
+is 0x34530 bytes (214320). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths, no absolute lane paths). Generated
+`build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed, so hardware behaviour
+stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `motor-monitor.bin`
+0x34530 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
