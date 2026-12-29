@@ -1,0 +1,52 @@
+menu "TMAG3001 Configuration"
+
+    config TMAG3001_SDA_GPIO
+        int "I2C SDA GPIO number"
+        range 0 48
+        default 8
+        help
+            GPIO number for the I2C data line.
+
+    config TMAG3001_SCL_GPIO
+        int "I2C SCL GPIO number"
+        range 0 48
+        default 9
+        help
+            GPIO number for the I2C clock line.
+
+    config TMAG3001_I2C_FREQUENCY_HZ
+        int "I2C frequency in Hz"
+        range 100000 400000
+        default 400000
+        help
+            I2C bus clock frequency.
+
+    config TMAG3001_I2C_ADDR
+        int "TMAG3001 I2C address (7-bit, decimal)"
+        range 3 4
+        default 3
+        help
+            7-bit I2C address. 3 (0x03) with ADDR pin low, 4 (0x04) with ADDR pin high.
+
+    config TMAG3001_AVERAGING
+        int "Averaging setting"
+        range 0 3
+        default 0
+        help
+            0=1 sample, 1=4 samples, 2=16 samples, 3=64 samples.
+
+    config TMAG3001_DATA_RATE
+        int "Output data rate setting"
+        range 0 3
+        default 0
+        help
+            0=10 Hz, 1=20 Hz, 2=50 Hz, 3=100 Hz.
+
+    config TMAG3001_POLL_MS
+        int "Poll interval in ms"
+        range 50 5000
+        default 200
+        help
+            Delay between successive readings.
+
+endmenu

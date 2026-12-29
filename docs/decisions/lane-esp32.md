@@ -2771,3 +2771,42 @@ unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 128. Round 53 new instance tmag3001
+
+Evidence. New instance `examples/esp32s3/tmag3001`
+was implemented independently (reference candidate
+WilliTourt/Orbi-SpaceMouse, MIT, consulted for the
+feature shape; no code copied; single sensor only,
+no 6DOF solver). I2C master at 400 kHz (configurable
+100-400 kHz) with 7-bit address 0x03 or 0x04.
+Register access uses `i2c_master_transmit` for
+writes and `i2c_master_transmit_receive` for
+repeated-start reads. Init writes a software reset
+(0x00 = 0x80), enables the temperature sensor
+(0x00 = 0x40), then writes the measurement
+configuration (averaging and data-rate bits from
+Kconfig, continuous mode 0x03). Each poll waits
+for the data-ready bit in the status register
+(0x0A, 200 ms timeout, 5 ms checks), reads X/Y/Z
+and temperature blocks (0x02/0x04/0x06/0x08),
+and clears the ready flag by re-reading status.
+Scale: magnetic field raw * 0.0625 mT/count,
+temperature raw * 0.0625 °C. The poll loop logs
+converted values, raw counts, heading
+(atan2(y, x) normalized to [0, 360)), magnitude,
+and temperature, and warns on the saturation bit.
+Build: `source ~/esp/esp-idf/export.sh && idf.py
+build` in `examples/esp32s3/tmag3001` succeeded
+after `idf.py fullclean` with 0 `warning:`
+occurrences; `tmag3001.bin` is 0x2e1a0 bytes
+(189312). README follows
+`docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was
+flashed or observed, so hardware behaviour stays
+unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
