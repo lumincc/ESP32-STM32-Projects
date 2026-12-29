@@ -1213,3 +1213,42 @@ Evidence. 未运行：本机无 Round 33 目标模组（CH348/CH9344
 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实 8
 路回显未实测。
 Verdict. INCONCLUSIVE
+
+## Round 34 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r34`（从 `origin/main` `c3ba2c9` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 130. UART 中断回显缺口已补
+
+Evidence. 复核发现无 UART 中断回显脚本（`serial-echo-check.py`
+/ `usart-echo-check.py` 仅通用回显）。新增
+`tools/uart-echo-it-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `UART`/`USART` 的 `ECHO` 且含
+`INTERRUPT|IT|IRQ`）。dry-run `exit:0`；合成 2 回显 `PASS`
+（exit 0）；轮询回显 `FAIL`（exit 1）。首版 `USART1` 数字
+后缀未匹配已修复并复测。
+Verdict. VERIFIED
+
+### 131. SPI DMA 帧缺口已补
+
+Evidence. 复核发现无 SPI DMA 脚本（`spi-check.py` 仅通用 TX）。
+新增 `tools/spi-dma-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `SPI DMA TX|RX <字节数>`）。dry-run
+`exit:0`；合成 2 传输 `PASS … (min=8, max=16)`（exit 0）；
+普通 TX `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 132. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 70
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 133. Round 34 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 34 目标模组（UART/SPI 为
+板载），未烧录任何实例固件；两个新脚本仅用合成文件。真实
+中断回显与 DMA 传输均未实测。
+Verdict. INCONCLUSIVE

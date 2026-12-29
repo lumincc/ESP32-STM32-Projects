@@ -75,6 +75,8 @@
 | `gpio-interrupt-check.py` | Python 3 + pyserial（解析 GPIO 中断事件） |
 | `blink-check.py` | Python 3 + pyserial（解析点灯 ON/OFF） |
 | `ch348-check.py` | Python 3 + pyserial（解析 CH348 8 路 UART 回显） |
+| `uart-echo-it-check.py` | Python 3 + pyserial（解析 UART 中断回显） |
+| `spi-dma-check.py` | Python 3 + pyserial（解析 SPI DMA 传输） |
 
 ## esp32-flash.sh
 
@@ -870,6 +872,31 @@ python3 tools/ch348-check.py --port /dev/ttyUSB0 --duration 10
 
 Round 33 的 `ch348` 验证用：解析 `CH348 ECHO|RX channel <0..7>`
 行，判定至少一次 8 路回显。退出码：`0` 有回显（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## uart-echo-it-check.py
+
+```sh
+python3 tools/uart-echo-it-check.py --file echoit-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/uart-echo-it-check.py --file echoit-log.txt
+python3 tools/uart-echo-it-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 34 的 `uart-echo-it` 验证用：解析 `UART`/`USART` 的
+`ECHO` 且由 `INTERRUPT|IT|IRQ` 处理的行，判定至少一次中断
+回显。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误。
+
+## spi-dma-check.py
+
+```sh
+python3 tools/spi-dma-check.py --file dma-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/spi-dma-check.py --file dma-log.txt
+python3 tools/spi-dma-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 34 的 `spi-dma` 验证用：解析 `SPI DMA TX|RX <字节数>`
+行，判定至少一次 DMA 传输。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
