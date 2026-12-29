@@ -305,3 +305,72 @@ DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
 | 第二次收发无响应 | `DMA_NORMAL` 未重新武装 | 每次传输前清零标志并重新调用 DMA 接口 |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 句柄绑定与 16 字节接收。
+
+## 深度文档（Round 51）
+
+本页对比 DMA、阻塞与中断三种收发模型在本例的适用边界：16 字节批量用 DMA，日志用阻塞，流式接收用中断逐字节。
+
+### 原理
+
+本例同时用了两种收发模型。DMA 路径：`HAL_UART_Transmit_DMA`
+发送 `banner` 经 DMA2 Stream7（通道 4，内存到外设），
+`HAL_UART_TxCpltCallback` 置 `tx_done`；`HAL_UART_Receive_DMA`
+接收 16 字节经 DMA2 Stream5（通道 4，外设到内存），
+`HAL_UART_RxCpltCallback` 置 `rx_done`。两个 DMA 处理函数
+分别调用 `HAL_DMA_IRQHandler(uart_handle.hdmatx)` 与
+`HAL_DMA_IRQHandler(uart_handle.hdmarx)`。阻塞路径里
+`uart_write` 与 `print_hex` 用 `HAL_UART_Transmit(..., HAL_MAX_DELAY)`
+发日志，CPU 在发送期间完全占用；`main` 先等 `tx_done` 再打印
+`rx arm`，靠完成标志做屏障，避免两路抢占同一串口。
+
+中断逐字节模型在本文件里没有出现：没有 `HAL_UART_Receive_IT`，
+也没有 `USART1_IRQHandler`。该模型每收到一字节回调一次，
+处理一字节并重新武装接收，适合不定长流式输入，
+代价是每字节一次中断与一次重武装。三种模型的取舍如下：
+
+| 模型 | 本例用途 | 优势 | 代价 |
+| --- | --- | --- | --- |
+| DMA | `banner` 发送与 16 字节接收 | 批量搬运后一次完成回调 | 固定长度，需句柄绑定与完成标志 |
+| 阻塞 | `uart_write` / `print_hex` 日志 | 无中断配置，最简单 | 发送期间 CPU 被占用 |
+| 中断逐字节 | 本例未用 | 流式与不定长，字节级处理 | 每字节回调加重武装，状态机更复杂 |
+
+等待粒度决定了观察到的延迟。`while (!tx_done)` 与
+`while (!rx_done)` 每次 `HAL_Delay(10)`，粒度为 10 ms。
+`banner` 为 `"usart-dma ready\n"`，`sizeof(banner) - 1U`
+去掉结尾 `\0` 后长度为 17 字节；115200 8N1 下每字节
+约 86.8 µs，17 字节约 1.48 ms，16 字节接收约 1.39 ms。
+两次等待都小于一个轮询粒度，程序看到的是 10 ms 量化
+延迟而非传输时间。`tx_done` 与 `rx_done` 为 `volatile uint8_t`，
+只置位一次，`main` 只做一轮收发。`rx_buffer` 是文件作用域
+的 `static uint8_t rx_buffer[16]`，接收长度固定为
+`sizeof(rx_buffer)`，不足 16 字节时 `rx_done` 不置位。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存 |
+| 器件 | 终端 / 串口工具 | 发送满 16 字节触发接收完成 |
+
+### 关键参数与调优
+
+- DMA 适合固定长度批量：16 字节接收一次完成，CPU 只轮询标志。需要不定长输入时改用中断逐字节或空闲线接收，DMA 的固定长度反而是约束。
+- `HAL_Delay(10)` 轮询粒度远大于 1.4 ms 的实际传输。改成忙等或中断唤醒可消除量化延迟，但当前单轮演示不需要。
+- `sizeof(banner) - 1U` 只适用于以 `\0` 结尾的字符串常量。发送二进制数据时长度必须按实际字节数给出。
+- 两个 DMA 流均为 `DMA_NORMAL`、字节对齐、`MemInc` 使能。重复收发时每次都要先清零 `tx_done` / `rx_done` 再重新调用 DMA 接口。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16 字节后打印 `rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发送 15 字节后无 `rx[0]` | 接收长度固定为 16 字节 | 发送满 `sizeof(rx_buffer)` 字节 |
+| `banner` 多出一个空字节 | 长度误用 `sizeof(banner)` | 使用 `sizeof(banner) - 1U` |
+| 等待时间与传输时间不符 | `HAL_Delay(10)` 量化大于实际 1.4 ms | 按轮询粒度理解延迟，或改用中断唤醒 |
+| 阻塞打印与 DMA 发送冲突 | 未等 `tx_done` 就调用 `uart_write` | 保持完成标志屏障后再打印 |
+| 接收错误后永久等待 | 没有 `HAL_UART_ErrorCallback` 兜底 | 增加错误回调置位 `rx_done` |
+
+硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 与阻塞的屏障时序及 10 ms 轮询量化。

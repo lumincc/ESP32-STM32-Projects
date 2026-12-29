@@ -315,3 +315,71 @@ DMA 流中断优先级均为 2。
 | 永久等待 `spi_done` | 传输错误无错误回调兜底 | 增加 `HAL_SPI_ErrorCallback` 置位 `spi_done` |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证 DMA 缓冲区生命周期。
+
+## 深度文档（Round 51）
+
+本页复盘中断优先级与 DMA 仲裁：三个中断同为优先级 2，
+DMA 完成路径与 SPI1 中断分工不同，SysTick 优先级最低。
+
+### 原理
+
+`HAL_SPI_MspInit` 把 DMA2 Stream3（通道 3，
+`DMA_MEMORY_TO_PERIPH`）与 DMA2 Stream4（通道 3，
+`DMA_PERIPH_TO_MEMORY`）都设为 `DMA_PRIORITY_HIGH`、
+`DMA_NORMAL`，并对三个 IRQ 全部调用
+`HAL_NVIC_SetPriority(..., 2U, 0U)`。抢占与子优先级
+完全相同，代码没有区分，同优先级时由 NVIC 按向量号
+裁决；两个 DMA 流同为 `DMA_PRIORITY_HIGH`，全双工时
+SPI 同时请求收发两路，DMA2 仲裁器按硬件规则服务。
+实际只有 4 字节，仲裁差异在当前规模下不可见。
+
+`SPI1_IRQHandler` 只调用 `HAL_SPI_IRQHandler`；两个
+DMA 处理函数分别调用 `HAL_DMA_IRQHandler(spi_handle.hdmatx)`
+与 `HAL_DMA_IRQHandler(spi_handle.hdmarx)`。`spi_done`
+只在 `HAL_SPI_TxRxCpltCallback` 里置位，即 DMA 完成
+路径触发回调，SPI1 中断本身不置完成标志，DMA 模式下
+主要承担错误处理。本例没有 USART2 中断：`uart_init`
+未使能 `USART2_IRQn`，文件里也没有 `USART2_IRQHandler`。
+`uart_write` 与 `print_hex` 用 `HAL_UART_Transmit(..., HAL_MAX_DELAY)`
+阻塞发送，只在传输启动前与 `spi_done` 轮询之后调用。
+共享的 `stm32f4xx_hal_conf.h` 里 `TICK_INT_PRIORITY`
+为 `0x0F`，数值越大优先级越低，优先级 2 的中断会抢占
+SysTick；抢占只拉长 `uwTick` 推进，`HAL_Delay(10)`
+轮询仍能工作。`DMA_NORMAL` 传输完即停，第二次传输
+须重新调用 `HAL_SPI_TransmitReceive_DMA` 并先清零 `spi_done`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 片选 CS | 软件控制，推挽，上拉，空闲高电平 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1，阻塞收发 |
+| DMA2 Stream3 / 4 | SPI1 TX / RX | 通道 3，优先级均为 2 |
+| SPI1_IRQn | SPI1 中断 | 优先级 2，子优先级 0 |
+
+### 关键参数与调优
+
+- 三个中断同为优先级 2：改其中一个会改变错误处理与
+  完成回调的相对时序，需要连带复核 `spi_done` 的置位路径。
+- 预分频 `SPI_BAUDRATEPRESCALER_16`，84 MHz 下约 5.25 MHz，
+  4 字节约 6 µs，远小于 10 ms 轮询粒度。
+- 两个 DMA 流同为 `DMA_PRIORITY_HIGH`，字节对齐、`MemInc`
+  使能、`PeriphInc` 关闭；FIFO 关闭时每字节都经 DMA 请求。
+- `spi_done` 为 `volatile uint8_t`，只置位一次，`main` 只做
+  一次传输。复用时每次传输前必须清零。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`；
+`rx[0]` 的值取决于从设备应答。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久等待 `spi_done` | DMA 流中断未使能或 `hdmatx` / `hdmarx` 绑定错误 | 检查两个 Stream 的 IRQ 使能与 MSP 绑定 |
+| 传输完成但无 `rx` 数据 | 把 SPI1 中断路径当作完成判定 | 确认 `spi_done` 只由 `HAL_SPI_TxRxCpltCallback` 置位 |
+| `HAL_Delay` 看似停滞 | 优先级 2 中断抢占 SysTick，延时被拉长 | 区分抢占拉长与真正卡死，检查中断是否返回 |
+| 第二次传输无响应 | `DMA_NORMAL` 未重新武装或 `spi_done` 未清零 | 每次传输前清零标志并重新调用 DMA 接口 |
+| 打印与传输数据冲突 | 误以为 UART 有中断保护 | 本例 UART 为阻塞发送，只在传输前后调用 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证三中断同优先级下的仲裁与 SysTick 抢占。
