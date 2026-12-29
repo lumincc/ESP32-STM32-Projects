@@ -1,0 +1,31 @@
+menu "OBD-II K-Line Configuration"
+
+    config OBD_KLINE_TX_GPIO
+        int "K-Line TX GPIO"
+        range 0 48
+        default 17
+        help
+            UART1 TX pin driving the K-Line (via transceiver).
+
+    config OBD_KLINE_RX_GPIO
+        int "K-Line RX GPIO"
+        range 0 48
+        default 16
+        help
+            UART1 RX pin reading the K-Line (via transceiver).
+
+    config OBD_KLINE_TARGET
+        int "K-Line target address"
+        range 0 255
+        default 110
+        help
+            Tester target address used in KWP2000 frames.
+
+    config OBD_KLINE_RESPONSE_TIMEOUT_MS
+        int "Response timeout in ms"
+        range 200 5000
+        default 2000
+        help
+            Maximum wait for an ECU response frame.
+
+endmenu

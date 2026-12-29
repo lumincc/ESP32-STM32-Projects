@@ -2348,3 +2348,35 @@ hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 117. Round 45 new instance obd-kline
+
+Evidence. New instance `examples/esp32s3/obd-kline`
+was implemented independently (reference candidate
+erdemerciyas/K-line-Ecu, MIT, consulted only for the
+feature shape; no code copied; no round display or
+L9637D binding). UART1 at 10400 baud 8N1 speaks
+ISO 14230-4 KWP2000 frames (format 0x68, length byte
+len|0xF0, XOR checksum). Fast init pulses the line
+low/high 25 ms via `uart_set_line_inverse`, then
+StartCommunication (PID 0x81, data 0x00). Slow init
+bit-bangs the 5-baud address 0x33 on the TX pin at
+200 ms per bit (LSB first), restores the UART pin,
+waits for 0x55 sync, reads two keywords, sends the
+complement 0xCC, then StartCommunication. Console
+commands `init`, `pid` (mode 01 decoders for RPM,
+speed, coolant, MAF, throttle, load, MAP, O2),
+`dtc` (mode 03, P/C/B/U decode), and `live` polling
+run on USB-Serial-JTAG. Build: `source ~/esp/esp-idf/
+export.sh && idf.py build` in
+`examples/esp32s3/obd-kline` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`obd-kline.bin` is 0x3f1f0 bytes (258544). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths).
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
