@@ -1110,3 +1110,39 @@ Evidence. 未运行：本机无 Round 30 目标模组（AM2320 未确认；
 PWM 为板载），未烧录任何实例固件；新脚本仅用合成文件。
 真实温湿度与 PWM 占空比均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 31 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r31`（从 `origin/main` `68ace23` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 119. WS0010 字符缺口已补
+
+Evidence. 复核发现无 WS0010 专用脚本（`lcd-check.py` 仅通用
+LCD）。新增 `tools/ws0010-check.py`（默认 dry-run；`--file`
+离线、`--port` 实时，判定 `WS0010`/`OLED` 可打印行）。
+dry-run `exit:0`；合成 2 行 `PASS`（exit 0）；无行 `FAIL`
+（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 120. 定时器已覆盖
+
+Evidence. 复核确认 `timer-check.py`（Round 22）已支持定时器
+周期/计数。复核合成 `TIMER count 20 / period 2000` 得
+`PASS: 2 TIMER report(s) … (min=20, max=2000)`（exit 0），
+无新增脚本。
+Verdict. VERIFIED
+
+### 121. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 65
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 122. Round 31 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 31 目标模组（WS0010/RS0010
+16×2 OLED 未确认；定时器为板载），未烧录任何实例固件；新
+脚本仅用合成文件。真实字符与定时器均未实测。
+Verdict. INCONCLUSIVE

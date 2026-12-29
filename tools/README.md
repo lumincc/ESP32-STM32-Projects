@@ -71,6 +71,7 @@
 | `spi-check.py` | Python 3 + pyserial（解析 SPI 发送字节数） |
 | `i2c-check.py` | Python 3 + pyserial（解析 I2C 传输地址） |
 | `am2320-check.py` | Python 3 + pyserial（解析 AM2320 温湿度） |
+| `ws0010-check.py` | Python 3 + pyserial（解析 WS0010/OLED 字符行） |
 
 ## esp32-flash.sh
 
@@ -818,6 +819,18 @@ python3 tools/am2320-check.py --port /dev/ttyUSB0 --duration 10
 Round 30 的 `am2320` 验证用：解析 `AM2320 temp|hum` 温度/
 湿度对，判定温度在 -40..85 °C、湿度在 0..100%。退出码：`0`
 有合理读数（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## ws0010-check.py
+
+```sh
+python3 tools/ws0010-check.py --file ws0010-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ws0010-check.py --file ws0010-log.txt
+python3 tools/ws0010-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 31 的 `ws0010` 验证用：解析 `WS0010`/`OLED` 行的可打印
+`char|text|line` 内容，判定至少一行。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
