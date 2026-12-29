@@ -105,6 +105,8 @@
 | `ax25-check.py` | Python 3 + pyserial（解析 AX.25 / APRS 数据包 src/dst 呼号与信息域） |
 | `motor-monitor-check.py` | Python 3 + pyserial（解析电机振动 FFT 报告：RPM、每转一次分量、基线与健康判定） |
 | `cinema-3d-check.py` | Python 3 + pyserial（解析 ILI9341 3D 渲染帧率、分辨率与帧时间） |
+| `elv1-check.py` | Python 3 + pyserial（解析 ELV1 电表 telegram：OBIS、值与校验和） |
+| `f429-mnist-check.py` | Python 3 + pyserial（解析 STM32F429 MNIST 推理报告：数字、置信度与延迟） |
 
 ## esp32-flash.sh
 
@@ -1295,6 +1297,36 @@ Round 56 的 `cinema-3d` 验证用：解析 `CINEMA-3D` /
 `ILI9341` / `RENDER` 行的帧率（fps 0..120）、输出分辨率
 （1..4096×1..4096）与帧时间（frame_ms 0..1000，可选），
 支持 `fps=`/`resolution=`/`frame_ms=` 形式与位置形式；判定
+至少一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
+
+## elv1-check.py
+
+```sh
+python3 tools/elv1-check.py --file elv1-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-check.py --file elv1-log.txt
+python3 tools/elv1-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 57 的 `elv1-decode` 验证用：解析 `ELV1` / `TELEGRAM`
+行的 OBIS 代码（4..6 组点分数字、可选 `(kWh)` 等单位后缀）、
+非空值与校验和标记（ok / pass / valid）；坏校验和、截断帧、
+畸形 OBIS 不计入。支持 `obis=`/`value=`/`checksum=` 形式与
+位置形式。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误。
+
+## f429-mnist-check.py
+
+```sh
+python3 tools/f429-mnist-check.py --file mnist-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/f429-mnist-check.py --file mnist-log.txt
+python3 tools/f429-mnist-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 57 的 `f429-mnist` 验证用：解析 `MNIST` /
+`F429-MNIST` / `INFERENCE` 行的数字（整数 0..9）、置信度
+（0..1）与推理延迟（latency_ms 0..10000，可选），支持
+`digit=`/`confidence=`/`latency_ms=` 形式与位置形式；判定
 至少一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
 
