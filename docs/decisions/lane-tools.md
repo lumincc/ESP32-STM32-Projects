@@ -2044,3 +2044,43 @@ telegram 串口与 STM32F429 MNIST 推理未确认），未烧录任
 何实例固件；新脚本仅用合成文件。真实 telegram 解码与
 推理未实测。
 Verdict. INCONCLUSIVE
+
+## Round 58 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r58`（从 `origin/main` `cdfa7aa` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 58
+wifi-nat-dns check](bdecc79e-5624-43b2-bc92-c1d2216193bf)`），
+父 chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复
+核与补缺口，未烧录、未对板子做写操作。
+
+### 205. Wi-Fi NAT / DNS relay 缺口已补
+
+Evidence. 复核发现 `tools/` 无 nat / dns / subnet / router
+相关脚本（仅有 destination、terminate 误命中）。新增
+`tools/wifi-nat-dns-check.py`（默认 dry-run；判定
+`WIFI-NAT-DNS` / `NAT-DNS` / `DNS-RELAY` / `AP-NAT` 行的
+合法 CIDR 子网、NAT 启用与 DNS 上游 IPv4 及端口 1..65535
+（缺省 53），支持 `subnet=`/`nat=`/`dns_upstream=`/
+`dns_port=` 与位置形式）。dry-run `exit:0`；合成日志
+`PASS: 4 wifi-nat-dns report(s)`（exit 0）；八位组 256、
+前缀 /33、缺斜杠、nat off、缺 DNS 上游、端口 0 / 70000
+均 `FAIL`（exit 1）；缺失文件、无 `--port`/`--file`、不存
+在端口 `ERROR`（exit 2）。父 chat 独立复测全部路径与结果
+一致。
+Verdict. VERIFIED
+
+### 206. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 101 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 207. Round 58 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 58 目标硬件（Wi-Fi NAT /
+DNS relay 串口未确认），未烧录任何实例固件；新脚本仅用
+合成文件。真实 NAT 转发与 DNS 中继未实测。
+Verdict. INCONCLUSIVE
