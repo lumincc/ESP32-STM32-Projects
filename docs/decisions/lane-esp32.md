@@ -2184,3 +2184,35 @@ hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 112. Round 40 new instance iperf3-client
+
+Evidence. New instance `examples/esp32s3/iperf3-client`
+was implemented independently (reference candidate
+gitarzysta/iperf3-esp32, MIT, consulted only for the
+feature shape and protocol summary; no code copied).
+ESP-IDF 5.5.6 ships only an iperf 2.x example
+(`espressif/iperf-cmd`), so the iperf3 client protocol was
+implemented directly: cookie exchange, 4-byte little-endian
+protocol version, JSON parameter send, state machine
+(4 TEST_STARTED, 3 EXCHANGE_TEST_RESULTS, 5
+EXCHANGE_RESULTS, 8 DONE, 7 ERROR), per-stream cookie
+association, and `IPERF_DONE` shutdown. TCP forward and
+reverse (`-R`) with up to 8 parallel stream tasks; forward
+streams share one block buffer (default 128 KiB) to keep
+internal heap bounded. Console runs on USB-Serial-JTAG via
+`esp_console_new_repl_usb_serial_jtag` with
+`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`. Wi-Fi joins from
+Kconfig SSID/password. Build: `source ~/esp/esp-idf/
+export.sh && idf.py build` in
+`examples/esp32s3/iperf3-client` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`iperf3-client.bin` is 0xc2d30 bytes (798000). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths).
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
