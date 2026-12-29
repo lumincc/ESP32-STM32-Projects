@@ -1319,3 +1319,32 @@ Evidence. 未运行：本机无 Round 36 目标模组（USB numpad 矩阵
 与 WS2812B 未确认），未烧录任何实例固件；新脚本仅用合成
 文件。真实 HID 报告未实测。
 Verdict. INCONCLUSIVE
+
+## Round 37 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r37`（从 `origin/main` `487902c` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 141. DS18B20 多传感器 ROM 缺口已补
+
+Evidence. 复核发现 `ds18b20-check.py`（Round 15）仅单传感器
+温度。新增 `tools/ds18b20-multi-check.py`（默认 dry-run；
+`--file` 离线、`--port` 实时，判定 `DS18B20 ROM <28…>`
+至少 2 个且温度在 -40..85 °C）。dry-run `exit:0`；合成 2
+传感器 `PASS`（exit 0）；仅 1 个 `FAIL`（exit 1）；温度
+100 °C `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 142. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 74
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 143. Round 37 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 37 目标模组（多路 DS18B20
+未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
+ROM 搜索与温度未实测。
+Verdict. INCONCLUSIVE

@@ -80,6 +80,7 @@
 | `pn532-check.py` | Python 3 + pyserial（解析 PN532 卡 UID） |
 | `usart-dma-check.py` | Python 3 + pyserial（解析 USART DMA 传输） |
 | `usb-numpad-check.py` | Python 3 + pyserial（解析 USB numpad HID 键） |
+| `ds18b20-multi-check.py` | Python 3 + pyserial（解析多传感器 DS18B20 ROM） |
 
 ## esp32-flash.sh
 
@@ -937,6 +938,18 @@ python3 tools/usb-numpad-check.py --port /dev/ttyUSB0 --duration 10
 Round 36 的 `usb-numpad` 验证用：解析 `NUMPAD`/`HID` 行的
 `key <码>`，判定至少一次键报告。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## ds18b20-multi-check.py
+
+```sh
+python3 tools/ds18b20-multi-check.py --file ds-multi-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ds18b20-multi-check.py --file ds-multi-log.txt
+python3 tools/ds18b20-multi-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 37 的 `ds18b20-it` 验证用：解析 `DS18B20 ROM <28…>`
+行，判定至少 2 个不同传感器且温度在 -40..85 °C。退出码：
+`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
