@@ -2918,3 +2918,41 @@ Evidence. Build exit 0 with 0 warnings; `cinema-3d.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 132. Round 57 new instance elv1-decode
+
+New instance `examples/esp32s3/elv1-decode` (ELV1 smart-meter
+telegram decoder core): UART1 input (TX GPIO 17, RX GPIO 16,
+9600 baud), a byte-wise parser state machine (WAIT_START,
+LENGTH, TRANSPORT, START_BYTE, BODY, END_BYTE, CRC, END_SEQ)
+for SML frames (4 x 0x1B start, little-endian length,
+transport divisor 0x01 0x01, start byte 0x76, end byte 0x0A,
+4 x 0x1B end), CRC-16/CCITT (poly 0x1021, init 0x0000,
+non-reflected) over the start sequence through the end byte,
+and TLV decoding of get_list_response value lists into OBIS
+registers with scaler/unit conversion. A boot self-test feeds
+a synthetic frame through the parser and logs PASS/FAIL.
+Upstream verification by the parent: no ELV1-specific
+permissively licensed source exists (GitHub search hits were
+unrelated); the frame shape was grounded in pysml (MPL-2.0)
+and goSML (Apache-2.0). The protocol core is an independent
+first-principles implementation; the ELV1 evaluation stays
+INCONCLUSIVE. Implementation delegated to a
+`pstack:poteto-agent` subagent under the Feature playbook;
+parent reviewed the diff, ran deslop (two unreachable guards
+removed, behaviour unchanged), and rebuilt independently.
+Build: `source ~/esp/esp-idf/export.sh && idf.py fullclean
+&& idf.py build` in `examples/esp32s3/elv1-decode`
+succeeded with 0 `warning:` occurrences; `elv1-decode.bin`
+is 0x323f0 bytes (205776). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths, no absolute lane paths). Generated
+`build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed, so hardware behaviour
+stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-decode.bin`
+0x323f0 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE. ELV1 protocol evaluation INCONCLUSIVE.
