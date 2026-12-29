@@ -74,3 +74,57 @@ was not confirmed and flashing/reading were not run.
 - `no device`: I2C3 pins not wired, module absent, or address mismatch.
 - `chip_id` not 0x10: wrong module or bus fault.
 - `raw fail`: register write rejected; check 0x1C write status.
+
+## 深度文档（Round 33）
+
+### 原理与数据流
+
+The firmware is a single-shot probe, not a continuous logger. It
+initializes I2C3, then performs three transactions in order:
+(1) read register 0x00 (chip ID, expected 0x10) to prove the
+device exists on the bus; (2) write operating mode 0x13 to
+register 0x1C to select the forced/ultra-low-power measurement
+mode; (3) read 6 raw bytes at register 0x04 (pressure x3,
+temperature x3, little-endian signed 24-bit). Each transaction
+uses `HAL_I2C_Mem_Read`/`HAL_I2C_Mem_Write` with a 100 ms
+timeout and a status check before printing. No calibration
+coefficients (registers 0x30-0x3F) are read, so raw values are
+not converted to pascals or degrees Celsius — the instance
+verifies bus access and register response only.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| I2C3 SCL | PA8 | `GPIO_AF4_I2C3` | pull-up, 100 kHz |
+| I2C3 SDA | PB4 | `GPIO_AF4_I2C3` | pull-up, 7-bit address 0x76 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+| Device | BMP388 | I2C | chip ID register 0x00, mode register 0x1C, data register 0x04 |
+
+### 关键参数与调优
+
+- Bus: 100 kHz (safe for a 3.3 V pull-up module; raise only
+  with verified pull-up strength and module timing).
+- Address: 7-bit 0x76 (bus address 0xEC); if the module variant
+  uses a different ADDR pin state, re-verify the address first.
+- Mode byte 0x13: select before the data read; a stale mode
+  means the 6-byte read returns previous conversion data.
+- Timeout 100 ms per transaction: shorten only on a fast,
+  verified bus; keep it for marginal wiring.
+- To get physical units, add calibration reads (0x30-0x3F) and
+  the datasheet compensation formulas — out of scope for this
+  probe build.
+
+### 预期输出与故障排查
+
+- Expected: `bmp388 start`, `chip_id=0x10`, `raw ok` (6 bytes
+  printed as raw values).
+- `no device` at the chip-ID read: SDA/SCL swapped, pull-ups
+  missing, module absent, or wrong address — check wiring first.
+- `chip_id` not 0x10 but a read succeeded: wrong sensor type on
+  the bus (e.g. another I2C part answering at 0x76).
+- `raw fail` after a good chip ID: mode write rejected — retry
+  the 0x1C write and confirm its status before reading 0x04.
+- Raw bytes all zero or repeated: mode not selected or sensor
+  not converting; wait between write and read.
