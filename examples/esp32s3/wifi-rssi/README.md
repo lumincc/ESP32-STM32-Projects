@@ -86,6 +86,32 @@ STA 只做扫描不连接。扫描任务用 `esp_wifi_scan_start` /
   时 `continue`，`read` 返回值被忽略，
   页面以 `write` 两次发送。
 
+### 初始化与页面语义与边界
+
+- `app_main` 先初始化 NVS、netif 与
+  事件循环，再初始化 WiFi、创建
+  AP 与 STA netif；`esp_wifi_set_mode`
+  用 `WIFI_MODE_APSTA`，`wifi_cfg`
+  只填 AP 字段（SSID、密码、频道、
+  `WPA2_PSK`），然后 `esp_wifi_start`。
+  每步均用 `ESP_ERROR_CHECK`。
+- `calibrate` 的 `elapsed` 按
+  `CALIB_SAMPLE_MS`（1000）累加，
+  与实际扫描耗时无关；`sum_rssi` 以
+  整数累加，`avg_rssi` 以 `samples`
+  除，`samples == 0` 时跳过标定。
+  `d > 1.0f` 才拟合 `path_loss_n`，
+  钳制 1.5–6.0；`d <= 1` 时仍打印
+  `Calibration done`。
+- `http_server_task` 的 `header` 为
+  128 字节，`Content-Length` 取
+  `off`；页面 `snprintf` 每次受
+  `sizeof(page) - off` 限制，行循环
+  受 `off < sizeof(page) - 200` 限制。
+  `scan_task` 与 `http_server_task`
+  共用全局 `ap_list`/`ap_count`，
+  无任何同步。
+
 ## 接线
 
 不需要外部器件。热点 SSID 默认 `lane-esp32-rssi`，密码默认

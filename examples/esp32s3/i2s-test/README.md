@@ -71,6 +71,30 @@ WS 共享。采样率默认 16000 Hz、16 bit、单声道、MSB。
   `BUFF_SIZE` 2048 字节的其余内容未初始化，
   但每次写满 2048 字节。
 
+### 初始化与循环语义与边界
+
+- `init_duplex` 先 `i2s_new_channel`
+  取得 `tx_chan`/`rx_chan`，再以同一
+  `std_cfg` 初始化两个通道，最后
+  依次 `i2s_channel_enable`；`invert_flags`
+  中 `bclk_inv`/`ws_inv` 均为 false。
+  `app_main` 的日志打印在 `init_duplex`
+  之后，顺序固定。
+- `w_bytes` 与 `r_bytes` 每次写/读
+  都重新赋值；自验证循环的 `vTaskDelay`
+  为 10 ms，读成功但 `r_bytes < 8` 时
+  `frames` 不递增。后续循环的
+  `vTaskDelay` 为 200 ms，读成功后
+  以 `r_bytes >= 2` 决定是否取首样本，
+  否则记 0；写失败均用
+  `ESP_ERROR_CHECK` 中止。
+- `test_pattern[256]` 的乘积
+  `i * 257` 在 `i` 较大时超过 32767，
+  `(int16_t)` 截断为负值；`memcpy`
+  只把前 512 字节写入 `w_buf`，
+  但每轮 `i2s_channel_write` 写满
+  `BUFF_SIZE`（2048）字节。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

@@ -78,6 +78,34 @@ UART1 以 9600 baud 读取模块输出。`uart_task`（核心 0）
   日志；`parse_nmea` 只用 `strncmp` 与
   `strstr`，不校验校验和、不解析坐标。
 
+### 配置与边界语义
+
+- `uart_config` 的 `data_bits` 为
+  `UART_DATA_8_BITS`、`parity` 为
+  `UART_PARITY_DISABLE`、`stop_bits` 为
+  `UART_STOP_BITS_1`、`flow_ctrl` 为
+  `UART_HW_FLOWCTRL_DISABLE`、
+  `source_clk` 为 `UART_SCLK_DEFAULT`；
+  `uart_set_pin` 的发送与接收引脚
+  分别取 `CONFIG_GNSS_TX_GPIO` 与
+  `CONFIG_GNSS_RX_GPIO`，其余两个
+  引脚为 `UART_PIN_NO_CHANGE`。
+- `uart_task` 的 `line[BUF_SIZE]`
+  预置零值；`$` 时 `line[0] = '$'`、
+  `idx = 1`；`\\r` 或 `\\n` 在
+  `idx > 1` 时补 `\\0` 后调用
+  `parse_nmea`。`pps_task` 的
+  `pps_count` 为静态全局变量，
+  `last` 初值 `false`，`vTaskDelay`
+  10 ms；`pps_count` 在上升沿递增
+  并打印 `PPS #`。
+- `parse_nmea` 的 `strncmp(line, "$GP", 3)`
+  与 `strncmp(line, "$G", 2)` 双重
+  前缀检查；`strstr` 匹配 `RMC`、
+  `GGA`、`GSA` 后直接打印整行，
+  其余句子不打印。`UBX_SYNC_1` 与
+  `UBX_SYNC_2` 仅出现在启动日志。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

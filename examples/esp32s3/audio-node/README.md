@@ -74,6 +74,33 @@ MQTT 为可选，当前实现只做 UDP。
   `app_main` 的 `xSemaphoreTake` 上限
   30000 ms，超时后直接返回。
 
+### 初始化与连接语义与边界
+
+- `app_main` 先初始化 NVS、netif 与
+  事件循环，再建二进制信号量
+  `ip_sem`、初始化 WiFi、创建 STA
+  netif，并注册 `WIFI_EVENT` 与
+  `IP_EVENT` 的 `ESP_EVENT_ANY_ID`
+  处理；每步均用 `ESP_ERROR_CHECK`。
+  `wifi_cfg` 仅填 AP 字段（SSID、
+  密码、频道 1、`WPA2_PSK`），
+  然后 `esp_wifi_set_mode` 与
+  `esp_wifi_set_config`、`esp_wifi_connect`。
+- `audio_task` 先建 UDP 套接字，
+  失败直接返回；`inet_pton` 返回值
+  未检查。`peer` 的 `sin_family`
+  为 `AF_INET`，`sin_port` 用
+  `htons(CONFIG_AUDIO_NODE_UDP_PORT)`。
+  `frame[FRAME_BYTES]` 未初始化，
+  读成功后以 `got` 字节发送与播放。
+- `init_i2s` 与 `i2s-test` 共用
+  `I2S_CHANNEL_DEFAULT_CONFIG` 与
+  `I2S_STD_MSB_SLOT_DEFAULT_CONFIG`
+  结构；`invert_flags` 的 `bclk_inv`
+  与 `ws_inv` 均为 false。`xTaskCreate`
+  在 `init_i2s` 之后执行，日志打印
+  在任务创建之后。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
