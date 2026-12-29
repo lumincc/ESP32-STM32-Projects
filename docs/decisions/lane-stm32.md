@@ -939,3 +939,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No WS0010 OLED, LED, button, UART terminal, or SPI slave hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 47 — documentation deepening batch (twelfth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r47` cut from `origin/main` `f854b11` (Merge PR #126). This round is documentation only: a deep-doc page `## 深度文档（Round 47）` was appended to each of ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, sds011, and uart-echo-it README.md, written from the actual `main.c` implementations (1-Wire ROM search with busy-wait timing, TIM2 input capture with DMA ring buffer, USART1 DMA transmit/receive, Sector 11 append-only word log, SDS011 10-byte frame parsing, and a state-machine re-read of the uart-echo-it tx_busy/pending_byte design). No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 47)
+
+Evidence. No flash or reset command was run. No DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

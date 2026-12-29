@@ -109,3 +109,59 @@ UART 参数：115200、8 数据位、1 停止位、无校验、
 | 无回显 | 中断未使能 | 检查 USART1 IRQ 与回调 |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证回显。
+
+## 深度文档（Round 47）
+
+### 原理
+
+本页从状态机角度复盘 `uart-echo-it` 的收发时序：接收回调
+`HAL_UART_RxCpltCallback` 把 `rx_byte` 存入 `pending_byte`、
+`echo_count++`，再经 `start_echo()` 发起 `HAL_UART_Transmit_IT`；
+`HAL_UART_TxCpltCallback` 清 `tx_busy`，若 `echo_count > 0`
+则再次调用 `start_echo()`。整个回显是一个两状态机：
+`tx_busy = 0` 时接收回调直接发送，`tx_busy = 1` 时接收回调
+只更新 `pending_byte`，发送完成回调负责补发。接收与发送
+各自独立武装，互不阻塞——这是它与阻塞式 `usart` 在时序上
+的根本区别。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| USART1 TX | PA9 (`GPIO_AF7_USART1`) | `GPIO_MODE_AF_PP` |
+| USART1 RX | PA10 (`GPIO_AF7_USART1`) | 同上 |
+| 器件 | USB-UART / ST-LINK VCP | 115200 8N1 |
+
+UART 参数：115200、8 数据位、1 停止位、无校验、
+`UART_HWCONTROL_NONE`，`HAL_NVIC_SetPriority(USART1_IRQn, 2U, 0U)`。
+
+### 关键参数与调优
+
+- `echo_count` 的补发条件是 `> 0` 而非“有待发字节”：
+  它只增不减，第一次接收后永远为真，`HAL_UART_TxCpltCallback`
+  每次发送完成都会尝试 `start_echo()`。当 `pending_byte`
+  未被新字节更新时，这会重复回显同一字节——演示够用，
+  严格实现应改为“待发队列非空”判断。
+- 单槽 `pending_byte` 的时序窗口：115200 下发送一个字节
+  约 87 µs，接收中断的抖动通常赶不上覆盖；但终端连发
+  两个字节间隔小于 87 µs 时，第二个字节会覆盖尚未发送
+  的第一个。改环形缓冲队列可消除此问题。
+- `tx_busy` 与 `pending_byte` 都是 `volatile`：中断回调
+  间共享，`volatile` 防止编译器把标志缓存到寄存器。
+- 接收回调末尾重新武装 `HAL_UART_Receive_IT`：这是
+  “只回显第一个字节”故障的唯一根源，调试时先查这里。
+
+### 预期输出与故障排查
+
+预期输出：`uart-echo-it ready` 后，终端发送的每个字节
+原样返回，低速输入下无重复、无丢失。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 同一字节重复回显 | `echo_count > 0` 补发条件过宽 | 改为队列非空判断 |
+| 连发时丢字节 | 单槽 `pending_byte` 覆盖 | 改环形缓冲队列 |
+| 只回显第一个字节 | 接收未重新武装 | 确认接收回调末尾 `HAL_UART_Receive_IT` |
+| 无回显 | 中断未使能 | 检查 USART1 IRQ 与回调 |
+| 回显滞后 | 发送中断优先级低 | 提高 USART1 中断优先级 |
+
+硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证回显。
