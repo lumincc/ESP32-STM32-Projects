@@ -74,6 +74,7 @@
 | `ws0010-check.py` | Python 3 + pyserial（解析 WS0010/OLED 字符行） |
 | `gpio-interrupt-check.py` | Python 3 + pyserial（解析 GPIO 中断事件） |
 | `blink-check.py` | Python 3 + pyserial（解析点灯 ON/OFF） |
+| `ch348-check.py` | Python 3 + pyserial（解析 CH348 8 路 UART 回显） |
 
 ## esp32-flash.sh
 
@@ -858,6 +859,18 @@ Round 32 的 `blink` 验证用：解析 `BLINK`/`LED` 的 `ON|OFF`
 状态行，判定至少一次状态（同时出现 ON 与 OFF 时报告完整
 切换）。退出码：`0` 有状态（PASS）、`1` 无（FAIL）、`2`
 端口 / 文件错误。
+
+## ch348-check.py
+
+```sh
+python3 tools/ch348-check.py --file ch348-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ch348-check.py --file ch348-log.txt
+python3 tools/ch348-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 33 的 `ch348` 验证用：解析 `CH348 ECHO|RX channel <0..7>`
+行，判定至少一次 8 路回显。退出码：`0` 有回显（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
