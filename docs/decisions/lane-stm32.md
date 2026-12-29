@@ -879,3 +879,15 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — SDS011 availability wa
 
 Evidence. No flash or reset command was run. No SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 42 — documentation deepening batch (seventh round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r42` cut from `origin/main` `ef352bf` (Merge PR #111). This round is documentation only: a first deep-doc page `## 深度文档（Round 42）` was appended to each of stepper, fan, esp8266, beep, infrared, and water README.md (none had prior deep-doc pages), written from the actual `main.c` implementations. No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 42)
+
+Evidence. No flash or reset command was run. No stepper, fan, ESP8266, buzzer, IR receiver, or water-level hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

@@ -53,3 +53,59 @@ buzzer wired to PA5 (and optionally PA1) and listen for the
 
 Build VERIFIED (Round 20). Hardware INCONCLUSIVE — buzzer
 availability was not confirmed and flashing/sound were not run.
+
+## 深度文档（Round 42）
+
+### 原理与数据流
+
+Two independent outputs drive the buzzer. PA5 is a plain
+push-pull GPIO toggled every 500 ms by the main loop
+(`beep on` / `beep off` prints bracket each half-period).
+PA1 is a 5 kHz PWM output (TIM2 CH2, `GPIO_AF1_TIM2`,
+prescaler 83 = 1 MHz tick, period 199 = 5 kHz, PWM1,
+pulse 100 = about 50% duty) that runs continuously once
+started — it is not gated by the GPIO toggle. The
+intended use is a passive buzzer on PA1 (tone) plus a
+GPIO indicator on PA5, but the code drives both
+simultaneously, so the buzzer sounds while PA5 is high
+and the PWM keeps running while PA5 is low. The PWM
+starts before the first `beep on` print, so the tone
+begins at boot.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| Buzzer GPIO | PA5 | push-pull | 500 ms toggle |
+| Buzzer PWM | PA1 | `GPIO_AF1_TIM2` | TIM2 CH2, 5 kHz, 50% duty |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+| Device | Buzzer | passive/active | 5 kHz tone |
+
+### 关键参数与调优
+
+- PWM period 199 at 1 MHz = 5 kHz; pulse 100 gives about
+  50% duty. Change the period for a different tone, but
+  keep pulse < period or the output locks high.
+- The 500 ms GPIO toggle is independent of the PWM — the
+  tone does not stop when PA5 goes low. Gate the PWM
+  channel (or the duty) if a silent half-period is wanted.
+- A passive buzzer needs the PWM; an active buzzer only
+  needs the GPIO. Wiring both to one buzzer conflicts.
+- The buzzer needs a transistor stage for larger modules;
+  PA1/PA5 alone drive small 3.3 V buzzers only.
+- `HAL_Delay(500)` pacing is coarse; the on/off timing
+  is 500 ms ± UART print time.
+
+### 预期输出与故障排查
+
+- Expected: `beep ready`, then `beep on` / `beep off`
+  every 500 ms, with a continuous 5 kHz tone on PA1.
+- No tone: passive buzzer wired to PA5 instead of PA1,
+  or the PWM channel not started.
+- Tone never stops: expected — the PWM runs continuously;
+  gate the channel if on/off tone is required.
+- Beep timing irregular: UART prints add latency to the
+  500 ms delays; use a timer for precise timing.
+- No `beep ready`: board not flashed or USART2 not
+  attached.
