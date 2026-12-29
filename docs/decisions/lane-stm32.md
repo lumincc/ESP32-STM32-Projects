@@ -626,3 +626,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board USART behavio
 
 Evidence. No flash or reset command was run. No W5500 or MAX3485 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 28 — bno055 and adc-filtered batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r28` cut from `origin/main` `356bfc62772a7cc6e49251fa42a5dba5ac454a8f` (Merge PR #69). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## bno055 build
+
+Evidence. `cmake -S examples/stm32f4/bno055 -B build/bno055 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/bno055` finished with `[100%] Built target bno055`. `file build/bno055/bno055` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 52104, data 9, bss 1188, dec 53301`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x29 (handle `hi2c1`); chip ID check, accelerometer (0x08), gyroscope (0x0E), temperature (0x15), Euler (0x1A), quaternion (0x20) printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — BNO055 module availability was not confirmed, and flashing/reading were not run. Not production-grade; no interrupt/DMA.
+
+## adc-filtered build
+
+Evidence. `cmake -S examples/stm32f4/adc-filtered -B build/adc-filtered -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/adc-filtered` finished with `[100%] Built target adc-filtered`. `file build/adc-filtered/adc-filtered` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 34376, data 9, bss 1180, dec 35565`. ADC1 channel 4 on PA4 (12-bit, software trigger, 15-cycle sampling), 8-sample average converted to millivolts and exponential-filtered, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board ADC behavior was not flashed or observed.
+
+## Flashing and reset (Round 28)
+
+Evidence. No flash or reset command was run. No BNO055 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
