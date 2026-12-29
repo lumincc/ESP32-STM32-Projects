@@ -261,3 +261,70 @@ Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
 | `last_seq` 不递增 | 扫描步进错误 | 确认每条记录占 2 个 word |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证擦除/编程持久性。
+
+## 深度文档（Round 50）
+
+本页复盘存储区的耐久性、扇区隔离与写入成本：
+记录以 word 为单位追加，每条都要先扫描找空位。
+
+### 原理
+
+存储区定义为 `EEPROM_BASE_ADDR 0x080E0000UL`、
+`EEPROM_WORD_COUNT 256U`，即 Sector 11 的前
+256 个 word。`stm32f407.ld` 把 FLASH 长度设为
+`0x00100000`（1 MiB），Sector 11 留给存储区，
+固件代码不进入该扇区。`eeprom_init` 每次上电
+检查 word 0 是否为魔数 `EEPROM_MAGIC
+0x45504552`；不匹配才擦除并写回魔数，正常
+上电不擦除。擦除只针对 `FLASH_SECTOR_11`、
+`FLASH_BANK_1`、`NbSectors = 1U`、
+`FLASH_VOLTAGE_RANGE_3`。
+
+`eeprom_store` 每次写入都要先扫描：
+`eeprom_find_next` 从 word 1 找第一个
+`0xFFFFFFFF`，`eeprom_last_value` 取最后一条
+`(seq, value)`，再用 `FLASH_TYPEPROGRAM_WORD`
+分两次编程 `seq + 1` 与 `value`。word 0 占
+魔数，每条记录占 2 个 word，共 127 条；第
+128 条写入时整扇区擦除并重写魔数，旧记录
+全部丢失。`flash_program_word` 每次编程都
+独立 `HAL_FLASH_Unlock` 后 `HAL_FLASH_Lock`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`FLASH_VOLTAGE_RANGE_3` |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每条记录 2 个 word |
+
+### 关键参数与调优
+
+- 写入成本随日志长度线性增长：`eeprom_find_next`
+  与 `eeprom_last_value` 都是 O(n) 扫描，
+  `eeprom_store` 一次调用执行两次。缓存 `seq`
+  与空位可降为常数，但断电后仍需开机扫描。
+- 127 条写满才擦一次扇区。F4 Flash 擦除寿命
+  约 10k 次，约 1.27M 次写入才耗尽；魔数损坏
+  导致的每次上电擦除会快速消耗寿命。
+- 每次上电都校验魔数：保证擦除后或魔数写坏
+  时能重建存储区，代价是魔数异常时整扇区
+  数据清零；只擦 `FLASH_SECTOR_11`，固件
+  占用增长到该扇区时擦除会连同代码一起清掉。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` /
+`last_value=`，写入 12345 后 `after_store_seq=` /
+`after_store_value=12345`，最后 `flash-eeprom done`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 写入越慢越明显 | 每次写入执行两次 O(n) 扫描 | 缓存 `seq` 与空位，或限制记录数 |
+| 上电后日志全清 | 魔数不匹配触发整扇区擦除 | 检查 word 0 的 `EEPROM_MAGIC` 写入 |
+| 写满后数据突然消失 | 第 128 条触发扇区擦除 | 按 127 条容量规划，或扩到更多扇区 |
+| 固件复位后无法启动 | 擦除波及 Sector 11 之外的代码 | 确认 `NbSectors = 1U` 与链接布局 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 Sector 11 隔离与 127 条记录的擦写寿命。

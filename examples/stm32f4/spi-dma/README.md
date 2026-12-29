@@ -252,3 +252,66 @@ DMA 流中断优先级均为 2。
 | DMA 中断无响应 | 流中断未使能 | 检查 DMA2 Stream3/4 IRQ |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证。
+
+## 深度文档（Round 50）
+
+本页复盘 DMA 缓冲区的生命周期与内存模型：`tx[4]` 与
+`rx[4]` 是 `main` 栈上的局部数组，DMA 直接读写它们的
+地址，CPU 在传输期间只等待 `spi_done`。
+
+### 原理
+
+`main` 先把 `tx` 初始化为 `{0xDE, 0xAD, 0xBE, 0xEF}`、
+`rx` 清零，把 PA4 拉低选中从设备，再调用
+`HAL_SPI_TransmitReceive_DMA(&spi_handle, tx, rx, 4U)`。
+返回后 DMA2 Stream3（通道 3，`DMA_MEMORY_TO_PERIPH`）
+从 `tx` 读出，DMA2 Stream4（通道 3，
+`DMA_PERIPH_TO_MEMORY`）写入 `rx`。两个流的 `MemInc`
+使能、`PeriphInc` 关闭，字节对齐，`Mode` 为
+`DMA_NORMAL`。主循环以 `HAL_Delay(10)` 轮询
+`spi_done`，收发都完成后才置 1；CS 随后释放。
+
+缓冲区的存活靠 `main` 的栈帧：等待循环在 `main` 内，
+`tx` 与 `rx` 的栈槽不会被回收。如果把传输移进返回
+后才打印的函数，或在传输期间修改 `tx`，DMA 会读到
+被改写的字节；`spi_done` 置位前读 `rx` 也可能拿到
+未写完的数据。`DMA_NORMAL` 是单次模式，流跑完即停，
+第二次传输必须重新调用 `HAL_SPI_TransmitReceive_DMA`
+重新武装，并先清零 `spi_done`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | AF5_SPI1，推挽，高速 |
+| PA6 | SPI1 MISO | AF5_SPI1，推挽，高速 |
+| PA5 | SPI1 SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 片选 CS | 软件控制，推挽，上拉，空闲高电平 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA2 Stream3 / 4 | SPI1 TX / RX | 通道 3，内存到外设 / 外设到内存 |
+
+### 关键参数与调优
+
+- 缓冲区寿命规则：DMA 启动后到 `spi_done` 置位前，
+  `tx` 只读、`rx` 只由 DMA 写；改用回调处理时
+  也要在 `spi_done` 之后访问 `rx`。
+- CS 时序由软件决定：`SPI_NSS_SOFT` 下 PA4 的
+  拉低必须早于 DMA 调用，释放必须晚于 `spi_done`。
+- 等待粒度为 10 ms，远大于 4 字节的实际传输
+  时间。轮询只决定何时释放 CS 与打印；扩大
+  传输时只需改 `tx` / `rx` 大小与长度实参。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与
+`spi-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `rx` 全为 `0x00` | DMA 尚未写完就读取，或 MISO 无信号 | 等 `spi_done` 后再读 `rx`，检查 PA6 接线 |
+| `rx` 字节错位或半新半旧 | 传输期间修改了 `tx` 或提前读 `rx` | 传输期间冻结 `tx`，`spi_done` 后再访问 `rx` |
+| CS 提前释放后从设备无响应 | CS 释放早于 DMA 完成 | 把 PA4 置高移到 `spi_done` 轮询之后 |
+| 第二次传输无数据 | `DMA_NORMAL` 未重新武装或 `spi_done` 未清零 | 每次传输前清零 `spi_done` 并重新调用 DMA 接口 |
+| 永久等待 `spi_done` | 传输错误无错误回调兜底 | 增加 `HAL_SPI_ErrorCallback` 置位 `spi_done` |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证 DMA 缓冲区生命周期。

@@ -244,3 +244,74 @@ UART 参数：9600、8 数据位、1 停止位、无校验、
 | 数值恒为 0 | 传感器未预热/无采样 | 等待传感器预热后观察 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证。
+
+## 深度文档（Round 50）
+
+本页复盘 9600 波特率下的帧时长与主循环轮询
+的覆盖关系：中断逐字节收帧，主循环以 10 ms
+周期处理已收满的帧。
+
+### 原理
+
+`uart_init` 把 USART1 配为 9600 8N1，使能
+`USART1_IRQn`，并以 `HAL_UART_Receive_IT`
+武装 1 字节接收。`HAL_UART_RxCpltCallback`
+每收到一字节就写入 `frame` 并递增
+`frame_index`；集满 `SDS011_FRAME_LEN` 即
+10 字节后复位索引、置 `frame_ready = 1U`，
+再重新武装接收。帧格式为 `AA C0 pm25_lo
+pm25_hi pm10_lo pm10_hi 00 00 checksum EB`，
+PM2.5 与 PM10 为小端 `uint16`，单位
+0.1 µg/m³。主循环检查 `frame_ready`，清零
+后调用 `process_frame`，再 `HAL_Delay(10)`。
+
+9600 波特率下每个字节约 1.04 ms，整帧约
+10.4 ms，与主循环 10 ms 延时接近。帧率提高
+到与轮询周期相当时，`frame_ready` 会被合并，
+`frame` 可能在 `process_frame` 读完前被覆盖。
+
+`frame_ready` 与 `frame_index` 都是普通
+`static uint8_t`，没有 `volatile`；只有
+`rx_byte` 是 `volatile`，编译器可能缓存
+主循环对 `frame_ready` 的读取。`frame_checksum_ok`
+用 `uint8_t` 累加 `f[1]` 到 `f[6]`，包含保留
+字节 `f[6]`，并与 `f[7]` 比较。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，9600 8N1，中断接收 |
+| 器件 | SDS011 | 10 字节数据帧，`AA C0 ... EB` |
+| 帧长 | `SDS011_FRAME_LEN` | 10 字节，含帧头与帧尾 |
+| 主循环 | 轮询周期 | `HAL_Delay(10)` |
+
+### 关键参数与调优
+
+- 帧时长决定轮询余量：10 字节帧约 10.4 ms，
+  10 ms 延时加处理时间通常只够处理 1 Hz
+  量级的帧。提高帧率前先量 `process_frame`
+  的阻塞打印耗时，处理时间超过帧间隔时
+  应改用双缓冲或帧队列。
+- `frame_ready` 是布尔标志，不计数：连续两帧
+  在处理前到达时只保留最后一帧。需要可靠
+  计数时应改为递增计数器。
+- 每个回调分支都重新武装接收：非 `0xAA`
+  字节丢弃后立即重新武装，集满 10 字节
+  后也重新武装。任何分支漏掉
+  `HAL_UART_Receive_IT` 都会让接收停止。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后每秒打印一组
+`pm25_x10=` / `pm10_x10=`；帧损坏时打印
+`bad frame`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 收满帧后主循环无反应 | `frame_ready` 无 `volatile` 被缓存 | 把 `frame_ready` 声明为 `volatile` |
+| 帧率提高后丢帧 | `frame` 在处理前被新帧覆盖 | 改用双缓冲或帧队列 |
+| 保留字节非零后频繁 `bad frame` | `f[6]` 计入校验和 | 按 `f[1]` 到 `f[6]` 重新计算期望值 |
+| 接收在某字节后停止 | 某分支漏掉重新武装 | 确认每个回调分支都调用 `HAL_UART_Receive_IT` |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证 9600 波特率帧时序与高帧率覆盖。

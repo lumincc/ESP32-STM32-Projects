@@ -258,3 +258,72 @@ DMA1 Stream2 寄存器做单次搬运，`sample_index` 归零时
 | `falling < rising` | 捕获错位或残留值 | 检查 `trigger_pulse` 的清零逻辑 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证。
+
+## 深度文档（Round 50）
+
+本页复盘捕获的计数模型与样本统计：TIM2 以 1 µs
+自由运行，脉宽取两次捕获值的差，8 个样本平均
+后才换算距离。
+
+### 原理
+
+`echo_init` 把 TIM2 预分频设为 83，84 MHz 除以 84
+后计数频率为 1 MHz，即 1 个计数等于 1 µs。周期
+设为 `0xFFFFFFFFU`，计数器约 71 分钟才回绕一次。
+PA0 配置为 `GPIO_AF1_TIM2` 的 CH1 输入捕获，
+`TIM_ICPOLARITY_BOTHEDGE` 双边沿中断。
+`HAL_TIM_IC_CaptureCallback` 按 PA0 当前电平
+区分边沿：高电平记 `rising_capture`，低电平
+记 `falling_capture` 并置 `pulse_done`。
+
+主循环 `trigger_pulse` 后等待 `pulse_done`，
+最多 50 次 `HAL_Delay(10)`，即约 500 ms。只有
+`falling_capture > rising_capture` 才计算
+`duration_us`，该校验直接比较计数，不做回绕
+减法；回绕或错位都会打印 `no echo`。有效脉宽
+经 `store_sample` 存入 `sample_buffer`，
+`sample_index` 按 `SAMPLE_COUNT` 取模递增，
+归零时置 `sample_ready`。凑满 8 个样本后
+`average_duration` 求和除以 8，再用
+`(avg_us * 343U) / 2000U` 换算毫米。
+
+`store_sample` 直接编程 DMA1 Stream2：清
+`DMA_SxCR_EN`，写 `PAR`、`M0AR` 与 `NDTR = 1U`，
+再置 `EN` 搬一个 word。MSP 已把该流初始化为
+通道 5、循环模式、字对齐。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，空闲低电平 |
+| PA0 | HC-SR04 Echo | AF1_TIM2，CH1 双边沿捕获 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 捕获计数器 | 预分频 83，周期 `0xFFFFFFFF` |
+| DMA1 Stream2 | 样本搬运 | 通道 5，字对齐，`NDTR = 1` |
+
+### 关键参数与调优
+
+- 预分频 83 给出 1 µs 分辨率，周期取最大值让
+  计数器近乎自由运行。缩短周期会让计数提前
+  回绕，`falling > rising` 随之失效。
+- `average_duration` 对 8 个样本求和取平均，
+  单个异常脉宽按 1/8 权重进入结果；中位数
+  需要先排序，当前代码没有该步骤。
+- 触发脉冲高电平持续 10 ms，末尾还有
+  `HAL_Delay(200)`，实际周期约 210 ms 以上。
+  缩短末尾延时前先确认模块的最小测量间隔。
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印
+一次 `avg_mm=` 与 `avg_us=`；无回波时打印
+`no echo`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 恒 `no echo` | 超时或 `falling <= rising` | 检查 PA0 接线，核对预分频与周期 |
+| 距离被单个噪声拉偏 | 平均对异常值敏感 | 改用中位数或先剔除异常样本 |
+| 计数回绕后无输出 | 周期缩短导致回绕 | 保持周期为 `0xFFFFFFFF` |
+| 样本写入错位 | `sample_index` 递增与 DMA 搬运竞态 | 确认 `store_sample` 在置 `EN` 后再递增索引 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证 1 µs 捕获分辨率与 8 样本平均。
