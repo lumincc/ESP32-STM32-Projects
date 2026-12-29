@@ -2410,3 +2410,36 @@ so hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 119. Round 47 new instance usb-bms-can
+
+Evidence. New instance `examples/esp32s3/usb-bms-can`
+was implemented independently (reference candidate
+ruppertcaio/esp32s3-usb-host-bms-reader, MIT, consulted
+for the feature shape and frame layout; no code copied;
+generic USB-serial, no EVPV binding). USB Host is
+root-port-only; the config descriptor is walked for a
+CDC data interface (class 0x02 or 0x10) with a bulk IN
+endpoint, claimed with 64-byte transfers; callbacks
+assemble newline-terminated CSV lines
+(`pack_voltage,current,min_cell,max_cell`) into shared
+state. The MCP2515 driver is bare SPI: reset, config-
+mode check, CNF1-3 for 500 kbit/s from
+`USB_BMS_OSC_HZ` (8 or 16 MHz), normal mode, then
+LOAD_TX0 + RTS_TX0 standard frame 0x300, DLC 8, every
+250 ms while data is fresh (3 s). Frame layout: pack
+voltage 0.01 V LE, current int16 0.1 A LE, cell delta
+mV LE, alert bit at byte 6 bit 0 (low pack voltage or
+delta threshold). Build: `source ~/esp/esp-idf/
+export.sh && idf.py build` in
+`examples/esp32s3/usb-bms-can` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`usb-bms-can.bin` is 0x3f520 bytes (259360). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths).
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
