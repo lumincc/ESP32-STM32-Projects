@@ -1,0 +1,73 @@
+menu "USB BMS to CAN Configuration"
+
+    config USB_BMS_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config USB_BMS_SPI_SCK_GPIO
+        int "MCP2515 SCK GPIO"
+        range 0 48
+        default 12
+        help
+            SPI2 clock pin for the MCP2515.
+
+    config USB_BMS_SPI_MOSI_GPIO
+        int "MCP2515 MOSI GPIO"
+        range 0 48
+        default 11
+        help
+            SPI2 MOSI pin.
+
+    config USB_BMS_SPI_MISO_GPIO
+        int "MCP2515 MISO GPIO"
+        range 0 48
+        default 13
+        help
+            SPI2 MISO pin.
+
+    config USB_BMS_SPI_CS_GPIO
+        int "MCP2515 CS GPIO"
+        range 0 48
+        default 10
+        help
+            MCP2515 chip select pin.
+
+    config USB_BMS_SPI_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 10000000
+        default 1000000
+        help
+            SPI clock for MCP2515 transfers.
+
+    config USB_BMS_OSC_HZ
+        int "MCP2515 crystal frequency in Hz"
+        range 4000000 20000000
+        default 16000000
+        help
+            Crystal fitted on the MCP2515 module (8 or 16 MHz).
+
+    config USB_BMS_CAN_BITRATE
+        int "CAN bitrate in kbit/s"
+        range 100 1000
+        default 500
+        help
+            CAN bus bitrate. Only 500 is supported in this build.
+
+    config USB_BMS_LOW_VOLTAGE_V
+        int "Low pack voltage alert threshold in 0.1 V"
+        range 10 200
+        default 440
+        help
+            BMS_stAlert sets when pack voltage is below this value.
+
+    config USB_BMS_DELTA_ALERT_MV
+        int "Cell delta alert threshold in mV"
+        range 100 5000
+        default 1000
+        help
+            BMS_stAlert sets when cell delta reaches this value.
+
+endmenu
