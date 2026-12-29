@@ -2153,3 +2153,34 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 111. Round 39 new instance usb-gamepad-servos
+
+Evidence. New instance `examples/esp32s3/usb-gamepad-servos`
+was implemented independently (reference candidate
+f1andy/esp32s3-usb-gamepad-servos, MIT, consulted only for
+the feature shape; no code copied). The implementation uses
+the plain ESP-IDF USB Host Library with no registry
+components: root-port-only install (`peripheral_map`
+BIT(0)), config-descriptor walk to find the first HID
+interface (class 0x03) with an interrupt IN endpoint,
+`GET_DESCRIPTOR` 0x21 then 0x22 control transfers via
+`usb_host_transfer_submit_control`, and a from-scratch HID
+short-item report descriptor parser mapping Generic Desktop
+axes (X/Y/Z/Rx/Ry/Rz/Slider/Hat) and Button-page fields by
+bit offset with Logical Min/Max normalization. First four
+axes drive four LEDC servos at 50 Hz / 14-bit duty
+(default pins GPIO 4–7, pulse 1000–2000 us); first two
+buttons toggle two relay GPIOs (GPIO 17/18) on rising
+edges. Build: `source ~/esp/esp-idf/export.sh && idf.py
+build` in `examples/esp32s3/usb-gamepad-servos` succeeded
+after `idf.py fullclean` with 0 `warning:` occurrences;
+`usb-gamepad-servos.bin` is 0x38d20 bytes (232736). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths).
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.

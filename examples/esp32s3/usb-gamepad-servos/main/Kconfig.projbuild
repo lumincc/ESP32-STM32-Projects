@@ -1,0 +1,78 @@
+menu "USB gamepad servos Configuration"
+
+    config USB_GAMEPAD_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config USB_GAMEPAD_SERVO0_GPIO
+        int "Servo 0 GPIO (axis 0)"
+        range 0 48
+        default 4
+        help
+            LEDC PWM output pin for servo channel 0.
+
+    config USB_GAMEPAD_SERVO1_GPIO
+        int "Servo 1 GPIO (axis 1)"
+        range 0 48
+        default 5
+        help
+            LEDC PWM output pin for servo channel 1.
+
+    config USB_GAMEPAD_SERVO2_GPIO
+        int "Servo 2 GPIO (axis 2)"
+        range 0 48
+        default 6
+        help
+            LEDC PWM output pin for servo channel 2.
+
+    config USB_GAMEPAD_SERVO3_GPIO
+        int "Servo 3 GPIO (axis 3)"
+        range 0 48
+        default 7
+        help
+            LEDC PWM output pin for servo channel 3.
+
+    config USB_GAMEPAD_RELAY1_GPIO
+        int "Relay 1 GPIO (button 0 toggle)"
+        range 0 48
+        default 17
+        help
+            GPIO output toggled by the first HID button.
+
+    config USB_GAMEPAD_RELAY2_GPIO
+        int "Relay 2 GPIO (button 1 toggle)"
+        range 0 48
+        default 18
+        help
+            GPIO output toggled by the second HID button.
+
+    config USB_GAMEPAD_SERVO_MIN_US
+        int "Servo minimum pulse width in microseconds"
+        range 500 2000
+        default 1000
+        help
+            Pulse width mapped from axis value 0.
+
+    config USB_GAMEPAD_SERVO_MAX_US
+        int "Servo maximum pulse width in microseconds"
+        range 1000 2500
+        default 2000
+        help
+            Pulse width mapped from axis value 1.
+
+    config USB_GAMEPAD_RELAY_ACTIVE_HIGH
+        bool "Relay outputs are active high"
+        default y
+        help
+            Set when the relay modules energize on a high level.
+
+    config USB_GAMEPAD_LOG_REPORTS
+        bool "Log every decoded HID report"
+        default n
+        help
+            Print axis and button state for every received report.
+
+endmenu
