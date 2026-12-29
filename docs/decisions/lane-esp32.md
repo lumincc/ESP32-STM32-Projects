@@ -2319,3 +2319,32 @@ hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 116. Round 44 new instance artnet-dmx
+
+Evidence. New instance `examples/esp32s3/artnet-dmx`
+was implemented independently (reference candidate
+thomas-engineering/esp_artnet, MIT, requires ESP-IDF
+v6.1; consulted only for the feature shape, no code
+copied). ESP-IDF v5.5.6 builds it directly, so no
+downgrade was needed: UDP listeners on 6454 (Art-Net
+OpDmx, universe and length fields parsed) and 5568
+(sACN/E1.31, universe at bytes 106-107, length at
+123-124) feed one shared 512-channel buffer; a DMX
+task emits frames at most every `ARTNET_DMX_REFRESH_MS`
+(20 ms) via UART1 at 250 kbaud 8N2, generating BREAK
+(180 us) and MAB (40 us) with `uart_set_line_inverse`
+(TXD inversion) because the driver has no BREAK API,
+then start code 0x00 and 512 channel bytes.
+Build: `source ~/esp/esp-idf/export.sh && idf.py
+build` in `examples/esp32s3/artnet-dmx` succeeded
+after `idf.py fullclean` with 0 `warning:` occurrences;
+`artnet-dmx.bin` is 0xbcbc0 bytes (773056). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths).
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
