@@ -658,3 +658,80 @@ MSP 初始化就绪。首次传输时 `main` 先
 | SCK 边沿毛刺，从机漏采样 | SPI 引脚速度档位被降为低速 | 恢复 `GPIO_SPEED_FREQ_HIGH` |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 AF 先于 CS 初始化与 `WritePin` 置高建立默认高电平、PA4 悬空时从机误选中的硬件行为。
+
+## 深度文档（Round 56）
+
+### 原理
+
+本页讲一次 DMA 全双工传输的生命周期
+与重武装。`spi_done` 是文件作用域的
+`static volatile uint8_t`，静态存储
+初始化为 0。`main` 先把 PA4 拉低，
+再调 `HAL_SPI_TransmitReceive_DMA`
+发送 `tx` 的 4 字节 `DE AD BE EF` 并
+接收到 `rx[4]`。该调用只启动 DMA
+并立即返回，CPU 不等待；`main` 进入
+`while (!spi_done) { HAL_Delay(10); }`
+轮询。DMA2 Stream3（TX）与 Stream4
+（RX）均为 `DMA_NORMAL`，搬完 4 字节
+后停止，`HAL_SPI_TxRxCpltCallback` 在
+`Instance == SPI1` 时把 `spi_done`
+置为 `1U`，轮询随之退出，PA4 才被
+`WritePin` 拉高释放 CS。`main` 随后
+只打印 `rx[0]`，再进入 `HAL_Delay(100)`
+空闲循环。本例只做一次传输，标志
+从不复位。
+
+第二次传输必须先把 `spi_done` 清回
+0，再重新拉低 PA4 并调用
+`HAL_SPI_TransmitReceive_DMA`。若标志
+仍为 1，轮询立即通过，CS 在 DMA
+启动后即被释放，`rx` 也可能还没被
+DMA 写完就被打印。`DMA_NORMAL` 的
+停止点由本次调用传入的长度决定，
+长度改动后 TX 与 RX 的停止位置随
+之改变，CS 的释放仍只能放在完成
+回调置位之后。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | AF5_SPI1，推挽，高速，`SPI_BAUDRATEPRESCALER_16` |
+| PA4 | 软件 CS | 输出推挽，上拉，传输前 `RESET`，完成轮询后 `SET` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1，阻塞打印 `rx[0]` |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，`DMA_NORMAL`，`HAL_SPI_MspInit` 配置 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，`DMA_NORMAL`，`HAL_SPI_MspInit` 配置 |
+
+### 关键参数与调优
+
+- 保持 `spi_done` 的清零在拉低 CS 与
+  调用 `HAL_SPI_TransmitReceive_DMA`
+  之前。清零时机晚于调用会把本次
+  传输的完成事件误判为上一次的残留。
+- 轮询步长固定为 `HAL_Delay(10)`。
+  4 字节传输本身远小于 10 ms，观测
+  到的等待由轮询粒度决定；缩短步长
+  只减少响应延迟，不改变传输长度。
+- `rx` 数组声明为 4 个元素且清零，
+  但 `main` 只打印 `rx[0]`。需要核对
+  其余字节时，补打印 `rx[1]` 至
+  `rx[3]`，不要假设它们未被 DMA 写入。
+- 两路 DMA 均为 `DMA_NORMAL` 且
+  优先级 `DMA_PRIORITY_HIGH`。改成
+  循环模式后停止条件不再由长度决定，
+  CS 释放与 `spi_done` 的语义要重写。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后
+`rx[0]=0x..` 与 `spi-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久停在 `while (!spi_done)` | 完成回调未触发，DMA 中断或 `Instance` 守卫未匹配 | 核对 Stream3 / Stream4 中断与 `SPI1` 守卫 |
+| 第二次传输 `rx` 全为旧值 | `spi_done` 未清零，轮询立即通过，CS 提前释放 | 再次传输前先把 `spi_done` 置 0 |
+| CS 在数据传完前抬高 | `WritePin` 的 `SET` 放在轮询之前 | 把释放移到 `while (!spi_done)` 之后 |
+| 只看到 `rx[0]`，其余字节未知 | `main` 只打印第一个接收字节 | 补打印 `rx[1]` 至 `rx[3]` 再判断收发是否完整 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `HAL_SPI_TransmitReceive_DMA` 立即返回后 `spi_done` 轮询等待、CS 仅在完成回调后释放、第二次传输不清零标志时提前释放的硬件行为。

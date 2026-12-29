@@ -678,3 +678,82 @@ GPIO_PIN_SET)`，总线从上电起就保持高
 | 写位正常、读位全错 | 读位未切输入，主机持续驱动总线 | 在读位中补 `ow_set_input` 与 `ow_set_output` 一对切换 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证每读位两次 `HAL_GPIO_Init` 模式切换、内部上拉单独维持总线高电平与 `ow_reset` 切输入采样 presence 的硬件行为。
+
+## 深度文档（Round 56）
+
+### 原理
+
+本页讲 `poll_pending` 的合并语义与
+`poll_count` 的计数。TIM2 以预分频
+83、周期 999999 产生 1 s 节拍，
+`HAL_TIM_PeriodElapsedCallback` 在
+`Instance == TIM2` 时执行
+`poll_count++` 并把 `poll_pending`
+置为 `1U`。主循环发现 `poll_pending`
+为真时，先清 0，再对
+`rom_table` 中的每只器件调用一次
+`read_device_temp(idx)`。`poll_pending`
+是单比特标志，多个节拍在一次扫描
+期间到期只会把同一标志保持为 1，
+到期次数不会累积成待办队列；
+`poll_count` 则每次到期都自增，记录
+节拍总数，但代码从不打印或读取它。
+
+清零放在扫描之前是关键：扫描期间
+新到期的节拍会重新把 `poll_pending`
+置 1，下一轮主循环仍会执行一次。
+若清零移到扫描之后，扫描期间到期的
+节拍会被清掉，轮询会丢一拍。
+单只器件的 `read_device_temp` 先发
+`MATCH ROM`（`0x55`）加 8 字节 ROM，
+再发 `CONVERT T`（`0x44`）并
+`HAL_Delay(1000)`，随后读
+`READ SCRATCHPAD`（`0xBE`）的前两
+字节，换算为 `temp_x10` 后打印。
+多只器件时，每只都要走一遍完整的
+转换等待，单轮扫描耗时随
+`device_count` 增长。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据线 | 输出推挽与输入切换，`GPIO_PULLUP`，高速，初始置高 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | 预分频 83，周期 999999，约 1 s，优先级 2 |
+| 标志 | `poll_pending` / `poll_count` | `volatile uint8_t` 合并标志 / `volatile uint32_t` 到期计数 |
+
+### 关键参数与调优
+
+- 保持清零在器件扫描之前。把清零
+  移到循环之后会吞掉扫描期间到期的
+  节拍，输出间隔会无故拉长一拍。
+- `poll_count` 只写不读。需要观测
+  实际节拍数时，在扫描开始处打印它，
+  不要用打印行数反推节拍数，合并
+  会让两者不等。
+- 每只器件的转换等待固定为
+  `HAL_Delay(1000)`。器件数增加时
+  单轮耗时接近 `device_count` 秒，
+  节拍合并随之加剧，`poll_pending`
+  的合并语义就是为此设计的。
+- `OW_MAX_DEVICES` 为 4，`rom_table`
+  按发现顺序填入。扫描循环上限用
+  `device_count`，不是 `OW_MAX_DEVICES`，
+  未发现的槽位不会被读取。
+
+### 预期输出与故障排查
+
+预期输出：`found rom=` 行，`devices=N`，
+`ds18b20-it polling`，随后每轮每只
+器件一行 `dev=` / `rom=` / `temp_x10=`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两轮打印间隔明显大于 1 s | 多只器件的转换等待使单轮耗时超过节拍，多个到期被合并为一次扫描 | 按 `device_count` 估算单轮耗时，间隔大于 1 s 属预期 |
+| `poll_count` 增长但打印轮数不增 | 标志合并只保留一次待办，计数与扫描次数本就不同 | 用 `poll_count` 观测节拍，用打印轮数观测实际扫描 |
+| 扫描期间到期的节拍被吞掉 | 清零移到了器件循环之后 | 把 `poll_pending = 0U` 放回循环之前 |
+| 某只器件温度行缺失 | `read_device_temp` 在 `ow_reset` 失败时直接返回 | 核对该器件 ROM 与总线复位时序 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证多个 TIM2 节拍在一次扫描期间到期时 `poll_pending` 合并为一次、清零先于扫描保留新节拍、以及 `poll_count` 增长但不打印的硬件行为。
