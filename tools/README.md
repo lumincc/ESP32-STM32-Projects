@@ -68,6 +68,8 @@
 | `usart-echo-check.py` | Python 3 + pyserial（解析 USART 回显） |
 | `bno055-check.py` | Python 3 + pyserial（解析 BNO055 Euler 姿态） |
 | `adc-check.py` | Python 3 + pyserial（解析单通道 ADC 原始采样） |
+| `spi-check.py` | Python 3 + pyserial（解析 SPI 发送字节数） |
+| `i2c-check.py` | Python 3 + pyserial（解析 I2C 传输地址） |
 
 ## esp32-flash.sh
 
@@ -779,6 +781,30 @@ python3 tools/adc-check.py --port /dev/ttyUSB0 --duration 10
 Round 28 的 `adc` 验证用：解析 `ADC raw <值>` 单通道原始
 采样，判定至少一个 0..4095 的读数。退出码：`0` 有合理
 读数（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## spi-check.py
+
+```sh
+python3 tools/spi-check.py --file spi-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/spi-check.py --file spi-log.txt
+python3 tools/spi-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 29 的 `spi` 验证用：解析 `SPI TX <字节数>` 行，判定至少
+一次发送报告。退出码：`0` 有报告（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
+
+## i2c-check.py
+
+```sh
+python3 tools/i2c-check.py --file i2c-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/i2c-check.py --file i2c-log.txt
+python3 tools/i2c-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 29 的 `i2c` 验证用：解析 `I2C TX|RX addr 0x…` 行，判定
+至少一个 0x00..0x7F 的地址。退出码：`0` 有合理地址（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
