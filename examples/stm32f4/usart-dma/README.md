@@ -590,3 +590,78 @@ rx_buffer[16]`，零初始化，地址同样稳定。
 | 永久等待 `rx_done` | 终端发送不足 16 字节，`DMA_NORMAL` 未搬满 | 补满 16 字节，或改接收长度与等待条件 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `sizeof(banner) - 1U` 长度排除 NUL、静态缓冲地址在 DMA 异步搬运期间稳定的硬件行为。
+
+## 深度文档（Round 55）
+
+### 原理
+
+本页讲 DMA 中断处理函数的路由。`HAL_UART_MspInit`
+的 `USART1` 分支把 `dma_tx` 配为 `DMA2_Stream7`、
+通道 4、`DMA_MEMORY_TO_PERIPH`，挂到
+`uart->hdmatx` 并以优先级 2 使能
+`DMA2_Stream7_IRQn`；`dma_rx` 配为
+`DMA2_Stream5`、通道 4、`DMA_PERIPH_TO_MEMORY`，
+挂到 `uart->hdmarx` 并使能 `DMA2_Stream5_IRQn`。
+`DMA2_Stream7_IRQHandler` 调用
+`HAL_DMA_IRQHandler(uart_handle.hdmatx)`，
+`DMA2_Stream5_IRQHandler` 调用
+`HAL_DMA_IRQHandler(uart_handle.hdmarx)`。
+`HAL_DMA_IRQHandler` 按句柄的 `Instance` 定位流，
+清除标志，再触发串口完成回调。
+
+完成回调是全局入口。`HAL_UART_TxCpltCallback`
+与 `HAL_UART_RxCpltCallback` 都以
+`uart->Instance == USART1` 为守卫，满足时才
+分别置 `tx_done = 1U` 与 `rx_done = 1U`。`main`
+先发横幅并轮询 `tx_done`，再武装 16 字节接收
+并轮询 `rx_done`。若处理函数把句柄调错，
+`DMA2_Stream7` 的完成中断会以 `hdmarx` 的
+身份清除 `DMA2_Stream5` 的标志，发送完成
+回调不被触发，`tx_done` 始终为 0，
+`while (!tx_done)` 永久轮询。流号、中断名
+与句柄成员须一一对应：`Stream7` 对 `hdmatx`、
+`Stream5` 对 `hdmarx`，通道号同为 4 不能
+作为区分依据。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设，`DMA2_Stream7_IRQHandler` 用 `hdmatx` |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，`DMA2_Stream5_IRQHandler` 用 `hdmarx` |
+| 回调 | 完成标志 | `HAL_UART_TxCpltCallback` / `RxCpltCallback` 守卫 `Instance == USART1` |
+
+### 关键参数与调优
+
+- 中断处理函数只做句柄分发，标志置位
+  全部放在完成回调里。把置位搬进中断
+  函数会绕过 `Instance` 守卫，两个方向
+  的完成事件容易串扰。
+- 两路 DMA 的中断优先级同为 2，区分
+  依据是流号与句柄成员，不是优先级。
+  改优先级时保持两路一致，避免接收
+  中断长期压过发送完成处理。
+- `tx_done` 与 `rx_done` 为 `volatile uint8_t`，
+  只置位不复位，本例各支撑一次传输。
+  复用发送或接收前须先清 0，否则等待
+  循环会立即通过。
+- 守卫只比较 `Instance`，不比较句柄
+  指针。新增第二个串口时，两个回调的
+  守卫都要同步扩充，否则新外设的完成
+  事件会误置本例的标志。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；
+终端发送满 16 字节后打印 `rx[0]=0x..`、
+`rx[1]=0x..` 与 `usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发送完成后永久等待 `tx_done` | `DMA2_Stream7_IRQHandler` 传了 `hdmarx`，Stream7 标志未被清除 | 改为传 `uart_handle.hdmatx` |
+| 接收完成后永久等待 `rx_done` | `DMA2_Stream5_IRQHandler` 传了 `hdmatx`，Stream5 标志未被清除 | 改为传 `uart_handle.hdmarx` |
+| 其它串口活动误置 `tx_done` | 完成回调漏掉 `Instance == USART1` 守卫 | 恢复守卫后再置标志 |
+| 中断进入但回调不触发 | 句柄 `Instance` 与中断流号不匹配 | 核对 `hdmatx` 为 Stream7、`hdmarx` 为 Stream5 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `DMA2_Stream7` 与 `DMA2_Stream5` 中断按 `hdmatx` / `hdmarx` 分流、`Instance == USART1` 守卫隔离完成回调的硬件行为。

@@ -593,3 +593,88 @@ family code 位于 ROM 最前面，搜索的终止条件
 | 时钟换算后全线读错 | `ow_delay_us` 系数 42 与新主频不匹配 | 按新主频重算每微秒循环次数 |
 
 硬件行为 INCONCLUSIVE：未烧录、未用逻辑分析仪验证写位 80 us 与读位 90 us 槽宽、presence 采样点与 `HAL_GPIO_Init` 开销的硬件行为。
+
+## 深度文档（Round 55）
+
+### 原理
+
+本页讲 `ow_set_input` 与 `ow_set_output`
+的模式切换。`ow_gpio_init` 把 PA0 配为
+`GPIO_MODE_OUTPUT_PP`、`GPIO_PULLUP`、
+`GPIO_SPEED_FREQ_HIGH`，并立即
+`HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0,
+GPIO_PIN_SET)`，总线从上电起就保持高
+电平空闲。`ow_set_output` 写回输出推挽、
+上拉与高速后补一次 `SET`；`ow_set_input`
+把 PA0 改为 `GPIO_MODE_INPUT` 并保留
+`GPIO_PULLUP` 与高速档位，输入模式下
+没有输出电平可写，函数因此不调用
+`WritePin`。
+
+切换只发生在需要读总线的时刻。`ow_read_bit`
+拉低再释放，等待 20 us 后调 `ow_set_input`，
+再等 10 us 用 `HAL_GPIO_ReadPin` 采样，
+随后立刻 `ow_set_output` 恢复驱动。
+`ow_reset` 拉低 500 us、释放后等 70 us，
+调 `ow_set_input` 再等 60 us 采样 presence，
+最后 `ow_set_output`。`ow_write_bit` 全程
+停在输出模式：拉低 10 us，按位决定是否
+释放，最后无条件 `SET`。写位不切输入，
+因为主机只驱动总线，不采样。
+
+每次切换都是一次完整的 `HAL_GPIO_Init`。
+读一个字节要 8 次读位，即 16 次
+`HAL_GPIO_Init`。方案可行，是因为 1-Wire
+槽宽以数十微秒计，初始化开销相对窗口
+很小；代价是位速率被切换与
+`ow_delay_us` 忙等主导，代码没有用直接
+写 `MODER` 的方式绕过 HAL。TIM2 以预
+分频 83、周期 999999 产生约 1 s 轮询
+节拍，`HAL_TIM_PeriodElapsedCallback`
+置 `poll_pending`。上拉是输入模式成立
+的前提：主机释放总线后，高电平由
+`GPIO_PULLUP` 维持，器件只在 presence
+或读 0 时主动拉低。代码只设置内部上拉，
+没有外部上拉电阻。若上拉缺失，输入采样
+时总线悬空，presence 可能被判为无器件，
+读位也可能采到漂移电平。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据线 | 输出推挽与输入切换，`GPIO_PULLUP`，高速，初始置高 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | 预分频 83，周期 999999，约 1 s |
+| 器件 | DS18B20 | 读位与复位时切输入采样，写位全程输出驱动 |
+
+### 关键参数与调优
+
+- 两个模式切换函数都保留 `GPIO_PULLUP`。
+  输入模式的上拉决定释放后的高电平，
+  输出模式的上拉为切回输入时的过渡
+  提供兜底，两处都不要删。
+- `ow_set_output` 的 `SET` 不可省略。
+  每次切回输出后必须把总线拉回高电平，
+  否则总线停在低电平，下一个槽位的
+  起始条件被破坏。
+- 读位采样必须落在 `ow_set_input` 之后，
+  把采样移到切换之前会读到输出驱动的
+  电平，读位恒为 1。提高位速率前先评
+  估 `HAL_GPIO_Init` 的开销，直接寄存器
+  切换须保持模式、上下拉与速度一致。
+
+### 预期输出与故障排查
+
+预期输出：逐行 `found rom=`，`devices=N`，
+随后每轮每只器件一行 `dev=` / `rom=` /
+`temp_x10=`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `ow_reset` 恒返回 0 | 输入模式无上拉，总线悬空采不到 presence 低电平 | 恢复 `GPIO_PULLUP` 并确认采样在切输入之后 |
+| 读位恒为 1 | 采样在 `ow_set_input` 之前，读到输出驱动的高电平 | 保持切换后再采样 |
+| 读位后总线停在低电平 | `ow_set_output` 漏掉 `SET`，切回输出后未恢复高电平 | 在切回输出后补 `WritePin` 置高 |
+| 写位正常、读位全错 | 读位未切输入，主机持续驱动总线 | 在读位中补 `ow_set_input` 与 `ow_set_output` 一对切换 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证每读位两次 `HAL_GPIO_Init` 模式切换、内部上拉单独维持总线高电平与 `ow_reset` 切输入采样 presence 的硬件行为。
