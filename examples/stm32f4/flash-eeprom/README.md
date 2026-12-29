@@ -468,3 +468,76 @@ word 0 已是魔数，`eeprom_init` 什么都不写，
 | `after_store_value` 与写入值不符 | 写入后未重读，或 `seq` 与 `value` 写入顺序中断 | 写入后重读 `eeprom_last_value` 并核对序号 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证首次上电初始化、正常上电零写入与复位保留数据的实际行为。
+
+## 深度文档（Round 53）
+
+### 原理
+
+本页讲记录布局与最后值扫描。存储区从
+`EEPROM_BASE_ADDR`（`0x080E0000`）起用前
+256 个 word，`EEPROM_WORD_COUNT` 为 256。
+word 0 存魔数 `EEPROM_MAGIC`（`0x45504552`），
+记录从 word 1 起成对存放：每个记录是
+`(seq, value)` 两个 word，seq 在前、value
+在后。`eeprom_find_next` 从 `i = 1` 开始
+逐 word 扫描，返回第一个读数为 `0xFFFFFFFF`
+（擦除态）的下标，全部非空时返回 0 表示写满。
+`eeprom_last_value` 同样从 word 1 开始，
+读 `seq`，若为 `0xFFFFFFFF` 则停止；否则
+把 `last_seq` 与 `flash_word(i + 1U)` 的
+value 记下，再 `i++` 后由循环再加 1，
+每次步进 2 个 word。步进 2 保持扫描始终
+落在 seq 槽位上，不会把 value 误读为 seq。
+
+`eeprom_store` 的顺序是先 `eeprom_find_next`
+定槽位，再用 `eeprom_last_value(&seq)` 取
+上一序号，写 `seq + 1` 到槽位、写 value 到
+槽位加 1。序号因此每存一次递增 1，与槽位
+位置无关。若写入在 seq 编程后、value 编程
+前断电，该槽位留下一个新 seq 与擦除态的
+value：`eeprom_last_value` 读到 seq 非擦除，
+会把 `0xFFFFFFFF` 当作 value 返回；而
+`eeprom_find_next` 逐 word 扫描会把 value
+槽位本身当作下一个空槽，下一次写入把新
+seq 写进 value 位置，配对对齐随之破坏。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每条记录 2 个 word |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`FLASH_VOLTAGE_RANGE_3` |
+
+### 关键参数与调优
+
+- `eeprom_last_value` 步进 2，`eeprom_find_next`
+  步进 1 并依赖配对对齐。任何破坏对齐的
+  写入都会让两者的结果互相矛盾。
+- 256 个 word 中 word 0 占魔数，理论上容纳
+  127 个完整记录（word 1 到 254）。写满后
+  `eeprom_store` 擦除整扇区并重写魔数，
+  序号从 1 重新开始。
+- `eeprom_store` 先写 seq、后写 value。
+  需要抗断电时应先写 value 再写 seq，
+  或在读回时校验 value 是否为擦除态。
+- `flash_program_word` 每次独立解锁与上锁，
+  `HAL_FLASH_Program` 的返回值未检查。
+  编程失败时只靠魔数与空槽扫描兜底。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` /
+`last_value=`，写入 12345 后 `after_store_seq=`
+递增 1、`after_store_value=12345`，最后
+`flash-eeprom done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `last_value` 读出 `4294967295` | 断电撕裂写入，seq 已写而 value 仍为擦除态 | 读回时校验 value 是否为 `0xFFFFFFFF` |
+| 下一次写入后序号与值错位 | `eeprom_find_next` 把撕裂记录的 value 槽当作空槽 | 扫描按记录对齐，或先写 value 再写 seq |
+| 序号不递增 | `eeprom_last_value` 读到的上一 seq 错误 | 确认扫描步进为 2 且停在第一个擦除 seq 处 |
+| 写满后旧记录全部消失 | 满 256 个 word 触发整扇区擦除 | 预期行为；需要保留历史时扩大存储区 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 (seq, value) 配对扫描、断电撕裂写入后的空槽误判与序号递增行为。

@@ -459,3 +459,78 @@ PA0 电平区分上升沿与下降沿，下降沿才置
 | 触发后第一轮无数据 | `trigger_pulse` 末尾清零丢弃脉冲期间边沿 | 触发脉冲期间不依赖捕获结果 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证 10 ms 触发脉冲、60 ms 传感器周期与回波残留时的边沿丢失。
+
+## 深度文档（Round 53）
+
+### 原理
+
+本页讲 DMA 环形缓冲的实际搬运方式。
+`HAL_TIM_MspInit` 把 `dma_sample` 绑定到
+DMA1 Stream2、通道 5（TIM2 CH1），方向为
+外设到内存，字对齐，`Mode` 为 `DMA_CIRCULAR`，
+并存入 `tim->hdma[TIM_DMA_ID_CC1]`。这份配置
+只决定流与通道的归属。真正的样本写入在
+`store_sample` 里直接操作寄存器：先清
+`DMA_SxCR_EN`，再把 `PAR` 指向栈上的
+`duration_us`、`M0AR` 指向
+`sample_buffer[sample_index]`、`NDTR` 设为 1，
+最后重新使能。每次调用只搬一个字，源地址
+是主循环算好的脉宽值，不是定时器的捕获
+寄存器。
+
+因此 MSP 中的 `DMA_CIRCULAR` 不是
+`store_sample` 的工作模式。循环模式若由 DMA
+请求驱动，会自动在缓冲末尾回卷；本例的回卷
+由 CPU 完成，`sample_index = (sample_index + 1U)
+% SAMPLE_COUNT`，`SAMPLE_COUNT` 为 8。
+`sample_ready` 只在 `sample_index` 回到 0
+时置 1，主循环据此才调用 `average_duration`
+对满 8 个样本求平均并打印。`NDTR = 1` 的
+单字搬运也意味着没有 DMA 完成中断参与：
+`store_sample` 不等传输完成标志，依靠主
+循环后续 200 ms 延时让单字搬运先于下一次
+写入完成。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，空闲低电平 |
+| PA0 | HC-SR04 Echo | AF1_TIM2，CH1 双边沿捕获 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA1 Stream2 | 样本搬运 | 通道 5，字对齐，`NDTR = 1` 单字 |
+| TIM2 | 捕获计数器 | 预分频 83，周期 `0xFFFFFFFF` |
+
+### 关键参数与调优
+
+- `sample_index` 按模 8 递增，`sample_ready`
+  只在回卷到 0 时置位。少于 8 次有效测量
+  时 `average_duration` 不被调用，缓冲初值
+  不参与任何打印。
+- `store_sample` 的源地址是栈变量
+  `duration_us`。下一次调用前必须保证上一次
+  单字搬运已完成，否则 `PAR` 指向的栈内容
+  可能被覆盖。
+- MSP 的 `DMA_CIRCULAR` 与 `MemInc` 使能
+  保留在流配置中，但每次 `NDTR = 1` 重编程
+  使实际行为为单字定向写入。改用定时器
+  捕获 DMA 时，`PAR` 须指向捕获寄存器而非
+  栈变量。
+- `sample_ready` 在主循环消费后清 0。多个
+  样本在一次消费前到达时，只剩回卷那一次
+  置位，中间样本不产生额外打印。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效
+测量打印一次 `avg_mm=` 与 `avg_us=`；无回波
+时打印 `no echo`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 长期不打印平均值 | 有效测量不足 8 次，`sample_ready` 未回卷 | 确认每次回波都通过 `falling_capture > rising_capture` |
+| 平均值偶发偏小 | `NDTR = 1` 搬运未完成即被下一次 `PAR` 重写 | 在 `store_sample` 返回前等待 DMA 传输完成 |
+| 样本槽位错乱 | `sample_index` 未按模 8 回卷，`M0AR` 越界 | 检查 `(sample_index + 1U) % SAMPLE_COUNT` |
+| 以为 DMA 自动环形写入 | MSP 的 `DMA_CIRCULAR` 未被 `store_sample` 使用 | 按寄存器重编程理解：每次单字、CPU 定槽位 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA1 Stream2 单字重编程搬运、回卷置位与 `DMA_CIRCULAR` 配置未参与实际写入的硬件行为。

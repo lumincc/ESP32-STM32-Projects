@@ -443,3 +443,76 @@ DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
 | 改空闲线接收后尾部数据异常 | 未记录回调 `Size`，残留旧 `rx_buffer` | 按 `Size` 限定有效字节范围 |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 10 ms 忙等轮询代价、完成标志复用与空闲线接收的字节数判定。
+
+## 深度文档（Round 53）
+
+### 原理
+
+本页讲 DMA 请求映射与流的选择。STM32F407
+上 USART1 的发送与接收 DMA 请求都路由到
+DMA2：发送用 DMA2 Stream7 通道 4，接收用
+DMA2 Stream5 通道 4，见 RM0090 的 DMA
+请求映射表。DMA1 服务的是 USART2、USART3
+等外设，本例 `HAL_MspInit` 只使能
+`__HAL_RCC_DMA2_CLK_ENABLE`，因此
+`HAL_UART_MspInit` 在 USART1 分支里把
+`dma_tx` 绑到 Stream7、`dma_rx` 绑到
+Stream5，方向分别为内存到外设与外设到内存，
+并通过 `uart->hdmatx` 与 `uart->hdmarx`
+交给 HAL。`DMA2_Stream7_IRQHandler` 转发
+`uart_handle.hdmatx`，`DMA2_Stream5_IRQHandler`
+转发 `uart_handle.hdmarx`，中断与句柄的配对
+由流号决定。
+
+两路流均为 `DMA_NORMAL`。发送侧
+`HAL_UART_Transmit_DMA` 发完 17 字节横幅后
+停在 `NDTR` 归零，`HAL_UART_TxCpltCallback`
+置 `tx_done`。接收侧 `HAL_UART_Receive_DMA`
+以 `sizeof(rx_buffer)` 即 16 字节为一轮，
+`rx_done` 只在满 16 字节后置位；`DMA_NORMAL`
+下流不会回卷到缓冲开头。若接收改用循环
+模式，流会在 `rx_buffer` 内往复写入，
+`rx_done` 的完成语义不再成立，需要半满与
+全满回调配合才能消费数据。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设，`DMA_NORMAL` |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，`DMA_NORMAL` |
+| 器件 | 终端 / 串口工具 | 接收满 16 字节才触发完成 |
+
+### 关键参数与调优
+
+- USART1 必须用 DMA2。把 `dma_tx` 与
+  `dma_rx` 换到 DMA1 的流上时，USART1 的
+  DMA 请求到不了该流，`tx_done` 与
+  `rx_done` 都不会置位。
+- `hdmatx` 与 `hdmarx` 的绑定在
+  `HAL_UART_MspInit` 内完成。中断处理函数
+  按流号转发句柄，句柄绑定错位时回调
+  收到的是错误方向的完成事件。
+- 接收 `DMA_NORMAL` 是一次性 16 字节。
+  连续接收场景改循环模式前，先补半满 /
+  全满回调与双缓冲消费逻辑。
+- 两路流均为字节对齐、`MemInc` 使能、
+  `PeriphInc` 禁用、`DMA_PRIORITY_HIGH`。
+  换缓冲区长度时只改 `HAL_UART_Receive_DMA`
+  的长度参数，流配置无需重设。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；
+终端发送满 16 字节后打印 `rx[0]=0x..`、
+`rx[1]=0x..` 与 `usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发送横幅后永久等待 | USART1 请求未路由到所选流，`tx_done` 未置位 | 确认发送用 DMA2 Stream7 通道 4 |
+| 接收满 16 字节仍不打印 | `hdmarx` 未绑定 Stream5，或中断转发错句柄 | 检查 `HAL_UART_MspInit` 的 `uart->hdmarx` 绑定 |
+| 发收方向颠倒 | Stream7 与 Stream5 的方向配置互换 | 发送为内存到外设，接收为外设到内存 |
+| 循环接收后数据覆盖 | `DMA_NORMAL` 改循环后无半满回调消费 | 补半满 / 全满回调，或保持 `DMA_NORMAL` |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 USART1 DMA 请求映射到 DMA2 Stream7 / Stream5、流互换与循环接收模式的硬件行为。
