@@ -79,6 +79,7 @@
 | `spi-dma-check.py` | Python 3 + pyserial（解析 SPI DMA 传输） |
 | `pn532-check.py` | Python 3 + pyserial（解析 PN532 卡 UID） |
 | `usart-dma-check.py` | Python 3 + pyserial（解析 USART DMA 传输） |
+| `usb-numpad-check.py` | Python 3 + pyserial（解析 USB numpad HID 键） |
 
 ## esp32-flash.sh
 
@@ -923,6 +924,18 @@ python3 tools/usart-dma-check.py --port /dev/ttyUSB0 --duration 10
 
 Round 35 的 `usart-dma` 验证用：解析 `USART DMA TX|RX
 <字节数>` 行，判定至少一次 DMA 传输。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## usb-numpad-check.py
+
+```sh
+python3 tools/usb-numpad-check.py --file numpad-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/usb-numpad-check.py --file numpad-log.txt
+python3 tools/usb-numpad-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 36 的 `usb-numpad` 验证用：解析 `NUMPAD`/`HID` 行的
+`key <码>`，判定至少一次键报告。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
