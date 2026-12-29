@@ -748,3 +748,25 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No BMP388, LIS3DSH, ST7920, BLDC, CAN, or EC600K hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 34 — uart-echo-it and spi-dma batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r34` cut from `origin/main` `c3ba2c9` (Merge PR #87). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `uart-echo` (blocking USART2 echo), `usart` (USART2 interrupt echo with blocking TX), `spi` (blocking SPI1 self-test), and `spi-it` (interrupt SPI1) were left untouched; new instances use `uart-echo-it` (USART1 interrupt TX/RX echo) and `spi-dma` (SPI1 DMA transmit/receive) names. On-board UART/SPI availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## uart-echo-it build
+
+Evidence. `cmake -S examples/stm32f4/uart-echo-it -B build/uart-echo-it -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/uart-echo-it` finished with `[100%] Built target uart-echo-it`. `file build/uart-echo-it/uart-echo-it` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 25580, data 9, bss 1108, dec 26697`; `nm` confirmed `USART1_IRQHandler`, `HAL_UART_RxCpltCallback`, and `HAL_UART_TxCpltCallback`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 115200, `HAL_UART_Receive_IT`/`HAL_UART_Transmit_IT` echo with tx_busy/pending_byte handling; no external hardware.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board UART behavior was not flashed or observed.
+
+## spi-dma build
+
+Evidence. `cmake -S examples/stm32f4/spi-dma -B build/spi-dma -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/spi-dma` finished with `[100%] Built target spi-dma`. `file build/spi-dma/spi-dma` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35736, data 9, bss 1388, dec 37133`; `nm` confirmed `SPI1_IRQHandler`, `DMA2_Stream3_IRQHandler`, `DMA2_Stream4_IRQHandler`, and `HAL_SPI_TxRxCpltCallback`. SPI1 PA7/PA6/PA5 (GPIO_AF5_SPI1) prescaler 16, software CS PA4, DMA2 Stream3 TX channel 3 / Stream4 RX channel 3 via `HAL_SPI_TransmitReceive_DMA`; first received byte printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board SPI behavior was not flashed or observed.
+
+## Flashing and reset (Round 34)
+
+Evidence. No flash or reset command was run. No UART or SPI hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
