@@ -862,3 +862,20 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No DS18B20, HC-SR04, BH1750, INA219, YL69, or pH hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 41 — sds011 batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r41` cut from `origin/main` `04faba1` (Merge PR #108). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. No name collision: `sds011` is new. SDS011 availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## sds011 build
+
+Evidence. `cmake -S examples/stm32f4/sds011 -B build/sds011 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/sds011` finished with `[100%] Built target sds011`. `file build/sds011/sds011` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26060, data 9, bss 1116, dec 27185`; `nm` confirmed `USART1_IRQHandler`, `HAL_UART_RxCpltCallback`, and `process_frame`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 9600 8N1, `HAL_UART_Receive_IT` frame collection with 0xAA resynchronization, 10-byte frame header/trailer/checksum validation, little-endian PM2.5/PM10 in 0.1 ug/m3 units printed over the same port.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — SDS011 availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 41)
+
+Evidence. No flash or reset command was run. No SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
