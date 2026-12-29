@@ -2254,3 +2254,38 @@ Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE. Downgraded to CTAP frame-processing base
 version: no USB HID device enumeration, no credential
 registration/assertion, no PIN or key storage.
+
+## 114. Round 42 new instance bt-bridge (BLE capture version)
+
+Evidence. Feasibility check before implementation: local
+ESP-IDF v5.5.6 has no USB HID device stack
+(`components/usb/` is host-only; `esp_hid` device side
+covers BLE/BT/NimBLE only) and no vendored TinyUSB. The
+reference candidate ScaleDIN/btbridge (MIT) bridges BLE
+HID to USB boot-protocol keyboards/mice via a USB device
+stack, which is unavailable locally. Per the brief, the
+instance was downgraded to a BLE input capture + serial
+report version with no toolchain upgrade and no code
+copied. Implemented on the NimBLE HOGP host path:
+`ble_gap_disc` active scanning with advertisement parsing
+for the HID service UUID 0x1812 and Appearance, strongest-
+RSSI candidate selection via `esp_hidh_dev_open`, input
+reports printed as `usage`/`map`/`id`/`len`/hex lines,
+battery events, close handling with rescan. Required
+`CONFIG_BT_NIMBLE_HID_SERVICE=y` (gates `nimble_hidh.c`
+in `esp_hid`) and `idf.py reconfigure` to apply
+`sdkconfig.defaults`. Build: `source ~/esp/esp-idf/
+export.sh && idf.py build` in `examples/esp32s3/bt-bridge`
+succeeded after `idf.py fullclean` with 0 `warning:`
+occurrences; `bt-bridge.bin` is 0x46820 bytes (288800).
+README follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute lane
+paths) and states the downgrade. Generated `build/` and
+`sdkconfig` were removed before committing. No hardware
+was flashed or observed, so hardware behaviour stays
+unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE. Downgraded to BLE input capture + serial
+report version: no USB HID device enumeration, no
+pairing memory, no boot protocol.
