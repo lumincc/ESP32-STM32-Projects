@@ -692,3 +692,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board PWM behavior 
 
 Evidence. No flash or reset command was run. No AM2320 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 31 — ws0010 and tim-it batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r31` cut from `origin/main` `68ace23a654279f45e1261b88cf90fd29a581341` (Merge PR #78). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `tim` and `timer` instances (TIM2 at 1 s) were left untouched; new instance uses `tim-it` name for the TIM3 1 ms interrupt variant. WS0010/RS0010 16x2 OLED availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## ws0010 build
+
+Evidence. `cmake -S examples/stm32f4/ws0010 -B build/ws0010 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ws0010` finished with `[100%] Built target ws0010`. `file build/ws0010/ws0010` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26056, data 9, bss 1100, dec 27165`. 4-bit character OLED: RS PC0, E PC1, D7 PA0, D6 PA1, D5 PA4, D4 PB0, R/W to GND; init 0x03 x3, 0x02, 0x28, 0x0C, 0x06, 0x01; writes `WS0010 OLED!` at 0x80 and `16x2 4-bit OK` at 0xC0; status over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — WS0010/RS0010 OLED availability was not confirmed, and flashing/display were not run.
+
+## tim-it build
+
+Evidence. `cmake -S examples/stm32f4/tim-it -B build/tim-it -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/tim-it` finished with `[100%] Built target tim-it`. `file build/tim-it/tim-it` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58784, data 9, bss 1188, dec 59981`; `nm` confirmed `TIM3_IRQHandler` and `HAL_TIM_PeriodElapsedCallback`. TIM3 prescaler 83 (1 MHz), period 999 (1 ms interrupt), interrupt count reported every 100 interrupts over USART2 PA2/PA3 at 115200; no external hardware.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board timer interrupt behavior was not flashed or observed.
+
+## Flashing and reset (Round 31)
+
+Evidence. No flash or reset command was run. No WS0010/RS0010 OLED hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
