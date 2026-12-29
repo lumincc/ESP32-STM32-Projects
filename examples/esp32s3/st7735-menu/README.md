@@ -109,6 +109,31 @@ SPI2 以 10 MHz 发送 ST7735 命令（睡眠关闭、RGB565、
   再 `draw_border(fg)`，打印
   `Page %d (%s mode)`。
 
+### 总线与绘制语义与边界
+
+- `bus_cfg` 的 `miso_io_num` 为 -1、
+  `quadwp_io_num` 与 `quadhd_io_num`
+  均为 -1、`max_transfer_bytes` 为
+  `WIDTH * 2`；`dev_cfg` 的 `mode`
+  为 0、时钟源为默认、`queue_size`
+  为 1。`dev_handle` 为静态全局
+  变量，`send_cmd`/`send_data` 以其
+  发送，`send_data` 的 `length` 为
+  `len * 8`。
+- `draw_fill` 的 `buf[WIDTH * 2]` 为
+  `static`，按大端写入 `color`；
+  `draw_border` 复用同一 `buf`，
+  先写首行再写末行。`set_window`
+  的 `d[4]` 以大端写 `x0`/`x1`
+  与 `y0`/`y1`，`send_cmd_data`
+  依次发送命令与数据。
+- 主循环 `button` 与 `sw` 均以
+  `gpio_get_level(...) == 1` 取电平；
+  `last_button`/`last_switch` 初值
+  `true`，`vTaskDelay` 固定 50 ms。
+  `page` 按 `(page + 1) % 2` 循环，
+  `dark` 以 `!sw` 赋值。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

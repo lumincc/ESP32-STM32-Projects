@@ -94,6 +94,30 @@ WHO_AM_I（0x75，应为 0x68）验证器件，写电源管理、采样率、
   `elapsed_ms` 为 `static int`，在主循环
   内累加 `delay_ms` 后复位。
 
+### 总线与换算语义与边界
+
+- `app_main` 先建 I2C 总线（`I2C_NUM_0`，
+  `glitch_ignore_cnt` 7、内部上拉），再
+  以 7 位地址添加设备；两步均用
+  `ESP_ERROR_CHECK`。`reg_read` 先发
+  1 字节寄存器地址再读 `len` 字节；
+  `reg_write` 发 2 字节；超时均为
+  `TIMEOUT_MS`（1000 ms）除以
+  `portTICK_PERIOD_MS`。
+- WHO_AM_I 只打印期望值 0x68，不做
+  比对；不符时仍写寄存器并标定。
+  标定循环 `raw[14]` 未初始化读后
+  直接组装，`gyro_offset` 以
+  `int32_t` 累加后除以样本数。
+- 主循环 `ax`/`ay`/`az` 以
+  `ACCEL_SCALE` 16384.0f 换算，
+  `gx`/`gy` 以 `GYRO_SCALE` 131.0f
+  换算并扣除零偏；温度以
+  `be16(raw + 6) / 340.0f + 36.5f`
+  换算。`roll`/`pitch` 初值 0，
+  打印条件在累加 `delay_ms` 之前
+  判断 `elapsed_ms >= print_ms`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

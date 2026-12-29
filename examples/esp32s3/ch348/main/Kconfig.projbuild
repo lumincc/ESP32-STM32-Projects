@@ -1,0 +1,59 @@
+menu "CH348 USB multi-UART Configuration"
+
+    config CH348_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config CH348_ENUM_INTERVAL_MS
+        int "Enumeration check interval in ms"
+        range 100 5000
+        default 1000
+        help
+            Delay between USB enumeration status prints.
+
+    config CH348_LOCAL_UART1_BAUD
+        int "Local UART1 baud rate"
+        range 9600 115200
+        default 115200
+        help
+            Baud rate of the first local UART echo task.
+
+    config CH348_LOCAL_UART1_TX_GPIO
+        int "Local UART1 TX GPIO"
+        range 0 21
+        default 17
+        help
+            TX pin of the first local UART.
+
+    config CH348_LOCAL_UART1_RX_GPIO
+        int "Local UART1 RX GPIO"
+        range 0 21
+        default 16
+        help
+            RX pin of the first local UART.
+
+    config CH348_LOCAL_UART2_BAUD
+        int "Local UART2 baud rate"
+        range 9600 115200
+        default 115200
+        help
+            Baud rate of the second local UART echo task.
+
+    config CH348_LOCAL_UART2_TX_GPIO
+        int "Local UART2 TX GPIO"
+        range 0 21
+        default 18
+        help
+            TX pin of the second local UART.
+
+    config CH348_LOCAL_UART2_RX_GPIO
+        int "Local UART2 RX GPIO"
+        range 0 21
+        default 21
+        help
+            RX pin of the second local UART.
+
+endmenu

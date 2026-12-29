@@ -90,6 +90,34 @@ GPIO 2（ADC1 通道 1，12 dB 衰减；ESP-IDF 5.5 将原 11 dB
   −999；采样间隔用
   `CONFIG_ADC_NTC_INTERVAL_MS`。
 
+### 配置与循环语义与边界
+
+- `app_main` 先 `adc_oneshot_new_unit`
+  （`unit_id` 为 `ADC_UNIT`），再
+  `adc_oneshot_config_channel` 以
+  `ADC_ATTEN_DB_12` 与
+  `ADC_BITWIDTH_DEFAULT` 配置
+  `ADC_CHANNEL`；两步均用
+  `ESP_ERROR_CHECK`。`cali_handle`
+  初值 `NULL`，`calibrated` 由
+  `calibration_init` 返回。
+- `calibration_init` 的曲线拟合
+  配置带 `chan`，直线拟合配置
+  不带 `chan`；两者的 `atten` 均为
+  `ADC_ATTEN_DB_12`、`bitwidth` 均为
+  `ADC_BITWIDTH_DEFAULT`。`*out_handle`
+  在 `calibrated` 为真或假时都
+  写入 `handle`；未校准时打印
+  `eFuse not burnt, skip software calibration`。
+- 主循环 `raw` 初值 0，`adc_oneshot_read`
+  失败用 `ESP_ERROR_CHECK` 中止；
+  未校准时 `(raw * 3300) / ((1 << 12) - 1)`
+  为整数除法，校准时先把
+  `voltage_mv` 置 0 再调
+  `adc_cali_raw_to_voltage`。`vTaskDelay`
+  在打印后执行，实际周期包含
+  一次读数耗时。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
