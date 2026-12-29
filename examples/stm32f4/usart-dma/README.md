@@ -241,3 +241,67 @@ DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
 | DMA 传输失败 | `hdmatx`/`hdmarx` 未绑定 | 确认 `HAL_UART_Init` 先于 DMA 调用 |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 收发。
+
+## 深度文档（Round 50）
+
+本页复盘 DMA 句柄的绑定生命周期：`hdmatx` 与
+`hdmarx` 不是在 `main` 里设置的，而是在
+`HAL_UART_Init` 触发的 MSP 初始化里绑定的。
+
+### 原理
+
+`uart_init` 先把 PA9、PA10 配为 `GPIO_AF7_USART1`，
+再调用 `HAL_UART_Init`。后者内部调用
+`HAL_UART_MspInit`，在 USART1 分支里初始化两个
+静态 DMA 句柄：`dma_tx` 绑定 DMA2 Stream7、通道 4、
+内存到外设，`dma_rx` 绑定 DMA2 Stream5、通道 4、
+外设到内存，两者均为 `DMA_NORMAL`、字节对齐、
+`MemInc` 使能。完成后 `uart->hdmatx = &dma_tx`、
+`uart->hdmarx = &dma_rx`，并使能两个流的中断。
+句柄声明在 `stm32f4xx_hal_msp.c` 的静态存储区，
+`HAL_UART_Init` 返回后指针依然有效。
+
+`main` 调用 `HAL_UART_Transmit_DMA` 发送 banner，
+经 `uart_handle.hdmatx` 完成，`HAL_UART_TxCpltCallback`
+置 `tx_done`；接收侧经 `uart_handle.hdmarx` 完成，
+置 `rx_done`。在 `HAL_UART_Init` 之前调用任何
+`HAL_UART_*_DMA` 时，`hdmatx` 与 `hdmarx` 仍是
+未赋值的空指针。`rx_buffer` 是文件作用域的
+`static uint8_t rx_buffer[16]`，不依赖 `main` 栈帧。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 / 5 | USART1 TX / RX | 通道 4，内存到外设 / 外设到内存 |
+| 器件 | 终端 / 串口工具 | 发送满 16 字节触发接收完成 |
+
+### 关键参数与调优
+
+- 初始化顺序是硬约束：`HAL_UART_Init` 必须先于
+  第一次 DMA 调用，否则 `hdmatx` 为空，中断
+  处理也会对空句柄调用 `HAL_DMA_IRQHandler`。
+- 接收长度固定为 `sizeof(rx_buffer)`，即 16 字节，
+  收到满 16 字节才置 `rx_done`。不定长输入
+  需要改用空闲线接收。
+- `DMA_NORMAL` 每次传输后流即停止。重复收发时
+  每次都要重新调用 DMA 接口，并先清零对应的
+  `tx_done` / `rx_done`。`sizeof(banner) - 1U`
+  只适用于以 `'\0'` 结尾的字符串常量。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端
+发送满 16 字节后打印 `rx[0]=0x..`、`rx[1]=0x..`
+与 `usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| DMA 调用立即返回错误 | `HAL_UART_Init` 尚未执行 | 把 DMA 调用移到 `uart_init` 之后 |
+| banner 多出一个空字节 | 长度误用 `sizeof(banner)` | 使用 `sizeof(banner) - 1U` |
+| 接收不到完成 | 发送不足 16 字节 | 发送满 `sizeof(rx_buffer)` 字节 |
+| 中断处理崩溃 | `hdmatx` / `hdmarx` 未绑定 | 确认 MSP 里已执行 `HAL_DMA_Init` 并赋值 |
+| 第二次收发无响应 | `DMA_NORMAL` 未重新武装 | 每次传输前清零标志并重新调用 DMA 接口 |
+
+硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 句柄绑定与 16 字节接收。

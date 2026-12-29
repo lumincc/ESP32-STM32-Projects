@@ -252,3 +252,69 @@ ROM 搜索参数：`OW_MAX_DEVICES = 4`，`rom_table[4][8]`；
 | 中断计数异常 | TIM2 配置错误 | 核对预分频 83、周期 999999 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 DS18B20 验证。
+
+## 深度文档（Round 50）
+
+本页复盘枚举顺序与 `rom_table` 的生命周期：表只在
+上电时建立一次，之后每轮轮询都按表内索引寻址。
+
+### 原理
+
+枚举只发生在 `main` 启动段：`device_count` 先清零，
+`while ((device_count < OW_MAX_DEVICES) &&
+ow_search(rom))` 每找到一只，就把 `rom` 的 8 字节
+拷贝到 `rom_table[device_count]`，打印 `found rom=`
+并把 `device_count` 加一。`rom_table` 声明为
+`static uint8_t rom_table[OW_MAX_DEVICES][8]`，
+`OW_MAX_DEVICES` 为 4。发现顺序由 `last_discrepancy`
+与 `last_family` 决定，属于总线遍历顺序。
+
+枚举结束后才启动 TIM2：预分频 83、周期 999999，
+84 MHz 除以 84 得到 1 MHz 计数，周期即 1 秒。
+`HAL_TIM_PeriodElapsedCallback` 每秒把 `poll_count`
+加一并置 `poll_pending`；主循环清零 `poll_pending`
+后按 `idx` 从 0 到 `device_count - 1` 依次调用
+`read_device_temp(idx)`。该函数两次 `ow_reset` 后各
+发一次 MATCH ROM（`0x55`）加 `rom_table[index]`
+的 8 字节，中间执行 CONVERT T（`0x44`）并
+`HAL_Delay(1000)`，最后发 READ SCRATCHPAD（`0xBE`）
+读低、高两个温度字节。
+
+`poll_count` 只被递增，从未被读取或打印，主循环
+节奏只由 `poll_pending` 决定。轮询期间拔掉一只
+器件时 `ow_reset` 返回 0，`read_device_temp` 直接
+返回，该索引无输出；`device_count` 与 `rom_table`
+不变，没有重新枚举。新插器件同样要等复位。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据线 | 输出推挽 / 输入切换，上拉 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | 预分频 83，周期 999999，约 1 s |
+| 器件 | DS18B20 | 最多 4 只，ROM 码存入 `rom_table` |
+
+### 关键参数与调优
+
+- 枚举上限硬编码为 `OW_MAX_DEVICES = 4`：第 5 只
+  不报错也不打印。需要更多器件时要同时扩大
+  `rom_table` 的行数。
+- 每个索引转换延时 1 秒：`device_count` 为 N 时
+  一轮至少耗时 N 秒；`poll_pending` 被合并时
+  `poll_count` 仍会增加。拔插器件只能复位重新枚举。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，逐行 `found rom=`，
+`devices=N`，`ds18b20-it polling`，随后每轮每只器件
+一行 `dev=` / `rom=` / `temp_x10=`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 某只器件某轮无输出 | 轮询中拔掉或复位无应答 | 确认 `ow_reset` 返回 1，复位后重新枚举 |
+| 新插器件不出现 | 枚举只在上电执行一次 | 复位 MCU 重新枚举 |
+| 轮询节奏与计数不一致 | `poll_count` 只增不读 | 把 `poll_count` 加入输出核对 TIM2 触发 |
+| 某索引温度与 ROM 不对应 | `rom_table` 拷贝错位 | 比对 `found rom=` 与轮询打印的 `rom=` |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接多只真实 DS18B20 验证枚举顺序与拔插行为。
