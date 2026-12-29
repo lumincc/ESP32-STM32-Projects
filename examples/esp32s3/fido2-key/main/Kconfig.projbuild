@@ -1,0 +1,17 @@
+menu "FIDO2 key (CTAP frame processing) Configuration"
+
+    config FIDO2_KEY_MAX_MSG_SIZE
+        int "Maximum CTAPHID message size in bytes"
+        range 64 1024
+        default 760
+        help
+            Reassembly buffer and advertised maxMsgSize.
+
+    config FIDO2_KEY_SELFTEST
+        bool "Run CTAPHID self-test at startup"
+        default y
+        help
+            Feed canned INIT/PING/WRAP frames through the engine
+            at boot and print the results.
+
+endmenu

@@ -2216,3 +2216,41 @@ hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 113. Round 41 new instance fido2-key (CTAP frame-processing version)
+
+Evidence. Feasibility check before implementation: local
+ESP-IDF v5.5.6 has no USB HID device stack
+(`components/usb/` is host-only; `components/esp_hid`
+covers BLE/BT/NimBLE device transports only) and no
+vendored TinyUSB. The reference candidate
+bitandpin/esp-passkey (MIT) depends on the registry
+component `espressif/esp_tinyusb ^2.0.1~1`, which is not
+vendored locally. Per the brief, the instance was
+downgraded to a CTAP base frame-processing version with
+no toolchain upgrade and no code copied. Implemented:
+CTAPHID 64-byte report parsing, INIT channel negotiation
+(16-bit CID in params, BCD 0x0200 response), PING echo,
+WRAP dispatch, continuation reassembly with sequence
+checking, KEEPALIVE/CANCEL handling, STATUS error codes
+(0x01-0x08), a minimal CBOR validity skipper and
+`authenticatorGetInfo` CBOR encoder; other CTAP2 commands
+return CTAP2_ERR_INVALID_COMMAND (0x11). Console command
+`ctaphid <hex>` on USB-Serial-JTAG feeds raw reports; a
+boot self-test feeds canned INIT/PING/WRAP frames and
+checks responses. Build: `source ~/esp/esp-idf/
+export.sh && idf.py build` in
+`examples/esp32s3/fido2-key` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`fido2-key.bin` is 0x39aa0 bytes (236192). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths)
+and states the learning-only, non-certified scope plus
+the downgrade. Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was flashed or
+observed, so hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE. Downgraded to CTAP frame-processing base
+version: no USB HID device enumeration, no credential
+registration/assertion, no PIN or key storage.
