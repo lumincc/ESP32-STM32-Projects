@@ -714,3 +714,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board timer interru
 
 Evidence. No flash or reset command was run. No WS0010/RS0010 OLED hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 32 — blink-it and gpio-interrupt-both batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r32` cut from `origin/main` `97fa6d8` (Merge PR #81). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `blink` (HAL_Delay loop, PA5, no UART) and `gpio-interrupt` (falling-only EXTI on PA0) were left untouched; new instances use `blink-it` (TIM2 interrupt blink) and `gpio-interrupt-both` (both-edge EXTI) names. On-board LED/GPIO availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## blink-it build
+
+Evidence. `cmake -S examples/stm32f4/blink-it -B build/blink-it -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/blink-it` finished with `[100%] Built target blink-it`. `file build/blink-it/blink-it` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58748, data 9, bss 1180, dec 59937`; `nm` confirmed `TIM2_IRQHandler` and `HAL_TIM_PeriodElapsedCallback`. PA5 push-pull LED toggled by TIM2 (prescaler 83, period 249999, 250 ms), toggle count and elapsed time printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board LED availability was not confirmed, and flashing was not run.
+
+## gpio-interrupt-both build
+
+Evidence. `cmake -S examples/stm32f4/gpio-interrupt-both -B build/gpio-interrupt-both -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/gpio-interrupt-both` finished with `[100%] Built target gpio-interrupt-both`. `file build/gpio-interrupt-both/gpio-interrupt-both` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 27112, data 9, bss 1124, dec 28245`; `nm` confirmed `EXTI0_IRQHandler` and `exti_pending_callback`. PA0 pull-up input, EXTI_LINE_0 `EXTI_TRIGGER_RISING_FALLING`, 20 ms debounce, rising/falling counts printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board GPIO availability was not confirmed, and flashing was not run.
+
+## Flashing and reset (Round 32)
+
+Evidence. No flash or reset command was run. No LED or GPIO hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
