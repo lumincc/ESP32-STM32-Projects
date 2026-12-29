@@ -89,6 +89,7 @@
 | `sds011-check.py` | Python 3 + pyserial（解析 SDS011 PM2.5 / PM10 浓度） |
 | `bt-bridge-check.py` | Python 3 + pyserial（解析 BLE→USB HID 桥键 / 鼠标报告） |
 | `usb-print-check.py` | Python 3 + pyserial（解析 USB 打印服务器 TCP 9100 转发） |
+| `artnet-dmx-check.py` | Python 3 + pyserial（解析 Art-Net 宇宙与 DMX512 帧） |
 
 ## esp32-flash.sh
 
@@ -1064,6 +1065,20 @@ Round 43 的 `usb-print-server` 验证用：解析 `USB-PRINT` 行的
 USB Printer class 设备检测与 `port 9100` 会话转发字节数，
 判定至少一个打印设备且至少一次转发字节数大于 0。退出码：
 `0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## artnet-dmx-check.py
+
+```sh
+python3 tools/artnet-dmx-check.py --file art-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/artnet-dmx-check.py --file art-log.txt
+python3 tools/artnet-dmx-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 44 的 `artnet-dmx` 验证用：解析 `ARTNET` 行的
+`universe <号>`（0..15）与通道数（1..512）及 `DMX` 行的帧
+通道数（1..512），判定至少一个合理宇宙报告且至少一个合理
+DMX 帧。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误。
 
 ## 边界
 
