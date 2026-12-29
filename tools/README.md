@@ -98,6 +98,8 @@
 | `uart-ota-check.py` | Python 3 + pyserial（解析 UART OTA 捕获与 backlog 回放） |
 | `wifi-observatory-check.py` | Python 3 + pyserial（解析 Wi-Fi 观测 JSON API 报告） |
 | `ppp-dial-check.py` | Python 3 + pyserial（解析 PPP 拨号状态与 IP） |
+| `audio-spectrum-check.py` | Python 3 + pyserial（解析音频频谱 bin / 频率 / dB） |
+| `usb-kbd-check.py` | Python 3 + pyserial（解析 USB 键盘 HID boot 报告） |
 
 ## esp32-flash.sh
 
@@ -1194,6 +1196,32 @@ Round 50 的 `sim7670g-ppp` 验证用：解析 `PPP` 行的状态
 `connected` 时的 IPv4 地址，判定至少一次带合法 IPv4 的连
 接报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误。
+
+## audio-spectrum-check.py
+
+```sh
+python3 tools/audio-spectrum-check.py --file as-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/audio-spectrum-check.py --file as-log.txt
+python3 tools/audio-spectrum-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 51 的 `audio-spectrum` 验证用：解析 `SPECTRUM` 行的
+`bin`（0..511）、频率（0..8000 Hz）与 `db`（-120..0），判定
+至少一个合理三元组。退出码：`0` 有（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
+
+## usb-kbd-check.py
+
+```sh
+python3 tools/usb-kbd-check.py --file kbd-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/usb-kbd-check.py --file kbd-log.txt
+python3 tools/usb-kbd-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 51 的 `usb-kbd-monitor` 验证用：解析 `KBD` 行的 8 字
+节 boot 报告（修饰键字节 + 键用法）或 `mod=`/`keys=` 形式，
+判定至少一个带合法修饰键与至少一个键的报告。退出码：`0`
+有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
