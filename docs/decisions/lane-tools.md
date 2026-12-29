@@ -1290,3 +1290,32 @@ Evidence. 未运行：本机无 Round 35 目标模组（PN532 未确认；
 USART DMA 为板载），未烧录任何实例固件；两个新脚本仅用
 合成文件。真实读卡与 DMA 传输均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 36 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r36`（从 `origin/main` `468135e` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 138. USB numpad HID 报告缺口已补
+
+Evidence. 复核发现无 numpad/HID 报告脚本（`usb-hid-enumerate.py`
+仅宿主 sysfs 枚举）。新增 `tools/usb-numpad-check.py`（默认
+dry-run；`--file` 离线、`--port` 实时，判定 `NUMPAD`/`HID`
+行中 `key <码>`）。dry-run `exit:0`；合成 3 键 `PASS … (unique:
+3)`（exit 0）；无键 `FAIL`（exit 1）；不存在端口 `ERROR`
+（exit 2）。
+Verdict. VERIFIED
+
+### 139. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 73
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 140. Round 36 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 36 目标模组（USB numpad 矩阵
+与 WS2812B 未确认），未烧录任何实例固件；新脚本仅用合成
+文件。真实 HID 报告未实测。
+Verdict. INCONCLUSIVE
