@@ -1540,3 +1540,33 @@ Evidence. 未运行：本机无 Round 43 目标硬件（USB 打印机未
 确认），未烧录任何实例固件；新脚本仅用合成文件。真实
 TCP 9100 转发未实测。
 Verdict. INCONCLUSIVE
+
+## Round 44 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r44`（从 `origin/main` `a60804f` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 162. Art-Net 宇宙 / DMX512 帧缺口已补
+
+Evidence. 复核发现 `tools/` 无 art-net / dmx / sACN / universe
+相关脚本。新增 `tools/artnet-dmx-check.py`（默认 dry-run；
+判定 `ARTNET universe` 0..15 且通道数 1..512、`DMX` 帧通道
+数 1..512）。dry-run `exit:0`；合成日志 `PASS: 2 ARTNET
+universe report(s), 2 DMX frame(s)`（exit 0）；universe 16
+`FAIL`（exit 1）；DMX 600 通道 `FAIL`（exit 1）；无 universe
+`FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 163. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 83
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 164. Round 44 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 44 目标硬件（Art-Net 控制台 /
+DMX 灯具未确认），未烧录任何实例固件；新脚本仅用合成文件。
+真实 Art-Net 接收与 DMX512 输出未实测。
+Verdict. INCONCLUSIVE
