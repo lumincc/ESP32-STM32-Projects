@@ -1,0 +1,31 @@
+menu "mi-remote Configuration"
+
+    config MI_REMOTE_SCAN_SECONDS
+        int "Scan duration in seconds"
+        range 2 30
+        default 5
+        help
+            How long each scan round lasts before connecting.
+
+    config MI_REMOTE_RESCAN_DELAY_S
+        int "Delay between scan rounds in seconds"
+        range 0 60
+        default 2
+        help
+            Pause between scan rounds when no device is connected.
+
+    config MI_REMOTE_NAME_FILTER
+        string "Preferred device name substring"
+        default "MI RC"
+        help
+            When set, prefer scan results whose advertisement
+            contains this substring. Empty disables the filter.
+
+    config MI_REMOTE_MAX_DEVICES
+        int "Maximum scan candidates kept"
+        range 1 4
+        default 2
+        help
+            Device slots used for scan-result bookkeeping.
+
+endmenu
