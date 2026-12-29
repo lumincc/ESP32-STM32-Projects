@@ -95,6 +95,32 @@ WS 共享。采样率默认 16000 Hz、16 bit、单声道、MSB。
   但每轮 `i2s_channel_write` 写满
   `BUFF_SIZE`（2048）字节。
 
+### 配置与状态语义与边界
+
+- `chan_cfg` 用
+  `I2S_CHANNEL_DEFAULT_CONFIG`，
+  `I2S_NUM_AUTO` 与 `I2S_ROLE_MASTER`；
+  `std_cfg` 的 `clk_cfg` 以
+  `I2S_STD_CLK_DEFAULT_CONFIG` 取
+  `CONFIG_I2S_TEST_SAMPLE_RATE_HZ`，
+  `slot_cfg` 以
+  `I2S_STD_MSB_SLOT_DEFAULT_CONFIG`
+  取 16 bit 单声道；`gpio_cfg` 的
+  `invert_flags` 两项均为 false。
+- `app_main` 的 `tx_chan` 与
+  `rx_chan` 为静态全局句柄；
+  `w_buf[BUFF_SIZE]` 未初始化，
+  `r_buf[BUFF_SIZE]` 预置零值。
+  `w_bytes` 与 `r_bytes` 初值 0，
+  每轮写/读都重新赋值。
+- 自验证循环的 `start` 以
+  `esp_timer_get_time` 取值，
+  `matches` 与 `frames` 初值 0；
+  `frames == 0 || matches == 0` 时
+  打印 `Self-test inconclusive`。
+  后续循环 `r_bytes >= 2` 时取
+  首样本，否则记 0。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

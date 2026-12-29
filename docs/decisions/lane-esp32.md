@@ -2103,3 +2103,53 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 109. Round 38 fifth-pass documentation deepening
+
+Evidence. `lora-sx1262`, `i2s-test`, `audio-node`,
+`wifi-rssi`, `gnss-neo6m`, and `bno085` READMEs were
+deepened a fifth time without code changes, on top of
+their Round 32 `###` blocks. Each still has exactly seven
+`##` sections per `docs/project-context/doc-standard.md`;
+the fifth pass adds one further `###` subsection per
+instance (task/buffer, config/state, config/frame,
+scan/page, config/task, and config/loop semantics and
+boundaries drawn from the existing `main.c`: SX1262 sender
+`msg[32]`/`hello %d`/`count` 0 and receiver `buf[64]`/`len`,
+`SET_RX` `{0x00, 0x00}`, no-timeout DIO1 wait, `irq & 0x10`,
+`spi_cmd` `buf[32]` and `(n + 1) * 8`; I2S-test
+`I2S_CHANNEL_DEFAULT_CONFIG`, `I2S_STD_CLK_DEFAULT_CONFIG`,
+static `tx_chan`/`rx_chan`, uninitialised `w_buf`, zero-init
+`r_buf`, `matches`/`frames` 0; audio-node
+`wifi_event_handler` ignoring `arg`/`base`, static `ip_sem`,
+`WIFI_INIT_CONFIG_DEFAULT()`, `frame[FRAME_BYTES]`
+uninitialised, `got` 0; wifi-rssi `scan_config` `{0}`,
+`num`/`got`, `path_loss_n` 3.0f, `calibrate` `samples`/
+`sum_rssi`/`elapsed` 0, `req[256]` zero-init, `page[4096]`,
+`header[128]`; gnss-neo6m `uart_driver_install` RX
+`BUF_SIZE * 2`, `line[BUF_SIZE]` zero-init, `idx` 0,
+`pps_count` static global, `last` initial `false`; BNO085
+`dev_addr_length` `I2C_ADDR_BIT_LEN_7`, `reg_read` `len` 1,
+`chip_id`/`page`/`hub` zero-init, `vTaskDelay` with
+`CONFIG_BNO085_PRINT_INTERVAL_MS`). `git diff --stat`
+shows only the six README files changed (140 insertions,
+0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (9 for lora-sx1262/i2s-test/audio-node, 7 for
+wifi-rssi, 10 for gnss-neo6m/bno085).
+
+## 110. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
