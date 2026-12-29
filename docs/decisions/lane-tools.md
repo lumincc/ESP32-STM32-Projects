@@ -1073,3 +1073,40 @@ Evidence. 未运行：本机无 Round 29 目标模组（SPI/I2C 为板载），
 未烧录任何实例固件；两个新脚本仅用合成文件。真实 SPI/I2C
 传输均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 30 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r30`（从 `origin/main` `a2584b6` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 115. AM2320 温湿度缺口已补
+
+Evidence. 复核发现无 AM2320 脚本。新增
+`tools/am2320-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `AM2320 temp|hum` 在 -40..85 °C /
+0..100% 内）。dry-run `exit:0`；合成 2 读数 `PASS … (temp
+-3.00..25.50 C, hum 40.20..55.00%)`（exit 0）；100/120 `FAIL`
+（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 116. PWM 占空比已覆盖
+
+Evidence. 复核确认 `fan-pwm-check.py`（Round 19）已支持
+`PWM duty` 通用判定。复核合成 `PWM duty 30.0/75.0` 得
+`PASS: 2 duty reading(s) … (min=30.00, max=75.00)`（exit 0），
+无新增脚本。
+Verdict. VERIFIED
+
+### 117. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 64
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 118. Round 30 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 30 目标模组（AM2320 未确认；
+PWM 为板载），未烧录任何实例固件；新脚本仅用合成文件。
+真实温湿度与 PWM 占空比均未实测。
+Verdict. INCONCLUSIVE
