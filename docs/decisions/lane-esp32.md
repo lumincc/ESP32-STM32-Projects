@@ -1953,3 +1953,47 @@ or generated `sdkconfig` files are staged.
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 103. Round 34 fourth-pass documentation deepening
+
+Evidence. `ds3231`, `dma-pwm`, `wifi`, `uart-echo`,
+`ble`, and `i2c` READMEs were deepened a fourth time
+without code changes, on top of their Round 30 `###`
+blocks. Each still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; the fourth pass
+adds one further `###` subsection per instance (bus/
+conversion, config/sample, config/request, config/loop,
+advertising config, and config/probe semantics and
+boundaries drawn from the existing `main.c`: DS3231
+`buf[8]` write guard, control bit-modification order
+and `raw & 0x800` sign extension; DMA PWM
+`LEDC_DUTY_BITS` 13, `conv_frame_size` 256 and
+`uint64_t` duty intermediate; WiFi static `ip_sem` /
+`retry_count`, one-shot `snprintf` request and
+`recv_buf[64]` memset-per-read; UART echo macro aliases,
+`malloc(BUF_SIZE)` failure path and unchecked
+`xTaskCreate`; BLE `{0}`-initialised adv fields,
+appearance 0x0200 / LE peripheral role and `NULL`
+adv callbacks; I2C `bus_handle` declaration order,
+`found` counting and `Scanning ...` print before
+`scan_bus`). `git diff --stat` shows only the six
+README files changed (156 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (8 for ds3231/dma-pwm, 4 for wifi/ble, 1 for
+uart-echo, 3 for i2c).
+
+## 104. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

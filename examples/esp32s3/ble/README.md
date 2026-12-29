@@ -88,6 +88,33 @@ NimBLE 端口,注册 GAP 设备名,添加一个 GATT 服务(UUID 0x1234)
   `BLE_GATT_ACCESS_OP_READ_CHR`，其余操作
   返回 `BLE_ATT_ERR_UNLIKELY`。
 
+### 广播配置与边界
+
+- `start_advertising` 的 `adv_fields`
+  与 `rsp_fields` 均以 `{0}` 初始化，
+  `adv_fields.flags` 为
+  `BLE_HS_ADV_F_DISC_GEN |
+  BLE_HS_ADV_F_BREDR_UNSUP`；
+  `tx_pwr_lvl` 为
+  `BLE_HS_ADV_TX_PWR_LVL_AUTO`。
+  `appearance` 为
+  `BLE_GAP_APPEARANCE_GENERIC_TAG`（0x0200），
+  `le_role` 为
+  `BLE_GAP_LE_ROLE_PERIPHERAL`（0x00）。
+- `rsp_fields` 的 `device_addr` 取
+  `addr_val`、`device_addr_type` 取
+  `own_addr_type`；`adv_params` 的
+  `conn_mode` 为 `BLE_GAP_CONN_MODE_UND`、
+  `disc_mode` 为 `BLE_GAP_DISC_MODE_GEN`。
+  `ble_gap_adv_start` 的回调参数均为
+  `NULL`，不处理连接事件。
+- `on_stack_sync` 的三步 `rc` 检查
+  均直接返回；`addr_val[6]` 为静态
+  全局数组，`own_addr_type` 初值 0。
+  `gatt_register_cb` 的
+  `BLE_GATT_REGISTER_OP_DSC` 分支
+  只打印日志，默认分支 `assert(0)`。
+
 ## 接线
 
 不需要外部器件。手机或电脑的 BLE 扫描工具能看到广播。

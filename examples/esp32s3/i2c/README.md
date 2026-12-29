@@ -84,6 +84,30 @@ kHz),然后循环里用 `i2c_master_probe` 逐个探测地址 0x20 到
   创建任务，扫描与打印都在 `app_main`
   中。
 
+### 配置与探测语义与边界
+
+- `bus_config` 的 `i2c_port` 为
+  `I2C_NUM_0`、`sda_io_num` 与
+  `scl_io_num` 取 `CONFIG_I2C_SDA_GPIO`
+  与 `CONFIG_I2C_SCL_GPIO`、
+  `clk_source` 为 `I2C_CLK_SRC_DEFAULT`、
+  `glitch_ignore_cnt` 为 7、内部
+  上拉已启用。`bus_handle` 声明在
+  `ESP_ERROR_CHECK` 之后使用。
+- `scan_bus` 的 `found` 初值 0；
+  `addr` 以 `int` 从 `SCAN_MIN_ADDR`
+  递增到 `SCAN_MAX_ADDR`。`i2c_master_probe`
+  的第三个参数为 `PROBE_TIMEOUT_MS`
+  （50）。命中时打印地址并 `found++`；
+  `found == 0` 打印 `No devices found
+  in 0x%02X-0x%02X`，否则打印
+  `Scan complete: %d device(s) found`。
+- `app_main` 的启动日志打印在
+  `i2c_new_master_bus` 之后；循环先
+  打印 `Scanning ...` 再 `scan_bus`，
+  `vTaskDelay` 在扫描返回后执行，
+  实际周期包含扫描耗时。
+
 ## 接线
 
 不需要外部器件即可构建和运行扫描;有 I2C 器件时按其手册接线。

@@ -79,6 +79,36 @@
   SOC_ADC_DIGI_RESULT_BYTES` 个样本，
   `parse_data` 失败也 `continue`。
 
+### 配置与采样语义与边界
+
+- `timer_cfg` 的 `duty_resolution`
+  为 `LEDC_DUTY_BITS`（13）、
+  `timer_num` 为 `LEDC_TIMER`（0）、
+  `freq_hz` 取 `CONFIG_DMA_PWM_FREQUENCY_HZ`；
+  `chan_cfg` 的 `duty` 初值 0、
+  `timer_sel` 为 `LEDC_TIMER`。
+  `adc_cfg` 的 `max_store_buf_size`
+  为 1024、`conv_frame_size` 为
+  `READ_LEN`（256）。`dig_cfg` 的
+  `sample_freq_hz` 取
+  `CONFIG_DMA_PWM_ADC_FREQ_HZ`、
+  `conv_mode` 为 `ADC_CONV_SINGLE_UNIT_1`。
+- `pattern` 的 `channel` 以
+  `ADC_CHANNEL_1 & 0x7` 掩码、
+  `unit` 为 `ADC_UNIT_1`、
+  `bit_width` 为 `SOC_ADC_DIGI_MAX_BITWIDTH`；
+  `dig_cfg.pattern_num` 为 1，
+  `adc_pattern` 指向 `pattern`。
+  `cbs` 只设 `on_conv_done`，
+  `adc_continuous_register_event_callbacks`
+  的 `user_data` 为 `NULL`。
+- 主循环 `result[READ_LEN]` 与
+  `parsed` 数组未初始化；`ret_num`
+  初值 0，`parsed_num` 初值 0。
+  `avg` 以 `uint32_t` 除法求得，
+  `duty` 以 `uint64_t` 中间计算
+  后钳为 `LEDC_MAX_DUTY`（8191）。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

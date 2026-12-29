@@ -93,6 +93,33 @@ DS3231 用 BCD 寄存器：0x00-0x06 为秒到年，0x08 控制，
   超时统一为 `TIMEOUT_MS / portTICK_PERIOD_MS`
   （1000 ms），`glitch_ignore_cnt` 为 7。
 
+### 总线与换算语义与边界
+
+- `app_main` 先建 I2C 总线（`I2C_NUM_0`，
+  `glitch_ignore_cnt` 7、内部上拉），
+  再以 7 位地址添加设备；两步均用
+  `ESP_ERROR_CHECK`。`dev_handle` 为
+  静态全局变量，`reg_read` 先发
+  1 字节寄存器地址再读 `len` 字节；
+  `reg_write` 的 `buf[8]` 首字节为
+  寄存器地址，`len + 1 > 8` 时返回
+  `ESP_ERR_INVALID_ARG`。
+- `ctrl`、`status`、`cal` 均预置
+  零值；控制寄存器改位顺序为
+  `|= 0x10`、`&= ~0x04`、`&= ~0x03`、
+  `|= 0x03`。`a1[4]` 与 `a2[3]` 以
+  `bcd(0)`/`bcd(30)` 与 `0x04` 不关心
+  位组成。状态打印以
+  `(status & 0x04) != 0` 与
+  `(status & 0x01) != 0` 取位。
+- `read_time` 的 `buf[7]` 未初始化
+  读后直接解码；`read_temperature`
+  的 `raw` 以 `(uint16_t)buf[0] << 4 |
+  buf[1] >> 4` 合成，`raw & 0x800` 时
+  减 `0x1000`。主循环 `temp > -100.0f`
+  才打印温度，`vTaskDelay` 在
+  打印后执行。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
