@@ -1414,3 +1414,33 @@ Evidence. 未运行：本机无 Round 39 目标硬件（USB 手柄 / 舵机
 / STM32 Flash EEPROM 模拟未确认），未烧录任何实例固件；新
 脚本仅用合成文件。真实手柄报告与 EEPROM 模拟未实测。
 Verdict. INCONCLUSIVE
+
+## Round 40 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r40`（从 `origin/main` `c3cc2f5` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 150. iperf3 客户端结果缺口已补
+
+Evidence. 复核发现 `tools/` 无 iperf3 / bandwidth / throughput
+相关脚本。新增 `tools/iperf3-check.py`（默认 dry-run；`--file`
+离线、`--port` 实时，判定 `IPERF3 direction forward|reverse`、
+`streams` 1..8、`bandwidth > 0`）。dry-run `exit:0`；合成
+正向 / 反向 / 8 流日志 `PASS … (max=104.50)`（exit 0）；9 流
+`FAIL`（exit 1）；带宽 0 `FAIL`（exit 1）；无结果 `FAIL`
+（exit 1）；不存在端口 / 文件 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 151. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 78
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 152. Round 40 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 40 目标硬件（iperf3 客户端未
+确认），未烧录任何实例固件；新脚本仅用合成文件。真实带宽
+测试未实测。
+Verdict. INCONCLUSIVE
