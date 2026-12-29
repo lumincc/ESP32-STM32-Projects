@@ -2289,3 +2289,33 @@ Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE. Downgraded to BLE input capture + serial
 report version: no USB HID device enumeration, no
 pairing memory, no boot protocol.
+
+## 115. Round 43 new instance usb-print-server
+
+Evidence. New instance `examples/esp32s3/usb-print-server`
+was implemented independently (reference candidate
+alex-kish/esp32-s3-usb-print-server, MIT, consulted only
+for the feature shape; no code copied). USB Host is
+root-port-only (`peripheral_map` BIT(0)); the config
+descriptor is walked for the first Printer class (0x07)
+interface with a bulk OUT endpoint, the interface is
+claimed, and a single OUT transfer (default 16 KiB chunk)
+is submitted per TCP chunk with completion serialized by
+a binary semaphore (5 s timeout). A TCP listener on
+port 9100 forwards each accepted job byte-for-byte to the
+printer bulk OUT endpoint, one job at a time; an optional
+bulk IN status read runs after each job when
+`PRINT_SERVER_STATUS_READ` is set. Wi-Fi joins from
+Kconfig SSID/password with up to 5 retries. Build:
+`source ~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/usb-print-server` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`usb-print-server.bin` is 0xc4be0 bytes (805856). README
+follows `docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane paths).
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.

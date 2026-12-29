@@ -1,0 +1,49 @@
+menu "USB print server Configuration"
+
+    config PRINT_SERVER_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config PRINT_SERVER_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "YOUR_SSID"
+        help
+            Station SSID joined at startup.
+
+    config PRINT_SERVER_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "YOUR_PASSWORD"
+        help
+            Station password.
+
+    config PRINT_SERVER_WIFI_MAX_RETRY
+        int "Wi-Fi connect retry count"
+        range 1 20
+        default 5
+        help
+            Number of reconnect attempts before giving up.
+
+    config PRINT_SERVER_PORT
+        int "TCP RAW port"
+        range 1 65535
+        default 9100
+        help
+            Standard JetDirect/AppSocket port.
+
+    config PRINT_SERVER_JOB_CHUNK
+        int "Job chunk size in bytes"
+        range 1024 65536
+        default 16384
+        help
+            TCP read and bulk OUT chunk size for one job.
+
+    config PRINT_SERVER_STATUS_READ
+        bool "Read printer status after each job"
+        default n
+        help
+            Submit one bulk IN transfer after a job ends and log the bytes.
+
+endmenu
