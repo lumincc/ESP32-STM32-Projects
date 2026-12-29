@@ -105,6 +105,31 @@ Bosch 数据手册核实。补偿公式与气体电阻换算
   失败后都执行，实际周期包含
   两次 I2C 读取耗时。
 
+### 字段与循环语义与边界
+
+- `reg_write` 的 `buf[2]` 依次为
+  寄存器与值；`reg_read` 先发
+  1 字节寄存器地址再读 `len` 字节。
+  `dev_handle` 为静态全局变量，
+  `bus_handle` 在 `app_main` 内声明。
+  `chip_id`、`calib[80]` 与
+  `status`、`data[12]` 均预置零值；
+  `calib` 读成功后只打印
+  `calib[0]` 至 `calib[7]`。
+- `read_u32le` 以 `data[offset]`、
+  `data[offset + 1] << 8` 与
+  `data[offset + 2] << 16` 组装；
+  偏移 0/3/6/9 对应压力、温度、
+  湿度、气体。`ESP_LOGI` 的
+  `%u` 以 `read_u32le` 的返回值
+  打印，不做符号或范围检查。
+- 主循环 `status` 读与 `data` 读
+  用 `||` 串联，任一失败打印
+  `Sample read failed` 并跳过打印；
+  成功时 `status` 只打印、不判断
+  就绪位。`vTaskDelay` 在成功与
+  失败后都执行。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

@@ -102,6 +102,28 @@ DHT11 是单总线传感器：主机把数据线拉低 18 ms 后释放，传感�
   `attr_handle` 等于特征值句柄时
   更新 `subscribed`。
 
+### 采样与发布语义与边界
+
+- `dht11_read` 的 `data` 在
+  `sample_task` 中以 `uint8_t data[5]`
+  预置零值；40 位逐位以 `<< 1 | bit`
+  组装。`wait_for_level` 的
+  `start` 以 `esp_timer_get_time`
+  取值，`timeout_us` 为 200。
+- `sample_task` 的 `humidity` 与
+  `temp` 以 `float` 计算；`snprintf`
+  的格式为 `hum=%.1f,temp=%.1f`，
+  缓冲 32 字节。`ble_hs_mbuf_from_flat`
+  失败时（`om` 为 `NULL`）不发送；
+  `ble_gatts_notify_custom` 失败只
+  打印警告。
+- `gap_event` 的 `BLE_GAP_EVENT_CONNECT`
+  失败打印状态后重新广播；成功时
+  保存 `conn_handle`。`BLE_GAP_EVENT_ADV_COMPLETE`
+  重新广播。`chr_val_handle`、
+  `own_addr_type` 与 `conn_handle`
+  为静态全局变量。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |
