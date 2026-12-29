@@ -115,3 +115,66 @@ DMA 参数（`stm32f4xx_hal_msp.c`）：TX = DMA2 Stream7、通道 4
 | 接收到的数据错位 | 波特率不一致 | 核对 115200 8N1 |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 收发。
+
+## 深度文档（Round 48）
+
+### 原理
+
+本页对比 DMA 与中断两种收发模型的完成判定：`HAL_UART_Transmit_DMA`
+与 `HAL_UART_Receive_DMA` 启动 DMA 流后立即返回，数据搬运由
+DMA 引擎完成，`DMA2_Stream7_IRQHandler` / `DMA2_Stream5_IRQHandler`
+经 `HAL_DMA_IRQHandler` 把完成事件送回 HAL，`HAL_UART_TxCpltCallback`
+/ `HAL_UART_RxCpltCallback` 置 `tx_done` / `rx_done`。DMA 模式的
+完成标志是“整个缓冲搬完”，而中断模式（`uart-echo-it`）的完成
+标志是“单个字节收/发完”——前者适合批量传输，后者适合逐字节
+交互。`uart_handle.hdmatx` 与 `uart_handle.hdmarx` 是 MSP 在
+`HAL_UART_MspInit` 里绑定的 DMA 句柄，`HAL_UART_*_DMA` 内部
+按此句柄选择流，应用层无需关心 Stream 编号。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| USART1 TX | PA9 (`GPIO_AF7_USART1`) | DMA2 Stream7 ch4 内存→外设 |
+| USART1 RX | PA10 (`GPIO_AF7_USART1`) | DMA2 Stream5 ch4 外设→内存 |
+| 器件 | USB-UART / ST-LINK VCP | 115200 8N1 |
+
+DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
+`DMA2_Stream7_IRQn` / `DMA2_Stream5_IRQn` 均优先级 2。
+
+### 关键参数与调优
+
+- `hdmatx` / `hdmarx` 的绑定时机：DMA 句柄在 `HAL_UART_Init`
+  触发的 `HAL_UART_MspInit` 里初始化，`main` 里直接调用
+  `HAL_UART_Transmit_DMA` 时句柄已就绪；若在 `HAL_UART_Init`
+  之前调用 DMA 传输，句柄为空会失败。
+- 16 字节固定长度的等待语义：`HAL_UART_Receive_DMA` 收到
+  满 16 字节才置 `rx_done`，终端发送不足 16 字节时
+  `while (!rx_done)` 永久等待；需要不定长输入时应改用
+  空闲线中断（`HAL_UARTEx_ReceiveToIdle_DMA`）或循环 DMA。
+- `tx_done` / `rx_done` 的清零责任：本例各用一次，静态初值
+  0 足够；循环收发时必须在每次 `HAL_UART_*_DMA` 之前清零
+  对应标志，否则等待循环立即退出。
+- DMA 与中断的优先级：DMA 流中断与 USART 中断共用优先级
+  2；若 DMA 完成回调里做耗时处理，会延迟下一个字节的
+  中断接收，批量场景应保持回调轻量。
+- 本例不重写 `HAL_UART_ErrorCallback`：DMA 错误（如传输
+  溢出）时 `rx_done` / `tx_done` 保持 0，主循环靠等待
+  超时退出——本例无超时，错误时永久等待。生产实现应
+  在错误回调里置位标志并上报。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16
+字节后打印 `rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久等待 `rx arm` | 接收未满 16 字节 | 发送满 16 字节再观察 |
+| DMA 传输失败 | `hdmatx`/`hdmarx` 未绑定 | 确认 `HAL_UART_Init` 先于 DMA 调用 |
+| 错误时卡死 | 无错误回调兜底 | 重写 `HAL_UART_ErrorCallback` 置位标志 |
+| 等待立即退出 | 完成标志未清零 | 每次传输前清零 `tx_done` / `rx_done` |
+| 数据错位 | 波特率不一致 | 核对 115200 8N1 |
+
+硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 收发。
