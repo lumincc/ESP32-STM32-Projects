@@ -84,3 +84,57 @@ were not run.
 - No `foc ready`: board not flashed or USART2 not attached.
 - PWM stuck at one duty: hall sector constant (motor stopped or hall wiring wrong).
 - Duty saturating: PID clamps hit; raise speed-loop clamp or lower setpoint.
+
+## 深度文档（Round 33）
+
+### 原理与数据流
+
+Three PWM channels (TIM1 CH1-CH3 on PA8/PA9/PA10, 20 kHz)
+drive the U/V/W phases of a three-hall BLDC motor. Hall
+inputs on PA0/PA1/PA2 are sampled as a 3-bit sector (bit 2 =
+PA0, bit 1 = PA1, bit 0 = PA2); the sector selects the
+commutation state. Three PID loops run at different rates:
+speed at 20 kHz, current at 1 kHz (TIM2 base timer,
+prescaler 83, period 9999), and angle at 200 Hz. Each loop
+computes a duty and the result is written directly to the
+TIM1 CCR registers. The firmware runs 100 control iterations
+then prints `foc done`. This is a template: loop gains and
+clamps are starting values, not tuned for a specific motor.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| PWM U | PA8 | `GPIO_AF1_TIM1` | TIM1 CH1, 20 kHz |
+| PWM V | PA9 | `GPIO_AF1_TIM1` | TIM1 CH2, 20 kHz |
+| PWM W | PA10 | `GPIO_AF1_TIM1` | TIM1 CH3, 20 kHz |
+| Hall A | PA0 | input | sector bit 2 |
+| Hall B | PA1 | input | sector bit 1 |
+| Hall C | PA2 | input | sector bit 0 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | status |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | status |
+| Device | 3-hall BLDC | PWM + hall | YS-F4Pro board |
+
+### 关键参数与调优
+
+- TIM1: prescaler 83 (1 MHz), period 4999 -> 20 kHz PWM;
+  initial duty 2500/5000.
+- Speed loop: kp 1.0, ki 0.05, kd 0.01, clamp 0..5000.
+- Current loop: kp 0.5, ki 0.02, kd 0.0, clamp -1000..1000.
+- Angle loop: kp 1.0, ki 0.0, kd 0.05, clamp -3..3.
+- TIM2: prescaler 83, period 9999 (1 kHz base timer).
+- Tune order: fix the hall sector mapping first, then speed
+  loop, then current loop; raise clamps only after the motor
+  spins stably at low setpoint.
+
+### 预期输出与故障排查
+
+- Expected: `foc ready`, then `foc done` after 100 iterations;
+  PWM outputs track the hall sector.
+- No `foc ready`: board not flashed or USART2 not attached.
+- PWM stuck at one duty: hall sector constant — motor stopped
+  or hall wiring wrong; check the 3-bit read.
+- Duty saturating: PID clamps hit; raise the speed-loop clamp
+  or lower the setpoint.
+- Motor stalls at start: hall phase order wrong — reverse the
+  sector bit mapping and re-test.

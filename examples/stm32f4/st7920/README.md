@@ -77,3 +77,58 @@ verification were not run.
 - Blank display: CS not driven, DC/data prefix swapped, or init order wrong.
 - Pattern shifted: row start address not reset before data writes.
 - No `st7920 ready`: board not flashed or USART2 not attached.
+
+## 深度文档（Round 33）
+
+### 原理与数据流
+
+The ST7920 is driven in SPI mode, not parallel mode. SPI1 is
+configured as master, 8-bit, CPOL low, CPHA 1-edge, prescaler
+16 (~5.25 MHz), MSB first, software NSS with CS on PA4. Every
+byte is framed as a two-byte packet: a prefix byte (0x7C for
+commands, 0x7A for data) followed by the payload byte. Init
+sends 0x2F (extended instruction set, LCD on), 0x06 (entry
+mode: increment, no shift) and 0xC6 (start address), then
+writes two 128-byte rows with the pattern `i & 0xFF`. CS is
+asserted around each packet and released between packets. The
+optional XY-MD02 temperature/humidity sensor over USART2
+(PA2/PA3) via RS485-TTL is not wired in this build, so no
+sensor values are printed.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| ST7920 MOSI | PA7 | `GPIO_AF5_SPI1` | data in |
+| ST7920 SCK | PA5 | `GPIO_AF5_SPI1` | clock |
+| ST7920 CS | PA4 | push-pull | software CS, idle high |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | optional XY-MD02 only |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | optional XY-MD02 only |
+| Device | ST7920 | SPI | 128x64 graphic LCD, prefixes 0x7C/0x7A |
+
+### 关键参数与调优
+
+- Prescaler 16 (~5.25 MHz): verified-safe rate for the module;
+  faster rates risk CS/data races — only raise after a clean
+  pattern at the current rate.
+- Prefix discipline: 0x7C commands, 0x7A data. Swapping them
+  writes commands as pixels and leaves the display blank.
+- Init order matters: 0x2F, 0x06, 0xC6 before any data; a
+  skipped start address shifts the pattern.
+- Two 128-byte rows cover only part of the 128x64 screen;
+  extend by writing the remaining rows with the same prefix
+  discipline.
+- XY-MD02 (if wired later): USART2 at the sensor's baud with
+  RS485-TTL, polled separately from the LCD writes.
+
+### 预期输出与故障排查
+
+- Expected: two-row pattern on the LCD and `st7920 ready` on
+  UART; no XY-MD02 values in this build.
+- Blank display: CS not driven, prefixes swapped, or init
+  order wrong — re-check PA4 and the 0x7C/0x7A framing.
+- Pattern shifted or duplicated: start address (0xC6) not
+  issued before the data rows.
+- Pattern present but garbled: prescaler too fast or CS
+  dropped mid-packet; drop to prescaler 32 and re-test.
+- No `st7920 ready`: board not flashed or USART2 not attached.

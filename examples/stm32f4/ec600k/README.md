@@ -79,3 +79,56 @@ were not run.
 - No `ec600k ready`: board not flashed or USART2 not attached.
 - No AT response: EC600K not powered, SIM missing, or PA9/PA10 swapped.
 - `xy fail`: RS485 not wired, baud not 9600, or sensor absent.
+
+## 深度文档（Round 33）
+
+### 原理与数据流
+
+The EC600K 4G LTE module is driven over USART1 (PA9/PA10,
+115200 8N1) with AT commands: `AT` (modem check),
+`AT+CGATT=1` (attach to cellular network) and
+`AT+CGDCONT=1,"IP","CMNET"` (PDP context). The main path is
+temperature/humidity collection from an XY-MD02 sensor over
+USART2 (PA2/PA3, 9600 8N1) via RS485: a 5-byte Modbus-style
+query (unit 0x01, function 0x03, registers 0x0000-0x0001) is
+sent every 2 s; the 9-byte response is parsed as big-endian
+humidity (bytes 3-4) and temperature (bytes 5-6) and printed
+over USART2. Both UARTs are polled — no FreeRTOS, no
+interrupts. 4G attach is optional; the sensor path works
+without a SIM.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| USART1 TX | PA9 | `GPIO_AF7_USART1` | EC600K, 115200 8N1 |
+| USART1 RX | PA10 | `GPIO_AF7_USART1` | EC600K, 115200 8N1 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | XY-MD02 RS485, 9600 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | XY-MD02 RS485, 9600 8N1 |
+| Device | EC600K | AT | SIM required for 4G |
+| Device | XY-MD02 | RS485 | unit 0x01, function 0x03 |
+
+### 关键参数与调优
+
+- EC600K commands: `AT`, `AT+CGATT=1`,
+  `AT+CGDCONT=1,"IP","CMNET"` (change the APN to the
+  operator's APN before use).
+- XY-MD02 query: unit 0x01, function 0x03, registers
+  0x0000-0x0001, 5-byte frame.
+- Response: 9 bytes, humidity big-endian bytes 3-4,
+  temperature bytes 5-6.
+- Poll interval: 2 s; receive timeout 500 ms.
+- USART1 and USART2 baud rates must stay distinct (115200
+  vs 9600); matching the sensor's baud is mandatory.
+
+### 预期输出与故障排查
+
+- Expected: `ec600k ready`, first AT response, then every 2 s
+  `humidity=NNNNN` and `temp=NNNNN`, or `xy fail`.
+- No `ec600k ready`: board not flashed or USART2 not attached.
+- No AT response: EC600K not powered, SIM missing, or
+  PA9/PA10 swapped — check power and wiring first.
+- `xy fail`: RS485 not wired, baud not 9600, or sensor
+  absent — confirm the 9600 8N1 setting and DE/RE wiring.
+- AT answers but 4G attach fails: SIM not inserted or APN
+  mismatch — the sensor path still runs.
