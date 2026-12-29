@@ -85,6 +85,8 @@
 | `gamepad-servo-check.py` | Python 3 + pyserial（解析 GAMEPAD HID 报告与 SERVO 角度映射） |
 | `flash-eeprom-check.py` | Python 3 + pyserial（解析 Flash 页 EEPROM 模拟写 / 读回） |
 | `iperf3-check.py` | Python 3 + pyserial（解析 iperf3 客户端带宽结果） |
+| `ctap-frame-check.py` | Python 3 + pyserial（解析 CTAP 2.1 HID 帧） |
+| `sds011-check.py` | Python 3 + pyserial（解析 SDS011 PM2.5 / PM10 浓度） |
 
 ## esp32-flash.sh
 
@@ -1007,6 +1009,33 @@ Round 40 的 `iperf3-client` 验证用：解析 `IPERF3` 行的
 `bandwidth <值> Kbits|Mbits|Gbits/sec`，判定至少一个带宽
 大于 0 的结果且并行流数在 1..8 内。退出码：`0` 有（PASS）、
 `1` 无或超限（FAIL）、`2` 端口 / 文件错误。
+
+## ctap-frame-check.py
+
+```sh
+python3 tools/ctap-frame-check.py --file ctap-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ctap-frame-check.py --file ctap-log.txt
+python3 tools/ctap-frame-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 41 的 `fido2-key` 验证用：解析 `CTAP` 行的帧类型
+（`init`/`ping`/`keepalive`/`cancel`/`error`/`response`）、
+`channel <通道>` 与 `length <长度>`（0..1024 字节），判定
+至少一个合理帧。退出码：`0` 有（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
+
+## sds011-check.py
+
+```sh
+python3 tools/sds011-check.py --file sds-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/sds011-check.py --file sds-log.txt
+python3 tools/sds011-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 41 的 `sds011` 验证用：解析 `SDS011` 行的
+`PM2.5 <值>` 与 `PM10 <值>`（ug/m3，0..1000），判定至少
+一次两者齐全且合理的读数。退出码：`0` 有（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 

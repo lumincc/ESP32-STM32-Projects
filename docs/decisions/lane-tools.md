@@ -1444,3 +1444,36 @@ Evidence. 未运行：本机无 Round 40 目标硬件（iperf3 客户端未
 确认），未烧录任何实例固件；新脚本仅用合成文件。真实带宽
 测试未实测。
 Verdict. INCONCLUSIVE
+
+## Round 41 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r41`（从 `origin/main` `04faba1` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 153. CTAP 帧与 SDS011 PM 缺口已补
+
+Evidence. 复核发现 `tools/` 无 ctap / fido / sds011 / PM
+相关脚本。新增 `tools/ctap-frame-check.py`（默认 dry-run；
+判定 `CTAP` 帧类型、channel 与 length 在 0..1024 内）与
+`tools/sds011-check.py`（判定 `SDS011 PM2.5` / `PM10` 两者
+齐全且在 0..1000 ug/m3 内）。dry-run 均 `exit:0`；合成 CTAP
+日志 `PASS: 3 CTAP frame(s)`（exit 0，含裸类型 `response`），
+length 2000 `FAIL`（exit 1），无 channel `FAIL`（exit 1）；
+合成 SDS011 日志 `PASS: 2 reading(s)`（exit 0），PM2.5
+1200 `FAIL`（exit 1），仅 PM2.5 `FAIL`（exit 1）；不存在端口
+均 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 154. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 80
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 155. Round 41 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 41 目标硬件（FIDO2 安全密钥 /
+SDS011 粉尘传感器未确认），未烧录任何实例固件；新脚本仅用
+合成文件。真实 CTAP 帧与 PM 浓度未实测。
+Verdict. INCONCLUSIVE
