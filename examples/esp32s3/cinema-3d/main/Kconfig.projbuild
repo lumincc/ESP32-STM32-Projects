@@ -1,0 +1,53 @@
+menu "Cinema 3D Configuration"
+
+    config CINEMA_SCK_GPIO
+        int "SPI SCK GPIO number"
+        range 0 48
+        default 12
+        help
+            GPIO number for the SPI clock line.
+
+    config CINEMA_MOSI_GPIO
+        int "SPI MOSI GPIO number"
+        range 0 48
+        default 11
+        help
+            GPIO number for the SPI data out line.
+
+    config CINEMA_DC_GPIO
+        int "LCD DC GPIO number"
+        range 0 48
+        default 2
+        help
+            GPIO selecting command/data on the ILI9341.
+
+    config CINEMA_RST_GPIO
+        int "LCD reset GPIO number"
+        range 0 48
+        default 1
+        help
+            GPIO driving the ILI9341 RESET pin.
+
+    config CINEMA_CS_GPIO
+        int "SPI CS GPIO number"
+        range 0 48
+        default 10
+        help
+            GPIO number for the SPI chip select line.
+
+    config CINEMA_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 40000000
+        default 20000000
+        help
+            SPI bus clock frequency.
+
+    config CINEMA_STRIP_HEIGHT
+        int "Strip height in rows"
+        range 60 240
+        default 120
+        help
+            Rows rendered by each render task. 240 divided by this value
+            must equal 2, otherwise the runtime falls back to 120 rows.
+
+endmenu
