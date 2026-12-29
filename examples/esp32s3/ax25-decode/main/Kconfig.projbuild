@@ -1,0 +1,68 @@
+menu "AX.25 Decode Configuration"
+
+    config AX25_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "lane-esp32"
+        help
+            Station SSID joined at startup.
+
+    config AX25_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "change-me-123"
+        help
+            Station password.
+
+    config AX25_UART_TX_GPIO
+        int "UART TX GPIO"
+        range 0 48
+        default 17
+        help
+            UART1 TX pin.
+
+    config AX25_UART_RX_GPIO
+        int "UART RX GPIO"
+        range 0 48
+        default 16
+        help
+            UART1 RX pin receiving KISS-framed AX.25 data.
+
+    config AX25_UART_BAUD
+        int "UART baud rate"
+        range 300 4000000
+        default 1200
+        help
+            UART1 baud rate. 1200 for packet radio.
+
+    config AX25_CALLSIGN
+        string "Station callsign"
+        default "NOCALL"
+        help
+            Callsign used in the APRS-IS login.
+
+    config AX25_PASSCODE
+        int "APRS-IS passcode"
+        range 0 6768
+        default 0
+        help
+            Passcode sent at login. 0 computes the hash from AX25_CALLSIGN.
+
+    config AX25_IS_HOST
+        string "APRS-IS server host"
+        default "rotate.aprs.net"
+        help
+            APRS-IS server to forward decoded packets to.
+
+    config AX25_IS_PORT
+        int "APRS-IS server port"
+        range 1 65535
+        default 14580
+        help
+            APRS-IS TCP port.
+
+    config AX25_FORWARD
+        bool "Forward decoded APRS packets to APRS-IS"
+        default y
+        help
+            Send reconstructed packets to the APRS-IS server when connected.
+
+endmenu
