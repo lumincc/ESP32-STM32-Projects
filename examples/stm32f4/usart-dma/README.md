@@ -516,3 +516,77 @@ Stream5，方向分别为内存到外设与外设到内存，
 | 循环接收后数据覆盖 | `DMA_NORMAL` 改循环后无半满回调消费 | 补半满 / 全满回调，或保持 `DMA_NORMAL` |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 USART1 DMA 请求映射到 DMA2 Stream7 / Stream5、流互换与循环接收模式的硬件行为。
+
+## 深度文档（Round 54）
+
+### 原理
+
+本页讲横幅长度与静态存储。`main` 内的
+`static const char banner[] = "usart-dma ready\n";`
+含 16 个可见字符加换行，`sizeof(banner)` 为 17，
+含末尾的 NUL。`HAL_UART_Transmit_DMA` 的长度
+参数取 `(uint16_t)(sizeof(banner) - 1U)`，即 16，
+只发送字符与换行，NUL 不上总线。长度参数的
+单位是字节，`sizeof` 减 1 的写法把终止符从
+发送范围排除，换横幅文本时长度自动跟随。
+
+`static` 使 `banner` 的生命周期覆盖整个
+`main`，存储在只读区，地址在 DMA 异步搬运
+期间保持稳定。`HAL_UART_Transmit_DMA` 立即
+返回，DMA 随后从该地址读数据；若用自动数组，
+地址只在当前栈帧内有效，函数返回后指针失效。
+本例 `main` 永不返回，`static` 的作用是把
+这一前提写进声明。发送时把 `banner` 转成
+`(uint8_t *)`，去掉 `const` 只是满足 HAL 签名，
+DMA 只读不写该缓冲。
+
+`rx_buffer` 是文件作用域的 `static uint8_t
+rx_buffer[16]`，零初始化，地址同样稳定。
+`HAL_UART_Receive_DMA` 以 `sizeof(rx_buffer)`
+即 16 字节武装接收。`tx_done` 与 `rx_done` 是
+文件作用域的 `volatile uint8_t`，由
+`HAL_UART_TxCpltCallback` 与
+`HAL_UART_RxCpltCallback` 在 USART1 完成时置 1。
+主循环用 `while (!tx_done)` 与 `while (!rx_done)`
+配合 `HAL_Delay(10)` 等待，两标志从不复位，
+只支撑一次发送与一次接收。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设，`DMA_NORMAL` |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，`DMA_NORMAL` |
+| 存储 | `banner` / `rx_buffer` | `static`，16 字节，地址稳定 |
+
+### 关键参数与调优
+
+- 长度取 `sizeof(banner) - 1U`，不要改成
+  `strlen(banner)` 以外的硬编码数。硬编码 16
+  在横幅改动后会多发 NUL 或截断最后一个字符。
+- `banner` 去掉 `static` 后，当前 `main` 不返回
+  时仍可工作，但把发送逻辑移进子函数后栈帧
+  消失，DMA 会读到失效地址。静态声明应随
+  发送逻辑一起保留。
+- `tx_done` 与 `rx_done` 只置位不复位。复用
+  每次发送前须清 0，否则第二次等待立即通过，
+  打印尚未搬完的数据。
+- 等待循环每 10 ms 轮询一次。完成标志置位后
+  最多再等一个 `HAL_Delay(10)` 才被主循环
+  观察到，时序敏感的后续操作应以回调为准。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；
+终端发送满 16 字节后打印 `rx[0]=0x..`、
+`rx[1]=0x..` 与 `usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅末尾多出一个空字符 | 长度误用 `sizeof(banner)`，NUL 被一同发送 | 长度改回 `sizeof(banner) - 1U` |
+| 第二次发送立即打印旧数据 | `tx_done` 未在发送前清 0 | 每次 `HAL_UART_Transmit_DMA` 前复位标志 |
+| 接收数据随机或全 0 | `rx_buffer` 改为局部变量，DMA 读到失效栈地址 | 保持文件作用域 `static` 声明 |
+| 永久等待 `rx_done` | 终端发送不足 16 字节，`DMA_NORMAL` 未搬满 | 补满 16 字节，或改接收长度与等待条件 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `sizeof(banner) - 1U` 长度排除 NUL、静态缓冲地址在 DMA 异步搬运期间稳定的硬件行为。
