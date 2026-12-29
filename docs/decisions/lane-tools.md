@@ -1954,3 +1954,42 @@ Evidence. 未运行：本机无 Round 55 目标硬件（ADXL345 /
 TCRT5000 电机振动监视未确认），未烧录任何实例固件；新
 脚本仅用合成文件。真实振动 FFT 与不平衡判定未实测。
 Verdict. INCONCLUSIVE
+
+## Round 56 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r56`（从 `origin/main` `17cd77b` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 56
+cinema-3d check](72bcba95-08e7-4729-bd3a-0e46a6fcb0c6)`），
+父 chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复
+核与补缺口，未烧录、未对板子做写操作。
+
+### 198. ILI9341 3D 渲染帧率缺口已补
+
+Evidence. 复核发现 `tools/` 的 `*-frame-check.py` 仅校验
+静态帧缓冲字节数，无帧率 / 分辨率 / 帧时间报告脚本，也无
+ILI9341 320×240 相关脚本。新增 `tools/cinema-3d-check.py`
+（默认 dry-run；判定 `CINEMA-3D` / `ILI9341` / `RENDER`
+行的 fps 0..120、分辨率 1..4096×1..4096 与可选 frame_ms
+0..1000，支持 `fps=`/`resolution=`/`frame_ms=` 与位置形式）。
+dry-run `exit:0`；合成日志 `PASS: 5 cinema-3d report(s)`
+（exit 0）；负 fps、fps 200、分辨率 0×240、缺 fps、`fps=abc`、
+frame_ms 2000 均 `FAIL`（exit 1）；缺失文件、无
+`--port`/`--file`、不存在端口 `ERROR`（exit 2）。父 chat
+独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 199. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 98 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 200. Round 56 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 56 目标硬件（ILI9341 3D
+景观渲染未确认），未烧录任何实例固件；新脚本仅用合成文
+件。真实渲染帧率未实测。
+Verdict. INCONCLUSIVE
