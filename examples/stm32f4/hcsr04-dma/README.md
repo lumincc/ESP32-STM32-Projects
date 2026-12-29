@@ -781,3 +781,61 @@ SAMPLE_COUNT`，索引取模后归零时才置
 | 均值比单次脉宽偏小 | `average_duration` 用整数除法截断余数，换算又向下取整 | 按截断误差评估，必要时保留余数再换算 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证前 7 次有效测量不打印、第 8 次索引归零才置 `sample_ready` 输出均值、无回波路径跳过 `store_sample` 的硬件行为。
+
+## 深度文档（Round 58）
+
+### 原理
+
+本页讲触发脉冲的收尾复位与回波捕获的生效条件。`trigger_pulse`先把 PA1拉高，`HAL_Delay(10)` 等待10毫秒，再把
+PA1拉低，随后才依次清零`pulse_done`、`rising_capture`与`falling_capture`。清零放在拉低之后，
+因此上一轮的捕获值在新脉冲发出后才被抹除，本轮等待看到的三个标志都是本次测量起点的状态。`HAL_Delay`
+的单位是毫秒，触发高电平持续 10 毫秒，不是微秒。
+
+捕获回调`HAL_TIM_IC_CaptureCallback`读取 `TIM_CHANNEL_1`的捕获值`now`：PA0为高电平时写入`rising_capture`，
+为低电平时写入`falling_capture`并把`pulse_done` 置`1U`。上升沿本身不置`pulse_done`，只有下降沿才结束一次脉宽。
+主循环在`trigger_pulse` 之后进入`while (!pulse_done && waited < 50U)`等待，每次`HAL_Delay(10)`后`waited++`，
+上限是 50 次即约500 毫秒。
+
+等待结束后的判定是 `pulse_done && falling_capture > rising_capture`。只有同时满足时才计算
+`duration_us = falling_capture - rising_capture`并调用`store_sample`。`falling_capture`等于或小于
+`rising_capture` 时即使`pulse_done`已置位，也走`no echo`分支，不存样本。`store_sample`只在有效脉宽成立时被调用
+，无回波路径不会污染`sample_buffer`。每次循环末尾固定`HAL_Delay(200)`，等待与间隔都计入下一次测量的节奏。
+
+`echo_init` 把 TIM2预分频设为 `83U`，周期设为`0xFFFFFFFFU`，通道1 用`TIM_ICPOLARITY_BOTHEDGE`双边沿捕获，
+`ICPrescaler`为`TIM_ICPSC_DIV1`，`ICFilter` 为 `0U`，并以中断方式启动。捕获值是 32位计数值，
+预分频后计数间隔对应 1 微秒量级，脉宽差即为微秒数。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，初始 `RESET`，脉冲高 10 毫秒 |
+| PA0 | HC-SR04 Echo | AF1_TIM2，输入捕获，双边沿 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 CH1 | 脉宽捕获 | 预分频 `83U`，周期 `0xFFFFFFFFU`，中断 |
+| DMA1 Stream2 | 样本搬运 | 通道 5，外设到内存，字对齐，循环模式 |
+
+### 关键参数与调优
+
+- 三个捕获标志的清零在 `trigger_pulse`的拉低之后。把清零移到拉高之前会让10毫秒脉冲期间的捕获被提前抹除。
+- 等待上限 `waited < 50U`配合 `HAL_Delay(10)`约为 500毫秒。缩短上限会把远距离回波误判为无回波，
+  延长上限会拉长无回波循环周期。
+- `falling_capture > rising_capture`是严格大于。相等时按无效处理，`store_sample` 不被调用。
+- 循环末尾的`HAL_Delay(200)`在有效与无效分支后都执行，两条路径的节奏只差等待时间，不差尾部间隔。
+- 样本环形缓冲共`SAMPLE_COUNT` 即8 个 `uint32_t`，均值用整数除法`sum / SAMPLE_COUNT`。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印一次 `avg_mm=`与`avg_us=`；无回波时打印 `no echo`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 第一次等待就立即通过 | `pulse_done` 清零在拉低之后执行前，上一轮标志残留 | 保持清零在 `trigger_pulse` 的拉低之后 |
+| `pulse_done` 置位却打印 `no echo` | `falling_capture` 未大于 `rising_capture`，严格大于判定不成立 | 检查双边沿捕获是否同时记录上升与下降沿 |
+| 无回波后均值跳变 | 无回波路径误调用 `store_sample`，无效脉宽混入样本 | 只在 `falling > rising` 时存样本 |
+| 等待远小于 500 毫秒就放弃 | `waited` 上限被改小，`HAL_Delay(10)` 步数不足 | 恢复 `waited < 50U` 的等待上限 |
+| 触发高电平只有几微秒 | 把 `HAL_Delay(10)` 当作微秒延时理解 | `HAL_Delay` 单位是毫秒，代码写的是 10 毫秒 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `trigger_pulse` 拉低后清零`pulse_done` / `rising_capture` /
+`falling_capture`的顺序、50 次 10毫秒等待上限与 `falling_capture > rising_capture` 守卫下`store_sample`
+只在有效脉宽时调用的硬件行为。

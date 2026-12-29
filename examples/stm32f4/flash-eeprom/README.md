@@ -784,3 +784,56 @@ word 窗口，代码没有对这一边界做检查。
 | `after_store_seq` 未递增 1 | 序号读取在两写之后，扫描读到了自身新记录 | 把 `eeprom_last_value` 放回两写之前 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证魔数匹配时复位不擦除、复位后 `last_seq` 与 `last_value` 读回上一轮 `after_store_*`、以及 `after_store_value=12345` 由重新扫描 Flash 证明的硬件行为。
+
+## 深度文档（Round 58）
+
+### 原理
+
+本页讲 Flash 字的地址换算与魔数门控。存储区基址是`EEPROM_BASE_ADDR`即`0x080E0000UL`，容量为`EEPROM_WORD_COUNT`
+即 256 个字。读取函数`flash_word(index)`返回`*(volatile uint32_t *)(EEPROM_BASE_ADDR + index * 4U)`：下标乘 4
+换算成字节偏移，`volatile`防止编译器把重复读取缓存成旧值。例如 word1在`0x080E0004`，word 255在 `0x080E03FC`。
+编程函数`flash_program_word`先`HAL_FLASH_Unlock()`，再以`FLASH_TYPEPROGRAM_WORD`向
+`EEPROM_BASE_ADDR + index * 4U`写一个字，最后`HAL_FLASH_Lock()`。
+
+word 0 保留给魔数`EEPROM_MAGIC` 即`0x45504552UL`，注释标注为`"EEPR"`。`eeprom_init` 先读`flash_word(0)`，
+不等于魔数时擦除整个 Sector11并写回魔数。擦除用`FLASH_TYPEERASE_SECTORS`，`FLASH_BANK_1`，`FLASH_SECTOR_11`，
+`NbSectors = 1U`，电压范围`FLASH_VOLTAGE_RANGE_3`，同样在解锁与上锁之间执行。魔数匹配时不擦除，历史记录得以保留
+。
+
+追加记录的空槽搜索 `eeprom_find_next`从 `i = 1U` 开始，不检查 word0。对每个 `i` 读`flash_word(i)`，等于擦除态
+`0xFFFFFFFFUL`时返回该下标；扫完256 个字都未找到时返回`0U`表示已满。`eeprom_store`先找空槽，槽为`0U`
+时擦除并重写魔数、把槽重置为`1U`，再读当前序号，写 `seq + 1U`到槽、写值到`slot + 1U`。`eeprom_last_value`也从
+`i = 1U`开始，按两字一组扫描：先读序号，等于`0xFFFFFFFFUL` 时停止，再读`i+1U`的值，然后 `i++`
+配合循环自增跳过两字。主循环先打印`last_seq=`与`last_value=`，写入`12345U`后重新扫描打印 `after_store_*`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| FLASH Sector 11 | 模拟 EEPROM 区 | 基址 `0x080E0000`，256 个字，`FLASH_BANK_1` |
+| 编程类型 | 字编程 | `FLASH_TYPEPROGRAM_WORD`，电压范围 3 |
+
+### 关键参数与调优
+
+- `flash_word` 的地址是基址加`index * 4U`。下标是字序号，偏移是字节数，两者不能混用。
+- `volatile` 读回是写入证明的前提。`eeprom_store`后重新扫描读到的`after_store_*` 才能反映 Flash实际内容。
+- `eeprom_find_next`从 `i = 1U` 起步，word 0 只存魔数。把起点改成 0会把魔数当作空槽判定依据。
+- `print_u32` 固定输出 9 位零填充数字加换行，共10 字节，`last_seq`与`last_value`的格式不受数值大小影响。
+-擦除只在魔数不匹配或存储已满时发生。两写顺序是序号在前、值在后，读序号在两写之前。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`，写入 12345后`after_store_seq=` 递增 1、
+`after_store_value=12345`，最后`flash-eeprom done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首次上电两组数值均为 0 | 擦除态下魔数缺失，初始化擦除并写魔数，扫描在 word 1 即停 | 属于首次上电预期，写一次后复位再看 |
+| 复位后记录丢失 | word 0 魔数不匹配，`eeprom_init` 擦除了 Sector 11 | 核对魔数写入，擦除只应在魔数缺失时发生 |
+| `after_store_value` 不是 12345 | 重新扫描读到旧记录，写入未落到空槽 | 核对 `eeprom_find_next` 的 `0xFFFFFFFF` 判定与两写顺序 |
+| 读回的值总是旧值 | `flash_word` 读被编译器缓存，`volatile` 丢失 | 恢复 `*(volatile uint32_t *)` 的读回方式 |
+| 空槽搜索返回 0 后记录错位 | 已满时未擦除并重写魔数，槽未重置为 1 | 保持 `slot == 0U` 时的擦除与 `slot = 1U` |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `flash_word` 按`EEPROM_BASE_ADDR + index * 4U` 的 `volatile`读回、魔数
+`0x45504552` 在word 0 的门控、以及`eeprom_find_next` 从 `i = 1` 找首个 `0xFFFFFFFF`空槽后写入 12345的硬件行为。

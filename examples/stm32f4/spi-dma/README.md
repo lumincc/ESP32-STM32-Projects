@@ -735,3 +735,59 @@ DMA 写完就被打印。`DMA_NORMAL` 的
 | 只看到 `rx[0]`，其余字节未知 | `main` 只打印第一个接收字节 | 补打印 `rx[1]` 至 `rx[3]` 再判断收发是否完整 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `HAL_SPI_TransmitReceive_DMA` 立即返回后 `spi_done` 轮询等待、CS 仅在完成回调后释放、第二次传输不清零标志时提前释放的硬件行为。
+
+## 深度文档（Round 58）
+
+### 原理
+
+本页讲 `main` 里一次传输的数组初值与打印范围。`tx` 与 `rx`都是 `main`内的局部数组，
+`uint8_t tx[4] = {0xDE, 0xAD, 0xBE, 0xEF}`，`uint8_t rx[4] = {0, 0, 0, 0}`。发送数据在声明时写死，接收缓冲先清零
+，DMA随后逐字节覆盖。调用`HAL_SPI_TransmitReceive_DMA`的第三个参数是长度`4U`，TX与 RX的字节数由同一长度决定，
+`rx[4]` 恰好收满。
+
+启动顺序先于 CS：`uart_init` 与 `spi_init`之后先打印`uart_write("spi-dma start\n")`，再声明 `tx` 与`rx`，再把
+PA4拉低，最后才启动 DMA。轮询`while (!spi_done)` 通过后才把 PA4 拉高，之后只打印`rx[0]`，再打印`spi-dma done`，
+最后进入 `HAL_Delay(100)`的空闲循环。`spi_done`是文件作用域的`static volatile uint8_t`，本例只传一次，从不复位
+。
+
+`print_hex`把一个字节拆成高四位与低四位，用大写十六进制表`0123456789ABCDEF`取两个字符，第三个字节是换行，共发
+3 字节。`main` 只在`rx[0]` 前加`rx[0]=0x` 前缀，`rx[1]` 至 `rx[3]` 虽然已被DMA写入却从未打印。完整转储应按
+`i = 0` 至`3` 逐个打印`rx[i]=0x` 加`print_hex(rx[i])`，每行一个字节。
+
+SPI 配置为 `SPI_FIRSTBIT_MSB`，8位数据，`SPI_POLARITY_LOW`，`SPI_PHASE_1EDGE`，分频`SPI_BAUDRATEPRESCALER_16`
+，主模式双线，软件片选，CRC关闭。MSB 优先意味着 `0xDE` 先发高位`D`，再发低位 `E`；DMA按字节搬运，
+字节内部位序由 SPI 外设决定。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | AF5_SPI1，推挽，高速 |
+| PA6 | SPI1 MISO | AF5_SPI1，推挽，高速 |
+| PA5 | SPI1 SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 软件 CS | 输出推挽，上拉，初始 `SET`，传输前 `RESET` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，字节对齐 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，字节对齐 |
+
+### 关键参数与调优
+
+- `rx` 的清零是初值，不是完成判定。DMA未写入时 `rx[0]`打印`00`，与从设备返回的真实 `00` 无法区分。
+- 打印范围只覆盖`rx[0]`。要核对全双工是否完整，必须补打`rx[1]` 至`rx[3]`，再与期望的回显比较。
+- 横幅在拉低 CS 之前发出，串口观察者能先看到 `spi-dma start`再看到接收结果。
+- 两路 DMA 均为`DMA_NORMAL`、字节对齐、`MemInc` 使能、`PeriphInc`禁用、优先级 `DMA_PRIORITY_HIGH`。
+- 轮询步长为`HAL_Delay(10)`。4 字节传输的等待主要由这10 ms粒度决定。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与`spi-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `rx[0]=0x00` 且其余未知 | `rx` 初值清零，DMA 未写入或返回值为 0 | 补打 `rx[1]` 至 `rx[3]`，确认 DMA 是否写入 |
+| 只看到一个接收字节 | `main` 只打印 `rx[0]`，其余字节未打印 | 按 `i = 0` 至 `3` 循环打印全部 `rx` |
+| 串口先出现接收行 | 横幅打印位置移到拉低 CS 之后 | 把 `spi-dma start` 放回启动 DMA 之前 |
+| 字节顺序颠倒 | `SPI_FIRSTBIT_MSB` 被改成 LSB 优先 | 恢复 `SPI_FIRSTBIT_MSB` 再看位序 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `tx` 的 `DE AD BE EF` 按 MSB优先经DMA2 Stream3 发出、`rx[4]`的清零初值与
+DMA 写入覆盖情况、以及只打印`rx[0]` 时其余三个接收字节的硬件行为。

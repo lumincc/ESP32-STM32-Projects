@@ -46,3 +46,69 @@ Flashing is performed by the operator with their own probe; no flash step was ru
 ## Status
 
 Build: VERIFIED in this session (cmake configure and build exit 0, zero warnings; `arm_convolve_s8` present in the ELF symbol table). Hardware verification was not run: status is hardware INCONCLUSIVE. Accuracy on real MNIST data is unmeasured because the weights are synthetic.
+
+## 深度文档（Round 58）
+
+### 原理
+
+本页按 `run_inference` 的执行顺序展开。输入先逐像素中心化：`conv_input[i] = (int8_t)((int32_t)img[i] - 128)`，共
+`IMG_W * IMG_H` 即784个值，范围落入 -128 至 127。卷积用 `arm_convolve_s8`，输入 dims 为`1x28x28x1`，滤波器
+dims 为`4x3x3x1`，输出 dims 为`1x26x26x4`。`26 = 28 - 3 + 1` 由步长`stride.w/h = 1`、填充`padding.w/h = 0`、
+膨胀`dilation.w/h = 1`决定。`input_offset` 与`output_offset` 均为 0，激活钳位为 `min = 0`、`max = 127`。
+
+每通道重量化参数逐一写入`multipliers[4]`与`shifts[4]`：乘数全部是`0x40000000`，移位全部是`0`，再由
+`quant_params`指向这两组数组。临时缓冲`ctx.buf` 指向`int16_t conv_scratch[32]`，`ctx.size`由
+`arm_convolve_s8_get_buffer_size`按输入与滤波器 dims 计算，结果写入`conv_output`，共 `26 * 26 * 4` 即2704个
+int8。
+
+池化是手写 2x2 最大值：以 `(2 * oy, 2 * ox)` 为左上角遍历`dy` 与 `dx`的0至 1，取四值最大写入`pooled`，索引按
+`(oy * POOL_W + ox) * CONV_CHANNELS + ch`排列，得到 `13x13x4`即676 个值。密集层对每个输出 `o` 以
+`dense_biases[o]`起算，累加 676 项`pooled[k] * dense_weights[o * DENSE_IN + k]`，结果存入 `scores[o]`，
+无激活函数。`report` 先用`HAL_GetTick()` 取`start`，调用推理后再取差值得到`elapsed`，随后扫描`scores` 维护
+`best`与`second`：新最大值到来时旧 `best`降为 `second`，否则较大者更新`second`。`confidence` 打印
+`scores[best] - scores[second]`，`predicted`打印 `best`。
+
+权重由 `init_weights` 用xorshift32 生成，`rng_state`先固定为`0x12345678U`，`rng_next` 按左移 13、右移17、左移
+5扰动状态。生成顺序固定为卷积权重`% 17 - 8`、卷积偏置`% 33 - 16`、密集权重`% 9 - 4`、密集偏置`% 65 - 32`。
+主循环依次绘制 `make_digit_five`与`make_blank`，每轮`HAL_Delay(1000)`。数字5 由`fill_rect` 的五段矩形在`y` 与
+`x`闭区间内写255 组成，空白图全为0。权重是合成演示值，没有训练模型。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | AF7_USART2，推挽，高速，115200 8N1 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH | 程序区 | 起始 `0x08000000`，长度 `0x00200000` 即 2 MiB |
+| RAM | 数据区 | 起始 `0x20000000`，长度 `0x00040000` 即 256 KiB |
+
+### 关键参数与调优
+
+- 池化索引用 `CONV_OUT_W`做行跨距，`pooled` 用`POOL_W`做行跨距，两个宽度都不能互换，否则通道错位。
+- `print_int` 处理负数时用 `-(value + 1) + 1U`取绝对值，避免`INT32_MIN`取负溢出。
+- `latency_ms`只包住`run_inference`，不含绘图、打印与`HAL_Delay(1000)`。`HAL_GetTick()`的分辨率是 1ms。
+- 密集权重共`10 * 676` 即 6760 个int8，池化输出共 676个 int8，卷积权重共36个 int8，缓冲尺寸由宏直接推导。
+- 改乘数或移位会改变每通道输出的量化尺度，四通道目前共用同一对`0x40000000` 与 `0`。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行：
+
+```text
+pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>
+pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
+```
+
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 串口无任何输出 | MSP 中 PA2 / PA3 未配 AF7_USART2，或波特率不为 115200 | 核对 `HAL_UART_MspInit` 与 `uart_init` |
+| `predicted` 越出 0 至 9 | `best` 初始值或扫描范围被改 | 保持 `best = 0` 且扫描 `1` 至 9 |
+| `confidence` 为 0 | 最高分与次高分并列，`best` 不在并列时更新 | 属于并列结果，检查 `scores` 分布 |
+| `latency_ms` 长期为 0 | 推理在同一毫秒节拍内完成 | 用更细的计时器复测，1 ms 粒度下属预期 |
+| 两种图案预测相同 | 合成权重对两种输入给出同一 argmax | 属于演示权重行为，另行评估精度 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `arm_convolve_s8` 在F429 上的实际`latency_ms`、合成权重下`pattern=5` 与
+`pattern=blank`的预测与置信度、以及 26x26x4 输出经 2x2 池化得到 13x13x4 的硬件行为。
