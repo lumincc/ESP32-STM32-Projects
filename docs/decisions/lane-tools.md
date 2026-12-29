@@ -998,3 +998,40 @@ Evidence. 未运行：本机无 Round 27 目标模组（W5500 SPI 以太网
 实例固件；两个新脚本仅用合成文件。真实 Modbus 帧与 USART
 回显均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 28 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r28`（从 `origin/main` `356bfc6` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 107. BNO055 姿态缺口已补
+
+Evidence. 复核发现无 BNO055 脚本。新增
+`tools/bno055-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `BNO055 heading|pitch|roll` 各在 -180..180
+内）。dry-run `exit:0`；合成 2 组 `PASS`（exit 0）；heading
+999 `FAIL`（exit 1）。首版正则漏负号已修复并复测。
+Verdict. VERIFIED
+
+### 108. ADC 采样缺口已补
+
+Evidence. 复核发现 `adc-sample.py` 仅通用采集，无单通道
+raw/滤波判定。新增 `tools/adc-check.py`（默认 dry-run；
+`--file` 离线、`--port` 实时，判定 `ADC raw <值>` 在 0..4095
+内）。dry-run `exit:0`；合成 2 采样 `PASS … (min=1000,
+max=2048)`（exit 0）；5000 `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 109. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 61
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 110. Round 28 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 28 目标模组（BNO055 未确认；
+ADC 为板载），未烧录任何实例固件；两个新脚本仅用合成文件。
+真实姿态与 ADC 采样均未实测。
+Verdict. INCONCLUSIVE
