@@ -2956,3 +2956,40 @@ Evidence. Build exit 0 with 0 warnings; `elv1-decode.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE. ELV1 protocol evaluation INCONCLUSIVE.
+
+## 133. Round 58 new instance wifi-nat-dns
+
+New instance `examples/esp32s3/wifi-nat-dns` (Wi-Fi NAT +
+DNS relay subset): APSTA mode with the STA joining an
+upstream 2.4 GHz network and an AP serving a local subnet
+(192.168.4.1/24, DHCP server on the AP netif). A DNS relay
+task binds UDP :53, forwards each query over a short-lived
+socket to the upstream resolver (auto-detected via
+`esp_netif_get_dns_info`, or the `NAT_DNS_UPSTREAM` IPv4
+override), and relays the response back; one query at a
+time with a `NAT_DNS_TIMEOUT_MS` wait. STA reconnect uses a
+one-shot `esp_timer` (2 s) instead of blocking the event
+handler, and disconnect clears upstream-DNS validity. NAT
+itself is unavailable in ESP-IDF v5.5.6 (no `lwip_nat`, no
+`esp_netif` NAT API), so this cut is AP + DHCP + DNS relay
+only, with no Tailscale userspace. Upstream
+Csontikka/esp32-tailscale-subnet-router verified MIT
+(pushed 2026-12-28) by the parent; implementation is an
+independent rewrite. Implementation delegated to a
+`pstack:poteto-agent` subagent under the Feature playbook;
+parent reviewed the diff, ran deslop (no slop found), and
+rebuilt independently. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/wifi-nat-dns` succeeded with 0 `warning:`
+occurrences; `wifi-nat-dns.bin` is 0xbbc70 bytes (769136).
+README follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were removed
+before committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `wifi-nat-dns.bin`
+0xbbc70 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
