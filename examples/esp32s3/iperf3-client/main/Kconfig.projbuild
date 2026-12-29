@@ -1,0 +1,63 @@
+menu "iperf3 client Configuration"
+
+    config IPERF3_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "YOUR_SSID"
+        help
+            Station SSID joined at startup.
+
+    config IPERF3_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "YOUR_PASSWORD"
+        help
+            Station password.
+
+    config IPERF3_WIFI_MAX_RETRY
+        int "Wi-Fi connect retry count"
+        range 1 20
+        default 5
+        help
+            Number of reconnect attempts before giving up.
+
+    config IPERF3_SERVER_HOST
+        string "Default iperf3 server host"
+        default "192.168.1.100"
+        help
+            Used when the iperf3 command has no -c option.
+
+    config IPERF3_SERVER_PORT
+        int "Default iperf3 server port"
+        range 1 65535
+        default 5201
+        help
+            Standard iperf3 control port.
+
+    config IPERF3_DURATION_S
+        int "Default test duration in seconds"
+        range 1 3600
+        default 10
+        help
+            Used when the iperf3 command has no -t option.
+
+    config IPERF3_INTERVAL_S
+        int "Default report interval in seconds"
+        range 1 60
+        default 1
+        help
+            Used when the iperf3 command has no -i option.
+
+    config IPERF3_PARALLEL
+        int "Default parallel streams"
+        range 1 8
+        default 1
+        help
+            Used when the iperf3 command has no -P option.
+
+    config IPERF3_BLOCK_LEN
+        int "Default block length in bytes"
+        range 1024 262144
+        default 131072
+        help
+            Send block size, shared by all forward streams.
+
+endmenu
