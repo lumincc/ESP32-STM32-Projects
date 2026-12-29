@@ -2810,3 +2810,42 @@ unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 129. Round 54 new instance ax25-decode
+
+Evidence. New instance `examples/esp32s3/ax25-decode`
+was implemented independently (reference candidate
+s1lviu/aiocgate, MIT, consulted for the feature
+shape; no code copied; serial input only, no AIOC
+or radio binding). UART1 at 1200 baud feeds a
+byte-at-a-time KISS parser (WAIT_FEND / IN_FRAME /
+ESCAPE states, 512-byte frame buffer, FEND 0xC0,
+escape 0xDB 0xDC/0xDD). Data frames (command 0x00)
+are decoded as AX.25: destination and source
+callsigns (7 bytes each, ASCII shifted left one
+bit, SSID from bits 4:1, extension flag bit 0),
+digipeaters until the terminating flag, control
+and PID bytes, then the info payload. Only UI
+frames (control 0x03, PID 0xF0) are logged and
+forwarded; the reconstructed line
+`SRC>DST,digi...:payload` is sent to APRS-IS over
+a persistent TCP connection (default
+`rotate.aprs.net:14580`) after a `user ... pass
+...` login using the standard six-character
+passcode hash (or the configured override), with
+5 s reconnect backoff. Wi-Fi is STA with retry;
+the UART task and APRS task run independently.
+Build: `source ~/esp/esp-idf/export.sh && idf.py
+build` in `examples/esp32s3/ax25-decode` succeeded
+after `idf.py fullclean` with 0 `warning:`
+occurrences; `ax25-decode.bin` is 0xbf520 bytes
+(783600). README follows
+`docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was
+flashed or observed, so hardware behaviour stays
+unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
