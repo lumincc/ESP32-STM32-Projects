@@ -2993,3 +2993,37 @@ Evidence. Build exit 0 with 0 warnings; `wifi-nat-dns.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 134. Round 59 new instance ghostlight-node
+
+New instance `examples/esp32s3/ghostlight-node` (ghostlight
+node core): W5500 Ethernet via the in-tree `esp_eth` SPI
+MAC/PHY (`esp_eth_mac_new_w5500`, `esp_eth_phy_new_w5500`,
+netif glue via `ESP_NETIF_DEFAULT_ETH()`), and dual RS485
+half-duplex ports (UART1/UART2, `UART_MODE_RS485_HALF_DUPLEX`)
+that poll, count, and echo received bursts back on the same
+port. A heartbeat task logs link state, IP, per-port rx/tx
+counters, and uptime. Upstream
+DefeatedWarrior/ghostlight-node-firmware verified MIT
+(pushed 2026-12-01) by the parent; implementation is an
+independent rewrite. Scope is the driver core + RS485 +
+serial report only; no Art-Net/sACN application layer in
+this cut. Implementation delegated to a
+`pstack:poteto-agent` subagent under the Feature playbook;
+parent reviewed the diff, ran deslop (no slop found), and
+rebuilt independently. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/ghostlight-node` succeeded with 0
+`warning:` occurrences; `ghostlight-node.bin` is 0x65dc0
+bytes (417216). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths, no absolute lane paths). Generated
+`build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed, so hardware behaviour
+stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `ghostlight-node.bin`
+0x65dc0 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
