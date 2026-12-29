@@ -91,6 +91,7 @@
 | `usb-print-check.py` | Python 3 + pyserial（解析 USB 打印服务器 TCP 9100 转发） |
 | `artnet-dmx-check.py` | Python 3 + pyserial（解析 Art-Net 宇宙与 DMX512 帧） |
 | `obd-kline-check.py` | Python 3 + pyserial（解析 OBD-II K-Line PID / DTC） |
+| `uprint-check.py` | Python 3 + pyserial（解析 µprint G-code / M73 进度） |
 
 ## esp32-flash.sh
 
@@ -1094,6 +1095,19 @@ Round 45 的 `obd-kline` 验证用：解析 `OBD` 行的
 + 4 位十六进制），判定至少一个合理 PID 且至少一个 DTC 或
 显式无 DTC 报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
+
+## uprint-check.py
+
+```sh
+python3 tools/uprint-check.py --file up-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/uprint-check.py --file up-log.txt
+python3 tools/uprint-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 46 的 `uprint` 验证用：解析 `UPRINT` 行的 G-code
+（`G0`..`G999`）与 `M73 P <值>` 进度（0..100 %），判定至少
+一行 G-code 且至少一个合理 M73 进度。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
