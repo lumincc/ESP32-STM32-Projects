@@ -1993,3 +1993,54 @@ Evidence. 未运行：本机无 Round 56 目标硬件（ILI9341 3D
 景观渲染未确认），未烧录任何实例固件；新脚本仅用合成文
 件。真实渲染帧率未实测。
 Verdict. INCONCLUSIVE
+
+## Round 57 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r57`（从 `origin/main` `4bef91a` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 57 elv1 and
+mnist checks](38d6ffbb-e786-4742-a4c6-71ef388a7e2f)`），父
+chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复核
+与补缺口，未烧录、未对板子做写操作。
+
+### 201. ELV1 电表 telegram 缺口已补
+
+Evidence. 复核发现 `tools/` 无 elv1 / obis / smart meter
+相关脚本。新增 `tools/elv1-check.py`（默认 dry-run；判定
+`ELV1` / `TELEGRAM` 行的 OBIS 4..6 组点分数字、可选单位
+后缀、非空值与 checksum ok/pass/valid，支持
+`obis=`/`value=`/`checksum=` 与位置形式）。dry-run
+`exit:0`；合成日志 `PASS: 3 ELV1 report(s)`（exit 0）；坏
+校验和、截断帧（缺值 / 缺标记）、畸形 OBIS 均 `FAIL`
+（exit 1）；缺失文件、无 `--port`/`--file` `ERROR`
+（exit 2）。父 chat 独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 202. F429 MNIST 推理报告缺口已补
+
+Evidence. 复核发现 `tools/` 无 mnist / inference 相关脚本。
+新增 `tools/f429-mnist-check.py`（默认 dry-run；判定
+`MNIST` / `F429-MNIST` / `INFERENCE` 行的整数数字 0..9、
+置信度 0..1 与可选 latency_ms 0..10000，支持
+`digit=`/`confidence=`/`latency_ms=` 与位置形式）。dry-run
+`exit:0`；合成日志 `PASS: 3 MNIST report(s)`（exit 0）；
+数字 10、小数数字、置信度 1.5 / -0.1、延迟 20000、缺数字
+均 `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。父 chat
+独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 203. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 100 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 204. Round 57 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 57 目标硬件（ELV1 电表
+telegram 串口与 STM32F429 MNIST 推理未确认），未烧录任
+何实例固件；新脚本仅用合成文件。真实 telegram 解码与
+推理未实测。
+Verdict. INCONCLUSIVE
