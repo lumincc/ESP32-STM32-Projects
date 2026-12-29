@@ -195,3 +195,69 @@ Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
 | `last_seq` 不递增 | 扫描步进错误 | 确认每条记录占 2 个 word |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证擦除/编程持久性。
+
+## 深度文档（Round 49）
+
+### 原理
+
+本页分析 `eeprom_last_value` 的扫描语义与断电一致性：
+扫描从 word 1 开始，每次读 `seq`，若为 `0xFFFFFFFF`（擦除
+态）即停止；否则读下一个 word 作为 `value` 并 `i++` 跳过，
+循环里再 `i++` 前进到下一条记录——每条记录占 2 个 word。
+`last_seq` / `last_value` 只在完整读到一对时更新，因此
+半条记录（`seq` 已写、`value` 未写）会被当作最后一条，
+`last_value` 读到 `0xFFFFFFFF` 而非随机数。`eeprom_store`
+先写 `seq + 1` 再写 `value`，断电时最坏只丢失最后一条的
+value；若顺序颠倒，断电可能留下无 seq 的孤值，扫描会
+把它误认为有效记录。`eeprom_init` 的魔数检查把“扇区未
+初始化”与“魔数损坏”统一处理为擦除重写。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 存储区 | Sector 11（0x080E0000） | 前 256 个 word，1 KiB |
+
+Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
+`FLASH_BANK_1`、`FLASH_VOLTAGE_RANGE_3`；每次操作前
+`HAL_FLASH_Unlock()`，完成后 `HAL_FLASH_Lock()`。
+
+### 关键参数与调优
+
+- 容量边界：`EEPROM_WORD_COUNT = 256` 时 word 0 为魔数，
+  可用 255 个 word，即 127 条记录（每条 2 个 word）；
+  第 128 条写入时 `eeprom_find_next` 返回 0，触发整扇区
+  擦除并重写魔数，全部历史丢失。容量规划应按
+  `EEPROM_WORD_COUNT / 2 - 1` 条计算。
+- 擦除耗时与阻塞：128 KiB 扇区擦除约 100–200 ms，
+  期间 Flash 访问被锁；`eeprom_store` 满扇区擦除会阻塞
+  主循环，实时场景应把擦除放到低优先级任务。
+- 返回值未校验：`HAL_FLASHEx_Erase` 与 `HAL_FLASH_Program`
+  的返回值均未检查，擦除失败时 `eeprom_store` 仍会尝试
+  写入，日志可能写坏；生产实现应校验返回值并在失败时
+  重试或上报错误。
+- `flash_word` 的 `volatile` 读取：`*(volatile uint32_t *)`
+  防止编译器把 Flash 读取缓存到寄存器，擦除/编程后
+  立即读回才可靠。
+- 擦写寿命：F4 Flash 擦写寿命约 10k 次，满 127 条记录
+  擦一次扇区，约 1.27M 次写入才耗尽；频繁写入场景应
+  评估寿命或改用外部 EEPROM。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`
+（上电前保存的值），写入 12345 后 `after_store_seq=` /
+`after_store_value=12345`，最后 `flash-eeprom done`；复位后
+`last_value` 应仍为 12345。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 复位后 `last_value` 丢失 | 扇区擦除或魔数不匹配 | 检查 `eeprom_init` 与固件占用 |
+| 写入后读回错误 | 编程未完成就读取 | 检查 `HAL_FLASH_Program` 返回值 |
+| 日志突然清空 | 存储区写满触发擦除 | 满 127 条时擦除重写，属预期行为 |
+| 擦除失败 | 电压范围/解锁问题 | 核对 `FLASH_VOLTAGE_RANGE_3` 与 Unlock |
+| `last_seq` 不递增 | 扫描步进错误 | 确认每条记录占 2 个 word |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证擦除/编程持久性。
