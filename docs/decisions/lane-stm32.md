@@ -927,3 +927,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No UART terminal, BNO055, ADC input source, SPI slave, I2C bus, or AM2320 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 46 — documentation deepening batch (eleventh round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r46` cut from `origin/main` `9932a1a` (Merge PR #123). This round is documentation only: a deep-doc page `## 深度文档（Round 46）` was appended to each of ws0010, tim-it, blink-it, gpio-interrupt-both, uart-echo-it, and spi-dma README.md, written from the actual `main.c` implementations (WS0010 4-bit nibble protocol, TIM3 1 ms interrupt reporting, TIM2 250 ms LED toggle, EXTI both-edge with 20 ms debounce, USART1 interrupt echo with `tx_busy` serialization, SPI1 DMA transmit/receive). No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 46)
+
+Evidence. No flash or reset command was run. No WS0010 OLED, LED, button, UART terminal, or SPI slave hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
