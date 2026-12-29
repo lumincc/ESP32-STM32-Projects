@@ -138,3 +138,67 @@ PE3 must be asserted around every frame manually.
   glitches; drop to prescaler 32 and re-test.
 - PA5 never changes: Z read stale or sign test on the wrong
   byte — confirm the low/high byte assembly.
+
+## 深度文档（Round 36）
+
+### 原理与数据流
+
+The sensor is read through two tiny frame helpers. Writes
+send `{reg, value}`; reads send `{reg | 0x80, 0x00}` and
+keep only `rx[1]` — the first clocked byte is the dummy,
+the second is the register value. PE3 (software CS) is
+driven low before each frame and high after, with
+`HAL_SPI_Transmit`/`HAL_SPI_TransmitReceive` and a 100 ms
+timeout. `read_axis()` issues two separate single-byte
+reads (low register, then high register) and assembles a
+signed 16-bit value as `(high << 8) | low`. The main flow
+reads WHO_AM_I 0x0F first and branches on `HAL_OK`: on
+failure it prints `no device`; on success it prints
+`whoami=0x` plus the value, writes CTRL_REG1 0x1E = 0x50,
+then reads X (0x08/0x09), Y (0x0A/0x0B) and Z (0x0C/0x0D).
+The printed `x=`/`y=`/`z=` line shows magnitudes (absolute
+values, zero-padded to 4 digits), and PA5 is set from the
+sign of the signed Z value. There is no polling loop and
+no interrupt; the sensor is sampled once at startup.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| SPI1 MOSI | PA7 | `GPIO_AF5_SPI1` | F4DISCOVERY LIS3DSH |
+| SPI1 MISO | PA6 | `GPIO_AF5_SPI1` | F4DISCOVERY LIS3DSH |
+| SPI1 SCK | PA5 | `GPIO_AF5_SPI1` | F4DISCOVERY LIS3DSH |
+| CS | PE3 | push-pull | software CS, idle high, pull-up |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+| Device | LIS3DSH | SPI | WHO_AM_I 0x0F, CTRL_REG1 0x1E, axes 0x08-0x0D |
+
+### 关键参数与调优
+
+- Prescaler 16 (~5.25 MHz from 84 MHz APB2): `whoami` must
+  read 0x7D before anything else is trusted; drop to
+  prescaler 32 if reads are intermittent.
+- Read framing: the read bit 0x80 in the address byte plus
+  one dummy byte; `rx[1]` is the data — using `rx[0]`
+  yields the dummy and a misleading `whoami`.
+- Axis assembly is little-endian (low register first); the
+  printed line uses magnitudes, so sign information survives
+  only in the PA5 output for Z.
+- CTRL_REG1 = 0x50 enables all axes at 25 Hz; the one-shot
+  read may sample before the first conversion completes.
+- `lis3dsh_read` returns `HAL_OK` only when `len != 0` and
+  the transfer succeeded; `read_axis` returns 0 on any
+  failure, so a stuck axis prints as `0000`.
+
+### 预期输出与故障排查
+
+- Expected: `lis3dsh start`, `whoami=0x7D`, then
+  `x=NNNN y=NNNN z=NNNN` (magnitudes); PA5 set when Z > 0.
+- `no device` only: the WHO_AM_I transfer failed — CS not
+  driven, wrong board (no LIS3DSH), or SPI polarity wrong.
+- `whoami` printed but not 0x7D: dummy-byte mistake
+  (`rx[0]`), or a different SPI device answering.
+- Axis line all `0000`: CTRL_REG1 write failed or the chip
+  is in power-down; confirm the write frame completed.
+- Values change but PA5 never moves: Z read stale or sign
+  test on the wrong byte — verify the low/high assembly.

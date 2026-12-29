@@ -132,3 +132,63 @@ without a SIM.
   absent — confirm the 9600 8N1 setting and DE/RE wiring.
 - AT answers but 4G attach fails: SIM not inserted or APN
   mismatch — the sensor path still runs.
+
+## 深度文档（Round 36）
+
+### 原理与数据流
+
+Two UARTs run in a poll-only design. USART1 (PA9/PA10,
+115200 8N1) drives the EC600K: `ec600k_write()` sends
+`AT\r\n`, then `ec600k_read_line()` reads one line with a
+100 ms per-byte timeout and echoes it over USART2; then
+`AT+CGATT=1\r\n` and `AT+CGDCONT=1,"IP","CMNET"\r\n` are
+sent with 200 ms delays between them. USART2 (PA2/PA3,
+9600 8N1) polls the XY-MD02 every 2 s: `xy_md02_query()`
+sends the 5-byte frame `{0x01, 0x03, 0x00, 0x00, 0x02}`,
+waits 500 ms for a 9-byte response, and parses humidity
+from bytes 3-4 and temperature from bytes 5-6 as
+big-endian `uint16` values printed zero-padded to 5
+digits. On a receive timeout it prints `xy fail`. There
+are no interrupts, no DMA, and no FreeRTOS. The AT echo
+line goes to USART2, which is also the XY-MD02 bus — the
+two share the port, so modem text and sensor prints
+interleave on the same terminal.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| USART1 TX | PA9 | `GPIO_AF7_USART1` | EC600K, 115200 8N1 |
+| USART1 RX | PA10 | `GPIO_AF7_USART1` | EC600K, 115200 8N1 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | XY-MD02 RS485, 9600 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | XY-MD02 RS485, 9600 8N1 |
+| Device | EC600K | AT | SIM required for 4G |
+| Device | XY-MD02 | RS485 | unit 0x01, function 0x03 |
+
+### 关键参数与调优
+
+- EC600K commands: `AT`, `AT+CGATT=1`,
+  `AT+CGDCONT=1,"IP","CMNET"` — replace `CMNET` with the
+  operator's APN before use; the code does not check the
+  `AT+CGATT=1` response.
+- `ec600k_read_line()` stops at `\n` or after a 100 ms
+  byte timeout; a slow modem response truncates the echo.
+- XY-MD02 query: unit 0x01, function 0x03, registers
+  0x0000-0x0001, 5-byte frame; response 9 bytes, humidity
+  big-endian bytes 3-4, temperature bytes 5-6.
+- Poll interval: 2 s; receive timeout 500 ms. Shortening
+  the timeout risks false `xy fail` on a slow sensor.
+- USART1 and USART2 baud rates must stay distinct (115200
+  vs 9600); matching the sensor's baud is mandatory.
+
+### 预期输出与故障排查
+
+- Expected: `ec600k ready`, first AT response echoed, then
+  every 2 s `humidity=NNNNN` and `temp=NNNNN`, or `xy fail`.
+- No `ec600k ready`: board not flashed or USART2 not attached.
+- No AT response: EC600K not powered, SIM missing, or
+  PA9/PA10 swapped — check power and wiring first.
+- `xy fail`: RS485 not wired, baud not 9600, or sensor
+  absent — confirm the 9600 8N1 setting and DE/RE wiring.
+- AT answers but 4G attach fails: SIM not inserted or APN
+  mismatch — the sensor path still runs.

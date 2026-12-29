@@ -135,3 +135,65 @@ neither is wired in this build.
   (check 500 kHz); also confirm TX/RX are not swapped.
 - `pid ok` but output wrong: setpoint/feedback byte order
   (LE) mismatched with the sending node.
+
+## 深度文档（Round 36）
+
+### 原理与数据流
+
+`can_init()` configures CAN1 at 500 kHz (prescaler 8, SJW
+1TQ, BS1 13TQ, BS2 2TQ, normal mode, auto-bus-off,
+auto-retransmission and auto-wake-up disabled), installs
+a 32-bit ID-mask filter bank 0 with all mask fields 0
+(accept everything into FIFO0), activates
+`CAN_IT_RX_FIFO0_MSG_PENDING`, and starts the peripheral.
+`HAL_CAN_RxFifo0MsgPendingCallback` pops one frame with
+`HAL_CAN_GetRxMessage`; frames with DLC >= 2 are decoded
+as little-endian setpoint (bytes 0-1) and feedback
+(bytes 2-3), run through a single static PID instance
+(kp 2.0, ki 0.1, kd 0.05, clamp +/-10000), and answered
+with a 4-byte reply at ID 0x200 (output bytes 0-1 LE,
+setpoint echo bytes 2-3 LE), then `pid ok` is printed.
+`can_send()` uses `HAL_CAN_AddTxMessage` with
+`TransmitGlobalTime` disabled and ignores the returned
+mailbox. `main` sends a hello frame (ID 0x100, bytes
+0x01, 0x02) once at startup, then idles. The PID state
+persists across frames because `pid` is `static` inside
+the callback.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| CAN1 TX | PA11 | `GPIO_AF9_CAN1` | 500 kHz |
+| CAN1 RX | PA12 | `GPIO_AF9_CAN1` | 500 kHz |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | status |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | status |
+| Device | CAN transceiver | CAN bus | 500 kHz, terminated |
+
+### 关键参数与调优
+
+- Bitrate: prescaler 8, SJW 1TQ, BS1 13TQ, BS2 2TQ (500 kHz
+  from 42 MHz APB1). Both nodes must use the same bitrate.
+- Filter: 32-bit ID-mask, bank 0, all frames to FIFO0 —
+  the mask of 0 means no ID is filtered out; tighten it
+  only when a specific ID set is required.
+- `AutoRetransmission` disabled: a failed frame is dropped
+  instead of retried; `AutoBusOff` disabled keeps the node
+  on the bus after errors — both are template choices.
+- PID state is a single static instance shared by all
+  frames; per-ID control needs one PID per source ID.
+- Reply format: output bytes 0-1 LE, setpoint echo bytes
+  2-3 LE — the sending node must decode the same order.
+- Hello frame: ID 0x100, bytes 0x01, 0x02, sent once.
+
+### 预期输出与故障排查
+
+- Expected: `can ready`, hello at ID 0x100, then `pid ok`
+  per valid received frame with replies at ID 0x200.
+- No `can ready`: board not flashed or USART2 not attached.
+- No `pid ok`: no CAN traffic, transceiver not wired, bus
+  not terminated, or frames with DLC < 2 (silently ignored).
+- Replies missing: sending node uses a different bitrate
+  (check 500 kHz); also confirm TX/RX are not swapped.
+- `pid ok` but output wrong: setpoint/feedback byte order
+  (LE) mismatched with the sending node.

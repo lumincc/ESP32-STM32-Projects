@@ -128,3 +128,64 @@ verifies bus access and register response only.
   the 0x1C write and confirm its status before reading 0x04.
 - Raw bytes all zero or repeated: mode not selected or sensor
   not converting; wait between write and read.
+
+## 深度文档（Round 36）
+
+### 原理与数据流
+
+The probe is a single pass with no loop. `bmp388_read()` and
+`bmp388_write()` wrap `HAL_I2C_Mem_Read`/`HAL_I2C_Mem_Write`
+against 7-bit address 0x76 (passed as `0x76U << 1`) with
+`I2C_MEMADD_SIZE_8BIT` and a 100 ms timeout. The main flow
+reads chip ID 0x00 first and branches on `HAL_OK`: on failure
+it prints `no device` and stops; on success it prints the
+hex chip ID, writes mode 0x13 to register 0x1C, then reads
+6 bytes from register 0x04 and prints `raw ok` or `raw fail`.
+The 6 raw bytes are never printed individually and never
+converted — the instance proves bus access and register
+response only. `GeneralCallMode` and `NoStretchMode` are
+disabled, and `OwnAddress1`/`OwnAddress2` are 0 because the
+board acts as master only. The I2C3 pins use `GPIO_PULLUP`
+in the GPIO config; the module's own pull-ups still matter
+for bus rise time at 100 kHz.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| I2C3 SCL | PA8 | `GPIO_AF4_I2C3` | pull-up, 100 kHz, duty cycle 2 |
+| I2C3 SDA | PB4 | `GPIO_AF4_I2C3` | pull-up, 7-bit address 0x76 |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+| Device | BMP388 | I2C | chip ID 0x00 (0x10), mode 0x1C, data 0x04 |
+
+### 关键参数与调优
+
+- Bus address shift: `0x76U << 1` — the HAL expects the
+  8-bit bus address; forgetting the shift reads address
+  0x3B and the probe reports `no device`.
+- Timeout 100 ms per transaction; `HAL_I2C_Mem_*` returns
+  `HAL_ERROR`/`HAL_TIMEOUT` on NACK — the code branches on
+  `!= HAL_OK`, so any failure path is covered.
+- Mode 0x13 written before the data read; the read does not
+  wait for conversion, so `raw ok` only proves the register
+  answered, not that fresh data is present.
+- Duty cycle 2 (`I2C_DUTYCYCLE_2`) is the standard 2:1
+  low:high split; change only with verified bus timing.
+- Physical units need calibration coefficients (0x30-0x3F)
+  and the datasheet compensation formulas — out of scope.
+
+### 预期输出与故障排查
+
+- Expected: `bmp388 start`, `chip_id=0x10`, `raw ok`.
+- `no device` only: the chip-ID read failed — SDA/SCL
+  swapped, pull-ups missing, module absent, or address
+  shift error; check wiring before code changes.
+- `chip_id` hex printed but not 0x10: a different I2C part
+  answers at 0x76, or the wrong sensor is wired.
+- `raw fail` after a good chip ID: the 0x1C write or the
+  0x04 read timed out — re-run and watch whether the failure
+  is stable or intermittent (wiring vs. conversion timing).
+- `raw ok` with no byte dump: expected behavior — bytes are
+  captured into `data[6]` and discarded; add a hex print to
+  inspect them.
