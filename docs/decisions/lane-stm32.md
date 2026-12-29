@@ -670,3 +670,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board I2C behavior 
 
 Evidence. No flash or reset command was run. No SPI or I2C hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 30 — am2320 and pwm-duty batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r30` cut from `origin/main` `a2584b6624d49e708212c193347722daa2dd9e8b` (Merge PR #75). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `pwm` instance (fixed 50% duty on PA1) was left untouched; new instance uses `pwm-duty` name for the stepping variant.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## am2320 build
+
+Evidence. `cmake -S examples/stm32f4/am2320 -B build/am2320 -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/am2320` finished with `[100%] Built target am2320`. `file build/am2320/am2320` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51608, data 9, bss 1188, dec 52805`. I2C1 PB8/PB9 (GPIO_AF4_I2C1) at 100 kHz, 7-bit address 0x23; `am2320_Init()` device check, `am2320_GetTemperatureAndHumidity()` command `03 00 00 04` with 500 ms wait, rh_x10/temp_x10 printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — AM2320 module availability was not confirmed, and flashing/reading were not run.
+
+## pwm-duty build
+
+Evidence. `cmake -S examples/stm32f4/pwm-duty -B build/pwm-duty -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/pwm-duty` finished with `[100%] Built target pwm-duty`. `file build/pwm-duty/pwm-duty` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 58740, data 9, bss 1180, dec 59929`. TIM2 channel 1 on PA0 (GPIO_AF1_TIM2), prescaler 83 (1 MHz), period 99 (10 kHz PWM), duty stepped 0/25/50/75/100 percent, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board PWM behavior was not flashed or observed.
+
+## Flashing and reset (Round 30)
+
+Evidence. No flash or reset command was run. No AM2320 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
