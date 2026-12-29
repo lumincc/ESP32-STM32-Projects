@@ -915,3 +915,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No L293D motor, seven-segment display, HD44780 LCD, Wi-Fi module, or W5500/RS-485 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 45 — documentation deepening batch (tenth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r45` cut from `origin/main` `e85cd54` (Merge PR #120). This round is documentation only: a deep-doc page `## 深度文档（Round 45）` was appended to each of usart, bno055, adc-filtered, spi-it, i2c-it, and am2320 README.md, written from the actual `main.c` implementations (USART2 interrupt echo, BNO055 I2C polling, 8-sample average plus 1/4 exponential filter, SPI1 interrupt transfer, I2C1 interrupt bus scan, AM2320 Modbus-style read). No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 45)
+
+Evidence. No flash or reset command was run. No UART terminal, BNO055, ADC input source, SPI slave, I2C bus, or AM2320 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
