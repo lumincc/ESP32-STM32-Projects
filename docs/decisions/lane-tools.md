@@ -1662,3 +1662,35 @@ Evidence. 未运行：本机无 Round 47 目标硬件（USB BMS / MCP2515
 CAN 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
 BMS CSV 读取与 CAN 0x300 转发未实测。
 Verdict. INCONCLUSIVE
+
+## Round 48 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r48`（从 `origin/main` `81665c5` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 174. BLE 遥控器 HID 报告缺口已补
+
+Evidence. 复核发现 `bt-bridge-check.py` 仅 BLE→USB HID 键 /
+鼠标转发、`infrared-check.py` 仅红外码；BLE 遥控器 HID 报告
+（键事件、光标、音量 / 媒体键）无覆盖。新增
+`tools/mi-remote-check.py`（默认 dry-run；判定 `REMOTE` 的
+`key` 0..255 或命名键、`cursor|move dx/dy` -127..127）。dry-run
+`exit:0`；合成日志 `PASS: 2 key event(s), 2 cursor movement(s)`
+（exit 0）；键 300 `FAIL`（exit 1）；dx 200 `FAIL`（exit 1）；
+无光标 `FAIL`（exit 1）；无键 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 175. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 87
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 176. Round 48 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 48 目标硬件（BLE 遥控器未
+确认），未烧录任何实例固件；新脚本仅用合成文件。真实 BLE
+遥控器 HID 报告未实测。
+Verdict. INCONCLUSIVE

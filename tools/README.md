@@ -93,6 +93,7 @@
 | `obd-kline-check.py` | Python 3 + pyserial（解析 OBD-II K-Line PID / DTC） |
 | `uprint-check.py` | Python 3 + pyserial（解析 µprint G-code / M73 进度） |
 | `bms-can-check.py` | Python 3 + pyserial（解析 BMS CSV 行与 CAN 0x300 帧） |
+| `mi-remote-check.py` | Python 3 + pyserial（解析 BLE 遥控器 HID 键 / 光标报告） |
 
 ## esp32-flash.sh
 
@@ -1123,6 +1124,19 @@ Round 47 的 `usb-bms-can` 验证用：解析 `BMS` 行的
 `delta <值>`（0..1000 mV）与 `CAN id 0x300` 帧，判定至少
 一行合理 BMS 数据且至少一个 0x300 帧。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## mi-remote-check.py
+
+```sh
+python3 tools/mi-remote-check.py --file mi-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/mi-remote-check.py --file mi-log.txt
+python3 tools/mi-remote-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 48 的 `mi-remote` 验证用：解析 `REMOTE` 行的
+`key <码>`（0..255 或命名键）与 `cursor|move dx <值> dy <值>`
+（-127..127），判定至少一次键事件且至少一次光标移动。退出
+码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
