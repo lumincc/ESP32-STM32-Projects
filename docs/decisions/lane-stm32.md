@@ -987,3 +987,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 51 — documentation deepening batch (sixteenth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r51` cut from `origin/main` `9aaefd2` (Merge PR #138). This round is documentation only: a deep-doc page `## 深度文档（Round 51）` was appended to each of spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` implementations (interrupt priority and DMA arbitration, independent-power timing budget, measurement error sources and round-trip halving, DMA vs blocking vs interrupt comparison, write amplification and log growth, 9600 baud timing budget vs 10 ms loop). The writes were delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the refactoring playbook; the parent reviewed the diff and confirmed exactly one Round 51 page per file and no code files touched. No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 51)
+
+Evidence. No flash or reset command was run. No SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

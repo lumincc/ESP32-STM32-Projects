@@ -328,3 +328,72 @@ Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
 | 固件复位后无法启动 | 擦除波及 Sector 11 之外的代码 | 确认 `NbSectors = 1U` 与链接布局 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 Sector 11 隔离与 127 条记录的擦写寿命。
+
+## 深度文档（Round 51）
+
+本页模拟日志增长与写放大：每次写入两次 O(n) 扫描，写满后整扇区擦除，断电时机决定半条记录留下的形态。
+
+### 原理
+
+存储区共 `EEPROM_WORD_COUNT` 为 256 个 word，word 0 存魔数
+`EEPROM_MAGIC 0x45504552`，其余每条记录占 2 个 word
+（`seq` 与 `value`），容量为 (256 - 1) / 2 = 127 条完整记录。
+`eeprom_store` 每次写入执行两次线性扫描：`eeprom_find_next`
+从 word 1 找第一个 `0xFFFFFFFF` 作为空位，`eeprom_last_value`
+从 word 1 步进 2 读到第一个 `0xFFFFFFFF` 为止取最后一条
+记录的 `seq`，再用 `FLASH_TYPEPROGRAM_WORD` 分两次编程
+`seq + 1` 与 `value`。第 k 条写入时两次扫描各约 k 次迭代，
+写入成本随日志长度线性增长；`main` 在写入前后各再调用
+一次 `eeprom_last_value`，演示运行一共四次扫描。
+
+写满 127 条后，下一次 `eeprom_find_next` 返回 0，
+`eeprom_store` 进入擦除分支：擦除整个 `FLASH_SECTOR_11`
+（128 KiB，`FLASH_BANK_1`，`NbSectors = 1U`，
+`FLASH_VOLTAGE_RANGE_3`），重写魔数，把 `slot` 置为 1。
+擦除后 `eeprom_last_value` 读到空扇区返回 `seq = 0`，
+新记录序号从 1 重新开始，旧的 127 条记录一次性全部丢失。
+这次写入的物理代价是擦除 128 KiB 再编程 8 字节，相对每次
+普通写入的 8 字节编程，写放大约 16384 倍。擦除次数约等于
+总写入次数除以 127。
+
+`eeprom_init` 只在上电时检查 word 0 是否为魔数，不匹配才
+擦除并重写魔数。正常上电不擦除，数据完整保留。魔数一旦
+损坏，即使其余记录完好，上电也会整扇区擦除重建。断电时机
+决定留下什么：编程顺序是先写 `seq` 再写 `value`，断在两步
+之间时 `seq` 已更新而 `value` 的 word 仍为 `0xFFFFFFFF`，
+`eeprom_last_value` 会读到 `last_value = 0xFFFFFFFF`
+（打印为 4294967295），序号与值错位。断在擦除过程中时扇区
+回到全 `0xFFFFFFFF`，魔数缺失，下一次上电重新 `eeprom_init`
+擦除并写魔数，记录全部丢失。`flash_program_word` 每次编程
+都独立 `HAL_FLASH_Unlock` 后 `HAL_FLASH_Lock`，
+`HAL_FLASH_Program` 的返回值未被检查。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`NbSectors = 1` |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每条记录 2 个 word |
+
+### 关键参数与调优
+
+- 容量模拟：写满 127 条需要约 127 次写入，每次两次扫描；总扫描迭代数随记录数平方增长。缓存 `seq` 与空位可把单次写入降为常数，但断电后仍需开机扫描重建。
+- 写放大集中在第 128 条：擦除 128 KiB 只为写入 8 字节。记录数上限按 127 条规划，扩容应增加扇区数而非缩小格式。
+- 序号在擦除后从 1 重启，不跨擦除单调递增。需要全局单调序号时要把序号单独存到另一个不随日志擦除的位置。
+- `FLASH_VOLTAGE_RANGE_3` 适用于 3.3 V 典型供电。换电压范围前先确认供电与手册对应的范围，避免擦除失败。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`，写入 12345 后 `after_store_seq=` / `after_store_value=12345`，最后 `flash-eeprom done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `after_store_value=4294967295` | 断电发生在 `seq` 与 `value` 两次编程之间 | 按 seq 先写、value 后写的顺序校验记录完整性 |
+| 上电后日志全清 | word 0 魔数不匹配触发整扇区擦除 | 检查 `EEPROM_MAGIC` 的写入时机 |
+| 第 128 条写入后旧记录全无 | 写满 127 条触发扇区擦除 | 按 127 条容量规划，或扩到更多扇区 |
+| 写入越慢越明显 | 每次写入执行两次 O(n) 扫描 | 缓存 `seq` 与空位，或限制记录数 |
+| 擦除后序号不连续 | 擦除后 `seq` 从 1 重启 | 需要全局单调序号时单独保存计数 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证写满 127 条后的擦除成本与断电半记录行为。
