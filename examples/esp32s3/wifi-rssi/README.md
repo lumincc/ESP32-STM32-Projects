@@ -112,6 +112,29 @@ STA 只做扫描不连接。扫描任务用 `esp_wifi_scan_start` /
   共用全局 `ap_list`/`ap_count`，
   无任何同步。
 
+### 扫描与页面语义与边界
+
+- `run_scan` 的 `scan_config` 以
+  `{0}` 初始化；`num` 初值 0，
+  `got` 以 `num` 赋值。`esp_wifi_scan_get_ap_records`
+  失败或 `num == 0` 时 `ap_count`
+  置 0。`estimate_distance` 以
+  `powf(10.0f, ...)` 计算，`path_loss_n`
+  初值 3.0f。
+- `calibrate` 的 `samples` 与
+  `sum_rssi` 初值 0，`elapsed` 初值
+  0；`best` 以 `ap_list[0].rssi`
+  初始化后逐个比较。`avg_rssi` 以
+  `samples` 除；`d > 1.0f` 才拟合
+  并钳制 1.5–6.0。
+- `http_server_task` 的 `addr` 以
+  `INADDR_ANY` 与 `HTTP_PORT`（80）
+  绑定；`req[256]` 预置零值，
+  `r` 以 `(void)` 忽略。`page[4096]`
+  以 `snprintf` 填充，`header[128]`
+  的 `Content-Length` 取 `off`；
+  两次 `write` 发送。
+
 ## 接线
 
 不需要外部器件。热点 SSID 默认 `lane-esp32-rssi`，密码默认

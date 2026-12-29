@@ -111,6 +111,28 @@ INT 引脚电平。ADS1115 前端与 3D 仪表为可选，
   执行；`CONFIG_BNO085_PRINT_INTERVAL_MS`
   只决定间隔，不含读耗时。
 
+### 配置与循环语义与边界
+
+- `bus_config` 的 `i2c_port` 为
+  `I2C_NUM_0`、`clk_source` 为
+  `I2C_CLK_SRC_DEFAULT`、
+  `glitch_ignore_cnt` 为 7、内部
+  上拉已启用。`dev_config` 的
+  `dev_addr_length` 为
+  `I2C_ADDR_BIT_LEN_7`，`scl_speed_hz`
+  取 `CONFIG_BNO085_I2C_FREQUENCY_HZ`。
+- `reg_read` 的 `len` 为 1；
+  `reg_write` 的 `buf[2]` 依次为
+  寄存器与值。`chip_id`、`page`
+  与 `hub` 均预置零值；读成功
+  后打印期望值 0x0F 与页 ID。
+- 主循环 `hub` 以 `uint8_t` 读；
+  打印时 `gpio_get_level` 取
+  `CONFIG_BNO085_INT_GPIO` 电平。
+  `vTaskDelay` 用
+  `CONFIG_BNO085_PRINT_INTERVAL_MS`，
+  在成功与失败后都执行。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

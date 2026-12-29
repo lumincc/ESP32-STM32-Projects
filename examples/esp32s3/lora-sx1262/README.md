@@ -138,6 +138,32 @@ RSSI/SNR。
   `rx[2]`，逐字节读包，`len` 与
   64 的取小决定读取上限。
 
+### 任务与缓冲语义与边界
+
+- sender 的 `app_main` 以栈默认
+  运行，`msg[32]` 预置零值；
+  `snprintf` 格式为 `hello %d`，
+  `count` 初值 0，每轮递增。
+  `sx1262_tx` 返回后打印 `TX %s`；
+  `vTaskDelay` 用
+  `CONFIG_LORA_TX_INTERVAL_MS`，
+  在发送后执行。
+- receiver 的 `app_main` 的 `buf[64]`
+  与 `len` 未初始化读后使用；
+  `sx1262_rx_poll` 以 `SET_RX`
+  `{0x00, 0x00}` 进入接收后无超时
+  等 DIO1，`irq & 0x10` 时才读
+  包长与缓冲；`len > 0` 时打印
+  `RX: %.*s`，空轮不打印。
+- `spi_cmd` 的 `buf[32]` 首字节
+  为命令，`n > 0` 时 `memcpy`
+  数据；`length` 为 `(n + 1) * 8`。
+  `spi_cmd_read` 的 `tx[2]` 为
+  `{cmd, 0x00}`，`rx[2]` 预置零值。
+  `wait_busy` 的 `start` 以
+  `esp_timer_get_time` 取值，
+  超时只打印 `BUSY timeout`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

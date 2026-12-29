@@ -101,6 +101,29 @@ MQTT 为可选，当前实现只做 UDP。
   在 `init_i2s` 之后执行，日志打印
   在任务创建之后。
 
+### 配置与帧语义与边界
+
+- `wifi_event_handler` 的 `arg`
+  与 `base` 均被忽略；`ip_sem` 与
+  `tx_chan`/`rx_chan` 为静态全局，
+  `ip_sem` 以 `xSemaphoreCreateBinary`
+  创建。`init_cfg` 用
+  `WIFI_INIT_CONFIG_DEFAULT()`，
+  `netif_cfg` 用
+  `ESP_NETIF_INHERENT_DEFAULT_WIFI_STA()`。
+- `wifi_cfg` 的 `ap` 字段填 SSID、
+  密码、频道 1 与 `WPA2_PSK`；
+  `esp_wifi_set_mode` 用
+  `WIFI_MODE_STA`。`xSemaphoreTake`
+  上限 30000 ms，超时打印占位
+  提示并返回。
+- `audio_task` 的 `frame[FRAME_BYTES]`
+  未初始化；`got` 初值 0，读失败
+  或 `got == 0` 时 `continue`。
+  `sendto` 失败打印 `errno`；
+  `i2s_channel_write` 的 `sent`
+  初值 0，失败只打印 `I2S write failed`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

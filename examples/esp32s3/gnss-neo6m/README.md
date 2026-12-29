@@ -106,6 +106,26 @@ UART1 以 9600 baud 读取模块输出。`uart_task`（核心 0）
   其余句子不打印。`UBX_SYNC_1` 与
   `UBX_SYNC_2` 仅出现在启动日志。
 
+### 配置与任务语义与边界
+
+- `uart_config` 的 `baud_rate` 取
+  `CONFIG_GNSS_BAUD_RATE`；`uart_driver_install`
+  的接收缓冲为 `BUF_SIZE * 2`，
+  发送缓冲与队列为 0。`uart_set_pin`
+  的其余两个引脚为
+  `UART_PIN_NO_CHANGE`。
+- `uart_task` 的 `line[BUF_SIZE]`
+  预置零值，`idx` 初值 0；
+  `uart_read_bytes` 取 1 字节，
+  超时 100。`n <= 0` 时 `continue`；
+  `$` 时 `line[0] = '$'`、`idx = 1`。
+- `pps_task` 的 `last` 初值
+  `false`；`level` 以
+  `gpio_get_level(...) == 1` 取值，
+  上升沿时 `pps_count++` 并打印。
+  `pps_count` 为静态全局变量，
+  `vTaskDelay` 固定 10 ms。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
