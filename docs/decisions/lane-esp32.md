@@ -2567,3 +2567,85 @@ behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 123. Round 50 new instance wifi-observatory
+
+Evidence. New instance
+`examples/esp32s3/wifi-observatory` was
+implemented independently (reference candidate
+maggogerka/esp32-wifi-observatory, MIT,
+consulted for the feature shape; no code copied).
+Pure software, no peripherals. The device runs
+as a WiFi AP (optional STA join when
+`OBS_STA_SSID` is set). A scan task starts
+non-blocking scans with `esp_wifi_scan_start`
+and waits for `WIFI_EVENT_SCAN_DONE` (15 s
+timeout) before reading results, so the
+mutex-guarded snapshot only ever holds complete
+scans; it carries a generation counter, a
+timestamp, and up to `OBS_MAX_APS` AP records.
+A raw-socket HTTP server on port 80 serves an
+embedded dashboard (HTML/JS polling every 2 s)
+and a versioned JSON API: `/api/v1/scan`
+(generation, timestamp, AP list with SSID,
+BSSID, channel, RSSI, auth name) and
+`/api/v1/status` (uptime, scan interval,
+generation, counts, STA state); unknown paths
+return 404. SSID backslashes and quotes are
+escaped in JSON. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/wifi-observatory` succeeded
+after `idf.py fullclean` with 0 `warning:`
+occurrences; `wifi-observatory.bin` is 0xb9130
+bytes (758064). README follows
+`docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was
+flashed or observed, so hardware behaviour
+stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
+
+## 124. Round 50 new instance sim7670g-ppp
+
+Evidence. New instance
+`examples/esp32s3/sim7670g-ppp` was implemented
+independently (reference candidate
+rashidvali/waveshare-esp32-s3-sim7670g-ppp, MIT,
+consulted for the feature shape; no code copied;
+generic UART pins, no vendor board binding). The
+ESP-IDF 5.5.6 tree has no `esp_modem` component,
+so the instance uses lwIP's in-tree PPPoS behind
+`CONFIG_LWIP_PPP_SUPPORT`. UART1 (TX GPIO 17,
+RX GPIO 16, 115200 8N1, all configurable) runs
+an AT state machine: `at_send` collects response
+lines until OK/CONNECT/ERROR/timeout. The init
+sequence is `AT`, `ATE0`, `AT+CMEE=1`,
+`AT+CGDCONT=1,"IP","<APN>"`, `AT+CSQ`,
+`AT+COPS?`, `AT+CGATT=1` (retried up to 3
+times), then `ATD<SIM7670G_DIAL_STRING>` with a
+10 s minimum timeout. After CONNECT, a UART RX
+task feeds `pppos_input_tcpip`; the PPPoS output
+callback writes PPP bytes back to UART; PAP auth
+is set when a user is configured; the link
+status callback logs the assigned IPv4 address
+and triggers a redial after 5 s on link down.
+An optional PWRKEY pulse is supported when
+`SIM7670G_PWRKEY_GPIO` >= 0. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/sim7670g-ppp` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`sim7670g-ppp.bin` is 0x57880 bytes (359296).
+README follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no
+absolute lane paths) and documents the AT
+initialization sequence and dial parameters.
+Generated `build/` and `sdkconfig` were removed
+before committing. No hardware was flashed or
+observed, so hardware behaviour stays
+unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.

@@ -1,0 +1,51 @@
+menu "WiFi Observatory Configuration"
+
+    config OBS_AP_SSID
+        string "AP SSID"
+        default "lane-esp32-obs"
+        help
+            SSID of the hotspot this device opens for the dashboard.
+
+    config OBS_AP_PASSWORD
+        string "AP password"
+        default "obs-demo-2026"
+        help
+            Password for the hotspot. This is a demo value, not a
+            default credential; change it before any real use.
+
+    config OBS_AP_CHANNEL
+        int "AP channel"
+        range 1 13
+        default 1
+        help
+            WiFi channel of the hotspot.
+
+    config OBS_SCAN_INTERVAL_MS
+        int "Scan interval in ms"
+        range 1000 60000
+        default 5000
+        help
+            Delay between successive AP scans.
+
+    config OBS_MAX_APS
+        int "Maximum APs kept per scan"
+        range 8 64
+        default 32
+        help
+            Capacity of the snapshot AP array. Scans reporting more
+            APs are truncated to this count.
+
+    config OBS_STA_SSID
+        string "STA SSID"
+        default ""
+        help
+            Network to join as station. Empty means AP-only mode.
+
+    config OBS_STA_PASSWORD
+        string "STA password"
+        default ""
+        help
+            Password for the STA network. Empty when OBS_STA_SSID
+            is empty.
+
+endmenu
