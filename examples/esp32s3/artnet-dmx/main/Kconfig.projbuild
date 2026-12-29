@@ -1,0 +1,64 @@
+menu "Art-Net / sACN to DMX512 Configuration"
+
+    config ARTNET_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "YOUR_SSID"
+        help
+            Station SSID joined at startup.
+
+    config ARTNET_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "YOUR_PASSWORD"
+        help
+            Station password.
+
+    config ARTNET_WIFI_MAX_RETRY
+        int "Wi-Fi connect retry count"
+        range 1 20
+        default 5
+        help
+            Number of reconnect attempts before giving up.
+
+    config ARTNET_UNIVERSE
+        int "Art-Net universe (0-32767)"
+        range 0 32767
+        default 0
+        help
+            ArtDmx universe to accept; Net/SubNet/Universe fields.
+
+    config ARTNET_SACN_UNIVERSE
+        int "sACN universe (1-63999)"
+        range 1 63999
+        default 1
+        help
+            E1.31 universe to accept.
+
+    config ARTNET_DMX_TX_GPIO
+        int "DMX TX GPIO"
+        range 0 48
+        default 17
+        help
+            UART1 TX pin driving the DMX512 line.
+
+    config ARTNET_DMX_BREAK_US
+        int "DMX BREAK duration in microseconds"
+        range 88 300
+        default 180
+        help
+            Line-low BREAK time before each frame.
+
+    config ARTNET_DMX_MAB_US
+        int "DMX Mark After Break duration in microseconds"
+        range 8 100
+        default 40
+        help
+            Line-high MAB time after BREAK, before the start code.
+
+    config ARTNET_DMX_REFRESH_MS
+        int "Minimum refresh interval in ms"
+        range 5 100
+        default 20
+        help
+            Minimum spacing between DMX frames regardless of packet rate.
+
+endmenu
