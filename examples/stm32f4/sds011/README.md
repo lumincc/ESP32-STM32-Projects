@@ -527,3 +527,80 @@ pm10_lo pm10_hi 00 00 checksum EB`：浓度字段
 | 浓度字段整体放大 256 倍 | 低高字节拼反，`frame[2]` 应为低字节 | 按小端 `(frame[3] << 8) \| frame[2]` 拼接 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证帧同步丢弃与重武装、中间状态无条件收集中断丢字节后的拒绝行为。
+
+## 深度文档（Round 54）
+
+### 原理
+
+本页讲回调重武装纪律与 `frame_ready` 标志。
+`uart_init` 末尾以 `HAL_UART_Receive_IT` 武装
+一次 1 字节接收，目标是 `rx_byte`。此后每次
+`HAL_UART_RxCpltCallback` 都重新武装，包括
+丢弃路径：`frame_index == 0U` 且 `rx_byte`
+不为 `0xAA` 时，先重武装再 `return`，不写入
+`frame`，不递增 `frame_index`。正常路径把
+字节写入 `frame[frame_index]` 并递增，集满
+`SDS011_FRAME_LEN` 即 10 字节后把
+`frame_index` 复位为 0、置 `frame_ready = 1U`，
+再重武装。唯一不重武装的返回是
+`uart->Instance != USART1` 的守卫，该回调不
+属于本外设。
+
+`frame_ready` 是普通 `uint8_t`，非 `volatile`；
+`frame_index` 与 `frame` 同样是非易失的普通
+变量，只有 `rx_byte` 是 `volatile uint8_t`。
+主循环以 `HAL_Delay(10)` 轮询 `frame_ready`，
+置 0 后调用 `process_frame`。9600 8N1 下 10
+字节帧约需 10.4 ms，轮询间隔与帧间隔接近。
+若一帧在主循环消费前又集满一帧，`frame`
+会被新帧覆盖，`frame_ready` 仍只保持 1，
+中间帧无计数丢失。
+
+`process_frame` 在集帧后做校验：`frame[0]`
+须为 `0xAA`，`frame[1]` 须为 `0xC0`，
+`frame[9]` 须为 `0xEB`，且 `frame_checksum_ok`
+通过。校验和把 `frame[1]` 到 `frame[6]` 求和
+与 `frame[7]` 比较，`frame[8]` 不参与校验。
+任一条件不满足即打印 `bad frame` 并返回，
+`frame_ready` 已在主循环中清 0，下一帧从
+同步状态重新开始。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，9600 8N1，中断接收 |
+| 器件 | SDS011 | 10 字节帧，`AA C0 ... EB` |
+| 接收 | `HAL_UART_Receive_IT` | 每次 1 字节，回调内重武装 |
+| 标志 | `frame_ready` | 普通 `uint8_t`，集满 10 字节置 1 |
+
+### 关键参数与调优
+
+- 每条回调路径都要重武装，含丢弃路径。漏掉
+  丢弃分支的重武装会让接收停在第一个非
+  `0xAA` 字节，之后再无中断。
+- `frame_ready` 与 `frame_index` 应改为
+  `volatile`。当前代码靠 `HAL_Delay` 的函数
+  调用迫使主循环重新读内存，优化级别提高后
+  该假设不再可靠。
+- 轮询间隔 10 ms 与帧间隔 10.4 ms 接近。
+  需要可靠消费时把轮询改为标志中断，或用
+  双缓冲保存集满的帧。
+- `frame[8]` 不参与任何校验。帧布局若把
+  保留字节定义为固定值，应在 `process_frame`
+  中补上检查。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后每秒打印一组
+`pm25_x10=` / `pm10_x10=`；帧损坏时打印
+`bad frame`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 收到首个非 `0xAA` 后接收停摆 | 丢弃路径漏掉 `HAL_UART_Receive_IT` 重武装 | 在丢弃分支重武装后再返回 |
+| `frame_ready` 置位后主循环不响应 | 非 `volatile` 标志被编译器缓存旧值 | 把 `frame_ready` 与 `frame_index` 改为 `volatile` |
+| 偶发 `bad frame` 伴随数据跳变 | 轮询滞后，新帧覆盖未消费的 `frame` | 缩短轮询间隔或改双缓冲集帧 |
+| 坏帧后永久无输出 | `frame_index` 未在集满时复位 | 集满 10 字节后把 `frame_index` 置 0 再重武装 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证回调每路径重武装、非 `volatile` 的 `frame_ready` 轮询与帧覆盖的硬件行为。

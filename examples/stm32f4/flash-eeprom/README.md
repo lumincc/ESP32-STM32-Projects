@@ -541,3 +541,80 @@ seq 写进 value 位置，配对对齐随之破坏。
 | 写满后旧记录全部消失 | 满 256 个 word 触发整扇区擦除 | 预期行为；需要保留历史时扩大存储区 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 (seq, value) 配对扫描、断电撕裂写入后的空槽误判与序号递增行为。
+
+## 深度文档（Round 54）
+
+### 原理
+
+本页讲解锁 / 上锁纪律与 `HAL_FLASH_Program`
+语义。`flash_program_word` 与
+`flash_erase_sector` 每次操作都执行
+`HAL_FLASH_Unlock`，做完后无条件
+`HAL_FLASH_Lock`。上锁把 Flash 恢复为写保护
+状态，之后未经解锁的编程与擦除请求都会被
+拒绝；解锁把保护暂时放开，允许本次操作。
+两个辅助函数都不检查返回值：`HAL_FLASH_Unlock`、
+`HAL_FLASH_Program`、`HAL_FLASHEx_Erase` 与
+`HAL_FLASH_Lock` 的返回状态一律未被读取，
+调用方无法区分成功与失败。
+
+`HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, ...)`
+每次只编程一个 32 位 word，地址为
+`EEPROM_BASE_ADDR + index * 4U`，天然 4 字节
+对齐。Flash 编程只能把位从 1 写成 0，未擦除
+的 word 无法直接重写，改写必须先擦除所在
+扇区。`flash_erase_sector` 用
+`HAL_FLASHEx_Erase(&erase, &sector_error)` 擦除
+`FLASH_SECTOR_11`，`NbSectors` 为 1，范围只
+限这一个扇区，`FLASH_BANK_1` 与
+`FLASH_VOLTAGE_RANGE_3` 选定擦除档位。
+
+`sector_error` 是 `flash_erase_sector` 内的
+局部 `uint32_t`，以指针传入擦除函数后从未
+被读取。擦除失败时该变量可能记录出错扇区，
+但函数不检查它，也不把 `HAL_FLASHEx_Erase`
+的返回状态传回 `eeprom_init` 或 `eeprom_store`。
+每个记录由两次独立的解锁 / 编程 / 上锁组成，
+seq 与 value 各走一遍完整流程。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每次一个 32 位 word |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`NbSectors = 1`，`FLASH_VOLTAGE_RANGE_3` |
+
+### 关键参数与调优
+
+- 每次编程或擦除都成对解锁与上锁，不要把
+  上锁推迟到批量操作结束。批量期间 Flash
+  处于解锁状态，任何中断里的写操作都可能
+  落进存储区。
+- 漏掉 `HAL_FLASH_Unlock` 时编程与擦除静默
+  失败：调用返回错误但无人检查，`eeprom_init`
+  仍按魔数已写入继续运行。改辅助函数时先
+  检查返回值。
+- `FLASH_TYPEPROGRAM_WORD` 只写一个 word。
+  需要写字节或半字时须改编程类型并保持
+  地址对齐，地址步长仍按 4 字节 word 计算。
+- `sector_error` 未被读取。擦除后应检查该
+  变量与 `HAL_FLASHEx_Erase` 的返回状态，
+  再写入魔数，否则擦除失败会被当作成功。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` /
+`last_value=`，写入 12345 后 `after_store_seq=`
+递增 1、`after_store_value=12345`，最后
+`flash-eeprom done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 魔数写入后仍读到 `0xFFFFFFFF` | 漏掉 `HAL_FLASH_Unlock`，编程被锁拒绝且无人检查 | 恢复解锁 / 上锁成对调用并检查返回值 |
+| 擦除后旧数据仍在 | `sector_error` 未检查，擦除失败被当作成功 | 读取 `sector_error` 与擦除返回状态 |
+| 重写已有 word 无效 | 未擦除直接编程，位只能从 1 写成 0 | 先擦除整扇区再编程 |
+| 上锁后中断里写入成功 | 上锁被推迟，Flash 处于解锁状态 | 每次操作后立即 `HAL_FLASH_Lock` |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证解锁 / 上锁成对纪律、`HAL_FLASH_Program` 单 word 编程与 `sector_error` 未检查时擦除失败的硬件行为。

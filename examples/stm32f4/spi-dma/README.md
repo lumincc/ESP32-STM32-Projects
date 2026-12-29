@@ -515,3 +515,73 @@ CPHA=1，它在第一个边沿输出数据、在第二个边沿
 | 字节位序颠倒 | `SPI_FIRSTBIT_MSB` 与从设备 LSB 优先不符 | 改 `SPI_FIRSTBIT_LSB` 或在从设备侧换序 |
 
 硬件行为 INCONCLUSIVE：未烧录、未用示波器验证 SCK 空闲低电平、首上升沿采样与 5.25 MHz 时钟波形。
+
+## 深度文档（Round 54）
+
+### 原理
+
+本页讲 DMA 突发与 FIFO 设置。`stm32f4xx_hal_msp.c`
+中 `dma_tx` 与 `dma_rx` 均为 `DMA_FIFOMODE_DISABLE`，
+且 `DMA_MBURST_SINGLE` 与 `DMA_PBURST_SINGLE`。
+单突发表示每次 DMA 请求只搬一个数据项，不向 FIFO
+预取多项；FIFO 关闭后 `DMA_FIFO_THRESHOLD_FULL`
+没有作用，阈值设置只是未生效的残留配置。两路的
+对齐均为字节：`DMA_PDATAALIGN_BYTE` 与
+`DMA_MDATAALIGN_BYTE`，与 `SPI_DATASIZE_8BIT`
+和 4 字节 `tx` / `rx` 数组一一对应。
+
+`MemInc` 使能让 DMA 每搬一个字节就推进内存地址，
+走完整个数组；`PeriphInc` 禁用让外设地址固定在
+SPI 数据寄存器上。方向相反的两路共用同一组增量
+设置，差别只在 `DMA_MEMORY_TO_PERIPH` 与
+`DMA_PERIPH_TO_MEMORY`。模式为 `DMA_NORMAL`，
+一次 `HAL_SPI_TransmitReceive_DMA` 搬满 4 字节后
+停止，`HAL_SPI_TxRxCpltCallback` 置 `spi_done`。
+优先级为 `DMA_PRIORITY_HIGH`，中断优先级均为 2。
+
+若启用 FIFO，单突发仍只产生单项请求，FIFO 退化
+为单项暂存，几乎得不到平滑收益；要让 FIFO 起作用
+须把突发改成多项（如 `DMA_MBURST_INCR4`），并让
+阈值与突发长度配合，否则阈值设为 `FULL` 时 DMA
+要等 FIFO 攒满才搬运，小帧会长时间停滞。改 16 位
+数据时只改 `SPI_DATASIZE_8BIT` 不够：对齐须改为
+半字，单突发每次搬 2 字节，长度参数按 16 位项计数，
+4 字节帧对应长度 2。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 软件 CS | 推挽，上拉，空闲高电平，`SPI_NSS_SOFT` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，单突发，FIFO 禁用 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，单突发，FIFO 禁用 |
+
+### 关键参数与调优
+
+- 字节对齐与 8 位数据、单突发与 4 字节帧互相
+  匹配。换 16 位数据时对齐、突发单位与长度计数
+  须一起改，只改 `DataSize` 会让 DMA 按错步长搬运。
+- 启用 FIFO 前先改突发为多项，再按突发长度设
+  阈值。保持 `FULL` 阈值加多项突发时，小于阈值的
+  剩余数据可能要等下一次请求才被搬走。
+- `MemInc` 禁用会让每个字节都写进内存同一地址；
+  `PeriphInc` 使能会让外设地址漂移，脱离 SPI
+  数据寄存器。两项增量设置不要对调。
+- `DMA_NORMAL` 是一次性传输。连续帧场景改循环
+  模式前，先确认 `spi_done` 的消费方式与回调重入。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与
+`spi-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 只有 `rx[0]` 有值，其余为 0 | `MemInc` 被禁用，DMA 反复写同一内存地址 | 恢复 `DMA_MINC_ENABLE` |
+| `spi_done` 长时间不置位 | 突发与对齐不匹配，DMA 请求未被 SPI 接受 | 核对 8 位数据下字节对齐与单突发 |
+| 启用 FIFO 后 4 字节传输停滞 | 阈值 `FULL` 要求攒满 FIFO，单突发凑不满 | 改多项突发并下调阈值，或保持 FIFO 禁用 |
+| 16 位模式下数据错位半个字节 | 对齐仍为字节，长度按字节计数 | 改半字对齐，长度按 16 位项计算 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 FIFO 禁用与单突发下 4 字节 DMA 搬运、启用 FIFO 或改 16 位对齐后的硬件行为。

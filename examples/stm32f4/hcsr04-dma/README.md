@@ -534,3 +534,77 @@ DMA1 Stream2、通道 5（TIM2 CH1），方向为
 | 以为 DMA 自动环形写入 | MSP 的 `DMA_CIRCULAR` 未被 `store_sample` 使用 | 按寄存器重编程理解：每次单字、CPU 定槽位 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA1 Stream2 单字重编程搬运、回卷置位与 `DMA_CIRCULAR` 配置未参与实际写入的硬件行为。
+
+## 深度文档（Round 54）
+
+### 原理
+
+本页讲捕获回调的边沿分类。`echo_init` 把 TIM2
+通道 1 设为 `TIM_ICPOLARITY_BOTHEDGE`，
+`ICPrescaler` 为 `TIM_ICPSC_DIV1`，`ICFilter`
+为 0，上升沿与下降沿都会触发捕获中断。
+`HAL_TIM_IC_CaptureCallback` 先用
+`HAL_TIM_ReadCapturedValue` 读出捕获值 `now`，
+再用 `HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0)`
+判断引脚当前电平：高电平记为 `rising_capture`，
+低电平记为 `falling_capture` 并置 `pulse_done = 1U`。
+`pulse_done` 只在下降沿分支置位，上升沿分支
+不触碰它。主循环据此等待 `pulse_done`，再用
+`falling_capture - rising_capture` 算脉宽。
+
+读引脚电平之所以能分类，是因为中断在边沿后
+尽快进入，Echo 脉宽通常远大于中断延迟，引脚
+在回调执行时仍保持触发边沿后的电平。分类
+没有状态机，不记录上一条边沿，也不检查下降沿
+之前是否已有上升沿。`trigger_pulse` 在 Trig
+高电平保持 10 ms 后拉低，随后才清
+`pulse_done`、`rising_capture` 与
+`falling_capture`。若回波在 Trig 释放前就被
+捕获，这次清零会抹掉已捕获的边沿。
+
+TIM2 预分频 83 使计数频率为 1 MHz，1 个计数
+对应 1 us，周期为 `0xFFFFFFFF`，计数器在溢出
+前覆盖约 4295 s。`ICFilter = 0` 表示不做数字
+滤波，Echo 线上的毛刺边沿同样进入捕获。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，空闲低电平，脉冲 10 ms |
+| PA0 | HC-SR04 Echo | AF1_TIM2，CH1 双边沿捕获，`ICFilter = 0` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 捕获计数器 | 预分频 83，周期 `0xFFFFFFFF`，1 us / 计数 |
+
+### 关键参数与调优
+
+- 分类依赖回调进入时引脚电平未变。脉宽接近
+  中断延迟时，上升沿可能在回调执行前已结束，
+  读到低电平后被误记为下降沿。缩短脉宽下限
+  前先测中断延迟。
+- `trigger_pulse` 的清零放在 Trig 拉低之后。
+  把清零移到 Trig 拉高之前可避免 Trig 期间的
+  捕获被抹掉，但要确认上一轮 `pulse_done` 已
+  被主循环消费。
+- `ICFilter = 0` 让毛刺直接触发捕获。出现
+  零散假脉宽时，先加滤波再改分类逻辑，滤波
+  系数按 1 us 计数粒度取值。
+- 下降沿先于上升沿时 `pulse_done` 仍会置位。
+  主循环的 `falling_capture > rising_capture`
+  检查挡住多数错序，但上升沿为 0 的首轮仍
+  可能通过该检查。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量
+打印一次 `avg_mm=` 与 `avg_us=`；无回波时打印
+`no echo`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 脉宽恒为接近计数器最大值 | 上升沿被误记为下降沿，`rising_capture` 仍为 0 | 检查回调读引脚的时序，或改用边沿状态机分类 |
+| 偶发 `no echo` 但回波存在 | Trig 期间的捕获被 `trigger_pulse` 之后清零抹掉 | 把清零移到 Trig 拉高之前 |
+| 脉宽跳变出现零散小值 | `ICFilter = 0`，毛刺边沿进入捕获并置 `pulse_done` | 增大 `ICFilter`，按 1 us 粒度设置 |
+| 只有下降沿无上升沿 | 回调进入时引脚已回到低电平 | 缩短中断延迟，或改用双通道分边沿捕获 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证双边沿捕获回调读引脚电平分类、Trig 期间捕获被清零与 `ICFilter = 0` 毛刺响应的硬件行为。
