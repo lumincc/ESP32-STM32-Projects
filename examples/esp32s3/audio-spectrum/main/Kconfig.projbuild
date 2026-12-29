@@ -1,0 +1,60 @@
+menu "Audio Spectrum Configuration"
+
+    config SPECTRUM_AP_SSID
+        string "AP SSID"
+        default "lane-esp32-spec"
+        help
+            SSID of the hotspot this device opens for the dashboard.
+
+    config SPECTRUM_AP_PASSWORD
+        string "AP password"
+        default "spec-demo-2026"
+        help
+            Password for the hotspot. This is a demo value, not a
+            default credential; change it before any real use.
+
+    config SPECTRUM_AP_CHANNEL
+        int "AP channel"
+        range 1 13
+        default 1
+        help
+            WiFi channel of the hotspot.
+
+    config SPECTRUM_PDM_CLK_GPIO
+        int "PDM clock GPIO number"
+        range 0 48
+        default 42
+        help
+            GPIO number for the PDM microphone clock line.
+
+    config SPECTRUM_PDM_DIN_GPIO
+        int "PDM data-in GPIO number"
+        range 0 48
+        default 41
+        help
+            GPIO number for the PDM microphone data line.
+
+    config SPECTRUM_SAMPLE_RATE_HZ
+        int "Sample rate in Hz"
+        range 8000 48000
+        default 16000
+        help
+            PDM-to-PCM sample rate.
+
+    config SPECTRUM_FFT_SIZE
+        int "FFT size"
+        range 256 4096
+        default 1024
+        help
+            FFT length. The transform is radix-2, so only power-of-two
+            sizes work; a non-power-of-two value falls back to 1024
+            at runtime.
+
+    config SPECTRUM_PUSH_INTERVAL_MS
+        int "WebSocket push interval in ms"
+        range 100 2000
+        default 250
+        help
+            Delay between spectrum frames pushed to the browser.
+
+endmenu

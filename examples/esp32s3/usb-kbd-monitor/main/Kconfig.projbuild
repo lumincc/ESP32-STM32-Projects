@@ -1,0 +1,17 @@
+menu "USB Keyboard Monitor Configuration"
+
+    config KBD_MONITOR_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config KBD_MONITOR_LOG_RAW
+        bool "Log raw report bytes in hex"
+        default y
+        help
+            Print the 8 raw boot report bytes alongside the decoded
+            key line whenever a report changes.
+
+endmenu

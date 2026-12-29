@@ -2649,3 +2649,89 @@ unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 125. Round 51 new instance audio-spectrum
+
+Evidence. New instance
+`examples/esp32s3/audio-spectrum` was
+implemented independently (reference candidate
+clutchitggs/xiao-edge-audio, MIT, consulted for
+the feature shape; no code copied). Pipeline:
+PDM microphone at 16 kHz through I2S PDM RX in
+PDM-to-PCM mode (ESP32-S3, I2S_NUM_AUTO,
+16-bit mono, generic CLK/DIN pins), Hann window,
+then a self-contained iterative radix-2 FFT.
+Feasibility check: `esp-dsp` is absent from the
+local ESP-IDF 5.5.6 tree (no component, no
+headers, no `dsps_fft2r` symbols), so the
+instance ships its own in-place Cooley-Tukey
+FFT with bit-reversed input and per-stage
+twiddles; the README states this fallback
+explicitly. Magnitudes are converted to dB with
+a -120 dB floor and published as a
+mutex-guarded frame (generation, timestamp,
+FFT_MAX/2 bins, so FFT sizes up to 4096 report
+all bins). The WebSocket server is hand-rolled
+over raw lwIP sockets on port 80: SHA-1 via
+mbedtls and a base64 Sec-WebSocket-Accept for
+the handshake, unmasked server text frames with
+126/127 length forms, one client at a time
+guarded by an atomic flag, each client pushed
+from its own task so the listener keeps serving
+HTTP. The embedded dashboard draws a canvas
+spectrum chart from JSON frames. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/audio-spectrum` succeeded
+after `idf.py fullclean` with 0 `warning:`
+occurrences; `audio-spectrum.bin` is 0xbd730
+bytes (775920). README follows
+`docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was
+flashed or observed, so hardware behaviour
+stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
+
+## 126. Round 51 new instance usb-kbd-monitor
+
+Evidence. New instance
+`examples/esp32s3/usb-kbd-monitor` was
+implemented independently (reference candidate
+Svarkovsky/esp32-usb-kbd-monitor, MIT,
+consulted for the feature shape; no code
+copied). USB Host is root-port-only (no hub
+support); the async state machine follows the
+lane's proven `usb-gamepad-servos` shape:
+ST_IDLE -> ST_GET_HID_DESC -> ST_GET_REPORT_DESC
+-> ST_STREAMING, with control transfers for the
+HID descriptor (report descriptor length only,
+no full descriptor parser) and an interrupt IN
+transfer for streaming. Reports are decoded as
+the 8-byte HID boot protocol: byte 0 modifier
+bitmask (LCTRL, LSHIFT, LALT, LGUI, RCTRL,
+RSHIFT, RALT, RGUI), byte 1 reserved, bytes 2-7
+key slots; Usage Page 0x07 codes 0x01-0x63 are
+mapped to names through a lookup table, unknown
+codes print as hex. Only changes in the modifier
+byte or key slots print (reserved byte ignored),
+so key-repeat spam is suppressed; each change
+logs `keys: ...` with modifiers joined by `+`
+and, when `KBD_MONITOR_LOG_RAW` is set, the raw
+8 bytes in hex. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/usb-kbd-monitor` succeeded
+after `idf.py fullclean` with 0 `warning:`
+occurrences; `usb-kbd-monitor.bin` is 0x38790
+bytes (231312). README follows
+`docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was
+flashed or observed, so hardware behaviour
+stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
