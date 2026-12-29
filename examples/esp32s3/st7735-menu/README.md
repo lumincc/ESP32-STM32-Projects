@@ -87,6 +87,28 @@ SPI2 以 10 MHz 发送 ST7735 命令（睡眠关闭、RGB565、
   轮询固定 50 ms，短于 50 ms 的按键可能
   漏检；`page` 在 0–1 循环。
 
+### 初始化与循环语义与边界
+
+- `app_main` 先 `spi_bus_initialize` 与
+  `spi_bus_add_device`（`queue_size` 1、
+  `max_transfer_sz` `WIDTH * 2`），再设
+  DC/RST 为输出、按钮/开关为输入加
+  `GPIO_PULLUP_ONLY`，随后 `init_display`
+  并画第一页（`page` 0、`dark` false）。
+- `init_display` 的 RST 脉冲为低 10 ms、
+  抬高后等 10 ms；命令顺序为 0x3A、
+  0x2A、0x2B、0xC0–0xC5、0x11、0x28。
+  `send_cmd`/`send_data` 每次先改 DC
+  电平再发送，`send_cmd_data` 依次
+  发送命令与数据。
+- 主循环 `last_button`/`last_switch`
+  初值均为 `true`；按钮在 `!button &&
+  last_button` 时切换页，开关在
+  `sw != last_switch` 时切换 `dark =
+  !sw`；`draw_page` 先 `draw_fill(bg)`
+  再 `draw_border(fg)`，打印
+  `Page %d (%s mode)`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

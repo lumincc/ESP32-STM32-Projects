@@ -75,6 +75,24 @@
   与 `0xD9 0x21` 值固定，`0xA8` 写入
   `HEIGHT`，改尺寸时初始化随之改变。
 
+### 绘制与启动语义与边界
+
+- `app_main` 先 `i2c_new_master_bus` 与
+  `i2c_master_bus_add_device`，打印
+  `SSD1306 ready` 后 `init_display`；初始化
+  序列用 `static const` 数组一次性发送，
+  `ESP_ERROR_CHECK` 失败即中止。
+- `set_pixel` 以 `&fb[(y >> 3) * WIDTH +
+  x]` 定位字节，再按 `y & 7` 置位或清位；
+  越界直接返回。`fb` 为静态数组，
+  `WIDTH * PAGES` 字节，每轮 `memset`
+  清零后重绘。
+- 边框绘制遍历 `x` 与 `y` 两遍，对角线
+  用 `i * HEIGHT / WIDTH`（整数除法）；
+  中央块 `blink` 为真时画 x 32–47、
+  y 24–39 的方块。`send_cmds` 以
+  `buf[64]` 发送，首字节 0x00。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

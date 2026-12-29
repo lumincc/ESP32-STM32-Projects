@@ -84,6 +84,25 @@
   与 `wr_gpio_num` 共用 CLK，`cs_gpio_num`
   用 LAT。
 
+### 初始化与循环语义与边界
+
+- `app_main` 先把 CLK/LAT/OE 设为输出
+  并拉低 OE，再 `esp_lcd_new_i80_bus`、
+  `esp_lcd_new_panel_io_i80`、
+  `esp_lcd_new_panel_ssd1306`，随后
+  `reset`、`init`、`disp_on_off(true)`；
+  每一步均用 `ESP_ERROR_CHECK`。
+- `data_gpios` 以 `CONFIG_HUB75_DATA0_GPIO
+  + i` 生成 16 条连续 GPIO，`data_gpio_nums`
+  显式列出 16 个；`max_transfer_bytes`
+  为 `WIDTH * 64`（128×64），`dma_burst_size`
+  为 64，`bus_width` 为 `DATA_PINS`。
+- 主循环 `phase` 初值 0，每轮
+  `draw_pattern(phase)` 后打印
+  `Frame %d drawn`，`phase` 按
+  `(phase + 1) % 4` 循环；`draw_pattern`
+  的 `fb` 为 `static`，每轮全覆盖。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
