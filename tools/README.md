@@ -77,6 +77,8 @@
 | `ch348-check.py` | Python 3 + pyserial（解析 CH348 8 路 UART 回显） |
 | `uart-echo-it-check.py` | Python 3 + pyserial（解析 UART 中断回显） |
 | `spi-dma-check.py` | Python 3 + pyserial（解析 SPI DMA 传输） |
+| `pn532-check.py` | Python 3 + pyserial（解析 PN532 卡 UID） |
+| `usart-dma-check.py` | Python 3 + pyserial（解析 USART DMA 传输） |
 
 ## esp32-flash.sh
 
@@ -897,6 +899,30 @@ python3 tools/spi-dma-check.py --port /dev/ttyUSB0 --duration 10
 
 Round 34 的 `spi-dma` 验证用：解析 `SPI DMA TX|RX <字节数>`
 行，判定至少一次 DMA 传输。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## pn532-check.py
+
+```sh
+python3 tools/pn532-check.py --file pn-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/pn532-check.py --file pn-log.txt
+python3 tools/pn532-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 35 的 `pn532-spi` 验证用：解析 `PN532 UID <十六进制>`
+行，判定 UID 长度在 4..10 字节。退出码：`0` 有合法 UID
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## usart-dma-check.py
+
+```sh
+python3 tools/usart-dma-check.py --file udma-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/usart-dma-check.py --file udma-log.txt
+python3 tools/usart-dma-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 35 的 `usart-dma` 验证用：解析 `USART DMA TX|RX
+<字节数>` 行，判定至少一次 DMA 传输。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
