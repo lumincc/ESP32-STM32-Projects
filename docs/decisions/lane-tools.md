@@ -1600,3 +1600,34 @@ Evidence. 未运行：本机无 Round 45 目标硬件（OBD-II K-Line
 车辆 / ECU 未确认），未烧录任何实例固件；新脚本仅用合成
 文件。真实 PID 与 DTC 读取未实测。
 Verdict. INCONCLUSIVE
+
+## Round 46 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r46`（从 `origin/main` `9932a1a` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 168. µprint G-code / M73 进度缺口已补
+
+Evidence. 复核发现 `tools/` 仅 `usb-print-check.py` 覆盖
+USB Printer class / TCP 9100，无 G-code / M73 相关脚本。
+新增 `tools/uprint-check.py`（默认 dry-run；判定 `UPRINT`
+G-code 行与 `M73 P` 进度在 0..100 % 内）。dry-run `exit:0`；
+合成日志 `PASS: 2 G-code line(s), 2 M73 progress report(s)
+(max=50.5 %)`（exit 0）；M73 150 `FAIL`（exit 1）；无 G-code
+`FAIL`（exit 1）；无 M73 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 169. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 85
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 170. Round 46 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 46 目标硬件（3D 打印机 /
+microSD 未确认），未烧录任何实例固件；新脚本仅用合成文件。
+真实 G-code 流式发送与 M73 进度未实测。
+Verdict. INCONCLUSIVE
