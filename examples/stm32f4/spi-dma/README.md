@@ -383,3 +383,68 @@ SysTick；抢占只拉长 `uwTick` 推进，`HAL_Delay(10)`
 | 打印与传输数据冲突 | 误以为 UART 有中断保护 | 本例 UART 为阻塞发送，只在传输前后调用 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证三中断同优先级下的仲裁与 SysTick 抢占。
+
+## 深度文档（Round 52）
+
+### 原理
+
+本页讲 CS 协议与帧定界。`spi_init` 把 PA4
+配成推挽输出、上拉、初始高电平，`spi_handle.Init.NSS`
+为 `SPI_NSS_SOFT`，硬件 NSS 引脚不参与片选，CS 完全由
+软件 GPIO 控制。`main` 先 `HAL_GPIO_WritePin(GPIOA,
+GPIO_PIN_4, GPIO_PIN_RESET)` 拉低 CS，再调用
+`HAL_SPI_TransmitReceive_DMA(..., 4U)`；只有
+`while (!spi_done)` 退出后才拉高 CS。CS 窗口因此严格
+包住整个 DMA 传输，`spi_done` 由
+`HAL_SPI_TxRxCpltCallback` 置位，中途不抬 CS。
+
+全双工是接收成立的前提。`SPI_DIRECTION_2LINES` 下
+`HAL_SPI_TransmitReceive_DMA` 以 `tx` 数组驱动时钟，
+MISO 在同一时钟沿同步移入 `rx`，收发同时进行。只发不
+收的 `Transmit` 不产生 `rx` 数据；`rx` 初值全 0 只是
+占位，值只在 4 个时钟周期全部走完后才有效。
+
+4 字节 `{0xDE, 0xAD, 0xBE, 0xEF}` 是测试图案，不是
+命令。代码没有地址字节、读/写位或长度字段，从设备
+只看到 CS 拉低期间的 4 个时钟。真实外设通常先接收
+一个地址字节，最高位为读/写位，低 7 位为地址，后续
+字节才是数据；把 `0xDE` 直接发给这类器件会被当作
+读地址 `0x6F` 的指令。`SPI_POLARITY_LOW` 加
+`SPI_PHASE_1EDGE` 为模式 0，`SPI_FIRSTBIT_MSB`，
+`CRCCalculation` 关闭，无校验帧尾。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 软件 CS | 推挽，上拉，空闲高电平 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存 |
+
+### 关键参数与调优
+
+- CS 拉低在 DMA 启动之前，拉高在 `spi_done` 之后。
+  颠倒顺序会让从设备在首字节或末字节时失去片选。
+- 帧长固定为 4 字节。换真实器件时先按其协议拆出
+  地址字节与数据字节，再决定 `tx` / `rx` 长度。
+- 预分频 `SPI_BAUDRATEPRESCALER_16`，84 MHz 下约
+  5.25 MHz。慢速器件先降预分频，再确认 CS 建立时间。
+- `spi_done` 只在回调中置位且从不清零。本例单次
+  传输；复用时每次传输前清零，并确认 CS 已回高。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与
+`spi-dma done`；`rx[0]` 取决于从设备在首个时钟
+返回的值。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久等待 `spi_done`，CS 保持低电平 | DMA 完成回调未触发 | 检查 Stream3 / Stream4 中断与 `hdmatx` / `hdmarx` 绑定 |
+| `rx` 全为 `0x00` | 从设备未被选中或 MISO 未接 | 确认 PA4 拉低期间从设备使能，检查 PA6 接线 |
+| 首字节错位一拍 | 把图案当命令发送，器件在等地址字节 | 按器件协议先发地址字节，再发数据 |
+| 收到数据但 CS 提前抬起 | 拉高 CS 的位置早于 `spi_done` 检查 | 保持拉高在 `while (!spi_done)` 之后 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证软件 CS 窗口、全双工回读与地址字节首发行为。

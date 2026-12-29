@@ -374,3 +374,72 @@ DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
 | 接收错误后永久等待 | 没有 `HAL_UART_ErrorCallback` 兜底 | 增加错误回调置位 `rx_done` |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 与阻塞的屏障时序及 10 ms 轮询量化。
+
+## 深度文档（Round 52）
+
+### 原理
+
+本页讲等待循环的轮询代价与回调设计。`main` 先
+`HAL_UART_Transmit_DMA` 发送 `"usart-dma ready\n"`
+（17 字节），再 `while (!tx_done) { HAL_Delay(10); }`。
+`HAL_Delay` 是 SysTick 忙等，CPU 在 10 ms 量化
+粒度内持续占用而非睡眠。115200 8N1 下 17 字节
+约 1.48 ms，传输远快于一个轮询周期，主循环看到
+的延迟是 10 ms 量化而非实际传输时间。发送完成后
+才打印 `rx arm` 并武装接收，靠 `tx_done` 做屏障，
+避免阻塞 `uart_write` 与 DMA 发送抢同一串口。
+
+`tx_done` 与 `rx_done` 是 `volatile uint8_t` 标志，
+只在 `HAL_UART_TxCpltCallback` 与
+`HAL_UART_RxCpltCallback` 中由中断置 1。主循环
+不清除标志，本例只做一轮收发。`rx_done` 只在
+`HAL_UART_Receive_DMA(..., sizeof(rx_buffer))` 的
+16 字节全部到达后置位，少于 16 字节时主循环
+继续等待。DMA 流中断 `DMA2_Stream7_IRQHandler`
+与 `DMA2_Stream5_IRQHandler` 只转发给
+`HAL_DMA_IRQHandler(uart_handle.hdmatx / hdmarx)`，
+完成回调才置标志，回调本身不处理数据。
+
+改用 `HAL_UARTEx_ReceiveToIdle_DMA` 后，接收在
+空闲线检测到帧结束时以实际字节数回调
+`HAL_UARTEx_RxEventCallback`，`rx_done` 可在不满
+16 字节时置位。此时必须记录回调传入的 `Size`，
+并决定接受部分帧还是只在 `Size == 16` 时打印；
+否则 `rx_buffer` 尾部残留上一轮数据。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存 |
+| 器件 | 终端 / 串口工具 | 发送满 16 字节触发接收完成 |
+
+### 关键参数与调优
+
+- `HAL_Delay(10)` 轮询粒度大于 1.5 ms 传输。改
+  为事件唤醒可消除量化延迟，但当前单轮演示
+  无需额外同步原语。
+- 两个标志只置位不清零。复用收发时每次调用
+  DMA 接口前先清零对应标志，否则 `while` 立即
+  退出并读到旧数据。
+- `rx_done` 绑定固定长度 16 字节。需要不定长
+  输入时改用空闲线接收，并按回调 `Size` 判定。
+- 回调只检查 `uart->Instance == USART1`。多串
+  口共用回调时实例判断缺失会串扰标志。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端
+发送满 16 字节后打印 `rx[0]=0x..`、`rx[1]=0x..`
+与 `usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发送 15 字节后永久等待 | `rx_done` 只在满 16 字节后置位 | 发送满 `sizeof(rx_buffer)` 字节 |
+| 等待时间约 10 ms 而非 1.5 ms | `HAL_Delay(10)` 量化大于传输时间 | 按轮询粒度理解延迟，或改用中断唤醒 |
+| 第二轮立即打印旧数据 | `tx_done` / `rx_done` 未在复用前清零 | 每次 DMA 调用前清零对应标志 |
+| 改空闲线接收后尾部数据异常 | 未记录回调 `Size`，残留旧 `rx_buffer` | 按 `Size` 限定有效字节范围 |
+
+硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 10 ms 忙等轮询代价、完成标志复用与空闲线接收的字节数判定。
