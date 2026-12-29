@@ -76,6 +76,24 @@ WHO_AM_I（0x75，应为 0x68）验证器件，写电源管理、采样率、
   静态角度用 `atan2f(ay, az)` 与
   `atan2f(-ax, az)`。
 
+### 启动与寄存器语义与边界
+
+- 启动顺序为先读 WHO_AM_I，再依次写
+  `REG_PWR_MGMT_1` 0、`REG_CONFIG` 0x03、
+  `REG_ACCEL_CONFIG` 0、`REG_GYRO_CONFIG`
+  0，写后 `vTaskDelay` 50 ms；每一步均用
+  `ESP_ERROR_CHECK`，失败直接中止。
+- `be16` 以 `p[0] << 8 | p[1]` 组装大端
+  有符号值；`REG_GYRO_XOUT_H`（0x43）与
+  `REG_TEMP_H`（0x4B）常量只定义，不
+  单独读取——数据区 0x3B 的 14 字节
+  已包含温度与陀螺。
+- `gyro_offset` 用 `int32_t` 累加后除以
+  `CONFIG_MPU6050_CALIB_SAMPLES`（整数
+  除法，截断）；`print_ms` 固定 500，
+  `elapsed_ms` 为 `static int`，在主循环
+  内累加 `delay_ms` 后复位。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

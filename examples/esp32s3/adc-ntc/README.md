@@ -69,6 +69,27 @@ GPIO 2（ADC1 通道 1，12 dB 衰减；ESP-IDF 5.5 将原 11 dB
   用 `ADC_BITWIDTH_DEFAULT`。读失败直接
   `ESP_ERROR_CHECK` 中止，无重试。
 
+### 初始化与读数语义与边界
+
+- `app_main` 先 `adc_oneshot_new_unit` 与
+  `adc_oneshot_config_channel`（`ADC_ATTEN_DB_12`、
+  `ADC_BITWIDTH_DEFAULT`），再
+  `calibration_init`；启动日志打印
+  `11 dB` 字样，但实际衰减为 12 dB。
+- `calibration_init` 先试曲线拟合（带
+  `chan`），失败再试直线拟合（无
+  `chan`）；两者都失败时 `handle` 为
+  `NULL`，`calibrated` 为 `false` 并打印
+  eFuse 警告；`*out_handle` 仍被写入。
+- 主循环先 `adc_oneshot_read`；未校准时
+  用 `(raw * 3300) / ((1 << 12) - 1)` 的
+  整数除法换算，校准时先把
+  `voltage_mv` 置 0 再调
+  `adc_cali_raw_to_voltage`；`voltage_to_temp_c`
+  的 `v` 以 `3300` 归一化，越界返回
+  −999；采样间隔用
+  `CONFIG_ADC_NTC_INTERVAL_MS`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

@@ -1701,3 +1701,47 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 92. Round 29 documentation deepening (third pass)
+
+Evidence. `mpu6050`, `ssd1306-oled`, `hub75`,
+`lsm6dsox-ble`, `st7735-menu`, and `adc-ntc` READMEs
+were deepened a third time without code changes, on top
+of their Round 25 `###` blocks. Each still has exactly
+seven `##` sections per `docs/project-context/doc-standard.md`;
+the third pass adds one further `###` subsection per
+instance (startup/register, drawing/startup,
+initialization/loop, startup/sample, initialization/loop,
+and initialization/read semantics and boundaries drawn
+from the existing `main.c`: MPU6050 write-then-50 ms
+delay, unused `REG_GYRO_XOUT_H`/`REG_TEMP_H` and
+integer-division `gyro_offset`; SSD1306 `static const`
+init sequence, `y >> 3` byte indexing and integer
+diagonal; HUB75 OE-then-bus init, `data_gpios`
+`DATA0 + i` generation and `phase` 0–3 cycle;
+LSM6DSOX NVS erase-retry, `ESP_ERROR_CHECK` startup
+writes and `crc16` bit loop; ST7735 `queue_size` 1,
+RST 10 ms pulses and command order; ADC NTC
+`11 dB` log wording vs `ADC_ATTEN_DB_12`, curve-then-line
+fallback with `*out_handle` written and integer-division
+uncalibrated voltage). `git diff --stat` shows only the
+six README files changed (118 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (6 for mpu6050/ssd1306-oled, 11 for hub75/
+lsm6dsox-ble, 10 for st7735-menu, 8 for adc-ntc).
+
+## 93. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

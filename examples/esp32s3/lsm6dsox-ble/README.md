@@ -91,6 +91,26 @@ Read + Notify，订阅后每 100 ms 发送一次。
   `BLE_GATT_ACCESS_OP_READ_CHR`，其余
   操作返回 `BLE_ATT_ERR_UNLIKELY`。
 
+### 启动与采样语义与边界
+
+- `app_main` 先处理 NVS（`ESP_ERR_NVS_NO_FREE_PAGES`
+  或 `ESP_ERR_NVS_NEW_VERSION_FOUND` 时
+  `nvs_flash_erase` 后重试），再初始化
+  NimBLE 与 GATT，随后创建 I2C 总线并
+  设 INT 为输入；每一步失败直接返回。
+- WHO_AM_I 与 CTRL1–CTRL4 写均用
+  `ESP_ERROR_CHECK`，失败即中止；
+  `sample_task` 以栈 4096、优先 5
+  创建，`dt` 一次算好为
+  `CONFIG_LSM6DSOX_SAMPLE_INTERVAL_MS /
+  1000.0f`。
+- `reg_read`/`reg_write` 超时统一为
+  `TIMEOUT_MS / portTICK_PERIOD_MS`（1000 ms）；
+  `sample_task` 读失败只打印
+  `LSM6DSOX read failed` 并 `continue`，
+  四元数保持上一状态；`crc16` 初值
+  0xFFFF、逐字节按位处理。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
