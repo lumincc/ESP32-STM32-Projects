@@ -833,3 +833,20 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — HC-SR04 availability w
 
 Evidence. No flash or reset command was run. No HC-SR04 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 39 — flash-eeprom batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r39` cut from `origin/main` `5389df4` (Merge PR #102). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. No name collision: `flash-eeprom` is new. No external hardware is required; internal flash behavior was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## flash-eeprom build
+
+Evidence. `cmake -S examples/stm32f4/flash-eeprom -B build/flash-eeprom -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/flash-eeprom` finished with `[100%] Built target flash-eeprom`. `file build/flash-eeprom/flash-eeprom` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 29312, data 44, bss 1100, dec 30456`; `nm` confirmed `eeprom_init`, `eeprom_store`, and `flash_erase_sector`. Append-only (sequence, value) word log in the first 256 words of sector 11 (0x080E0000), magic 0x45504552, `HAL_FLASHEx_Erase` (FLASH_TYPEERASE_SECTORS, FLASH_SECTOR_11, FLASH_VOLTAGE_RANGE_3) and `HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD)` with unlock/lock; last record printed and a new value (12345) stored at startup over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — flash erase/program behavior was not flashed or observed.
+
+## Flashing and reset (Round 39)
+
+Evidence. No flash or reset command was run. No hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
