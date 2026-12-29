@@ -60,6 +60,24 @@ UART1 以 9600 baud 读取模块输出。`uart_task`（核心 0）
   用 `BUF_SIZE * 2` 接收缓冲、发送缓冲与队列为 0。
   两任务分别固定到核心 0 与 1，栈为 4096 与 2048。
 
+### 安装与任务语义与边界
+
+- `app_main` 先 `uart_driver_install`（接收缓冲
+  `BUF_SIZE * 2`、发送缓冲与队列为 0），
+  再 `uart_param_config` 与 `uart_set_pin`；
+  `uart_task` 用 `xTaskCreatePinnedToCore`
+  栈 4096、核心 0，`pps_task` 栈 2048、
+  核心 1。
+- `uart_task` 每轮 `uart_read_bytes` 读 1
+  字节（超时 100 ms）；`n <= 0` 时
+  `continue`。`pps_task` 先设 PPS 为输入，
+  以 `last` 初值 `false` 检测上升沿，
+  每 10 ms 轮询一次。
+- 启动日志打印 `UBX sync %02X %02X`，但
+  `UBX_SYNC_1`/`UBX_SYNC_2` 常量只用于
+  日志；`parse_nmea` 只用 `strncmp` 与
+  `strstr`，不校验校验和、不解析坐标。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

@@ -68,6 +68,24 @@ INT 引脚电平。ADS1115 前端与 3D 仪表为可选，
   是 `vTaskDelay`，不是采样率；Sensor Hub
   只读单字节状态，不解析内部数据包。
 
+### 启动顺序语义与边界
+
+- `app_main` 先 `i2c_new_master_bus` 与
+  `i2c_master_bus_add_device`，再设 INT
+  为输入、RST 为输出，执行复位脉冲
+  （低 10 ms、抬高后等 100 ms），再读
+  芯片 ID、写页 ID 0x00 并回读。
+- 启动阶段的芯片 ID、页 ID 读/写均用
+  `ESP_ERROR_CHECK`，失败直接中止；
+  主循环只读 Sensor Hub 1 字节，成功
+  打印、失败打印 `BNO085 read failed`。
+- `reg_write` 以 2 字节（寄存器 + 值）
+  写；`reg_read` 以 `i2c_master_transmit_receive`
+  读；`TIMEOUT_MS` 为 1000 ms，
+  `glitch_ignore_cnt` 为 7，内部上拉已
+  启用。打印间隔用 `vTaskDelay`，
+  不含实际读耗时。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

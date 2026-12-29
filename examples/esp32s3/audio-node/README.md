@@ -54,6 +54,26 @@ MQTT 为可选，当前实现只做 UDP。
   返回，I2S 与音频任务不启动。断开事件只触发
   `esp_wifi_connect()` 重连；MQTT 未实现。
 
+### 任务与事件语义与边界
+
+- `wifi_event_handler` 只处理
+  `WIFI_EVENT_STA_DISCONNECTED` 与
+  `IP_EVENT_STA_GOT_IP`；断开时直接
+  `esp_wifi_connect()`，无计数上限；
+  拿 IP 时给 `ip_sem`。`app_main` 注册
+  `ESP_EVENT_ANY_ID` 两个事件。
+- `audio_task` 用 `xTaskCreate` 栈 4096、
+  优先 5；UDP 套接字创建失败时任务
+  直接返回，`inet_pton` 返回值未检查。
+  `i2s_channel_read` 超时 1000 ms，
+  `got == 0` 时跳过；`i2s_channel_write`
+  失败只打印 `I2S write failed`。
+- `init_i2s` 用 `I2S_CHANNEL_DEFAULT_CONFIG`
+  （`I2S_NUM_AUTO`、主模式）创建 TX/RX
+  通道对，两通道共用同一 `std_cfg`；
+  `app_main` 的 `xSemaphoreTake` 上限
+  30000 ms，超时后直接返回。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
