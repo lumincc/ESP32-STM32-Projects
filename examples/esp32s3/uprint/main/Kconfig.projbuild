@@ -1,0 +1,73 @@
+menu "uprint Configuration"
+
+    config UPRINT_HOST_PRIORITY
+        int "USB host task priority"
+        range 10 20
+        default 20
+        help
+            Priority of the USB library task.
+
+    config UPRINT_SD_CLK_GPIO
+        int "SD CLK GPIO"
+        range 0 48
+        default 38
+        help
+            SDMMC clock pin.
+
+    config UPRINT_SD_CMD_GPIO
+        int "SD CMD GPIO"
+        range 0 48
+        default 39
+        help
+            SDMMC command pin.
+
+    config UPRINT_SD_D0_GPIO
+        int "SD D0 GPIO"
+        range 0 48
+        default 40
+        help
+            SDMMC data 0 pin.
+
+    config UPRINT_SD_D1_GPIO
+        int "SD D1 GPIO"
+        range 0 48
+        default 41
+        help
+            SDMMC data 1 pin.
+
+    config UPRINT_SD_D2_GPIO
+        int "SD D2 GPIO"
+        range 0 48
+        default 42
+        help
+            SDMMC data 2 pin.
+
+    config UPRINT_SD_D3_GPIO
+        int "SD D3 GPIO"
+        range 0 48
+        default 2
+        help
+            SDMMC data 3 pin.
+
+    config UPRINT_SD_FREQ_KHZ
+        int "SDMMC frequency in kHz"
+        range 400 40000
+        default 20000
+        help
+            SD bus clock; 20000 is a safe 4-bit default.
+
+    config UPRINT_ACK_TIMEOUT_MS
+        int "Printer ack timeout in ms"
+        range 500 10000
+        default 3000
+        help
+            Maximum wait for an 'ok' response per line.
+
+    config UPRINT_M73_INTERVAL
+        int "M73 progress report interval in percent"
+        range 1 20
+        default 5
+        help
+            Print an M73 progress line every N percent of the file.
+
+endmenu
