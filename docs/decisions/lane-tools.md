@@ -1146,3 +1146,40 @@ Evidence. 未运行：本机无 Round 31 目标模组（WS0010/RS0010
 16×2 OLED 未确认；定时器为板载），未烧录任何实例固件；新
 脚本仅用合成文件。真实字符与定时器均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 32 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r32`（从 `origin/main` `97fa6d8` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 123. GPIO 中断缺口已补
+
+Evidence. 复核发现无 GPIO 中断脚本（`automation-check.py` 仅
+HIGH/LOW 状态）。新增 `tools/gpio-interrupt-check.py`（默认
+dry-run；`--file` 离线、`--port` 实时，判定 `GPIO …
+INTERRUPT|IRQ`）。dry-run `exit:0`；合成 2 事件 `PASS`（exit 0）；
+仅 HIGH `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 124. 点灯缺口已补
+
+Evidence. 复核发现无点灯脚本。新增
+`tools/blink-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `BLINK`/`LED` 的 `ON|OFF`）。dry-run
+`exit:0`；合成 2 状态 `PASS … (ON=True, OFF=True)`（exit 0）；
+无状态 `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 125. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 67
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 126. Round 32 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 32 目标模组（GPIO/LED 为
+板载），未烧录任何实例固件；两个新脚本仅用合成文件。真实
+中断与点灯均未实测。
+Verdict. INCONCLUSIVE
