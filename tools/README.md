@@ -81,6 +81,7 @@
 | `usart-dma-check.py` | Python 3 + pyserial（解析 USART DMA 传输） |
 | `usb-numpad-check.py` | Python 3 + pyserial（解析 USB numpad HID 键） |
 | `ds18b20-multi-check.py` | Python 3 + pyserial（解析多传感器 DS18B20 ROM） |
+| `hcsr04-dma-check.py` | Python 3 + pyserial（解析 HC-SR04 DMA 平均距离） |
 
 ## esp32-flash.sh
 
@@ -950,6 +951,18 @@ python3 tools/ds18b20-multi-check.py --port /dev/ttyUSB0 --duration 10
 Round 37 的 `ds18b20-it` 验证用：解析 `DS18B20 ROM <28…>`
 行，判定至少 2 个不同传感器且温度在 -40..85 °C。退出码：
 `0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## hcsr04-dma-check.py
+
+```sh
+python3 tools/hcsr04-dma-check.py --file hdma-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/hcsr04-dma-check.py --file hdma-log.txt
+python3 tools/hcsr04-dma-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 38 的 `hcsr04-dma` 验证用：解析 `HC-SR04 DMA|AVG
+<距离> cm` 行，判定至少一个 2..400 cm 的平均距离。退出码：
+`0` 有合理平均（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 

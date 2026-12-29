@@ -1348,3 +1348,33 @@ Evidence. 未运行：本机无 Round 37 目标模组（多路 DS18B20
 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
 ROM 搜索与温度未实测。
 Verdict. INCONCLUSIVE
+
+## Round 38 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r38`（从 `origin/main` `f5f5023` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 144. HC-SR04 DMA 平均缺口已补
+
+Evidence. 复核发现 `hcsr04-check.py`（Round 16）仅单次距离。
+新增 `tools/hcsr04-dma-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `HC-SR04 DMA|AVG <距离>` 在 2..400 cm
+内）。dry-run `exit:0`；合成 2 平均 `PASS … (min=118.20,
+max=120.50)`（exit 0）；1.0 cm `FAIL`（exit 1）；500 cm
+`FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。首版正则
+误取 `SR04` 中的数字与 `$` 未加 `(?m)` 已修复并复测。
+Verdict. VERIFIED
+
+### 145. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 75
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 146. Round 38 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 38 目标模组（HC-SR04 DMA
+未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
+DMA 平均距离未实测。
+Verdict. INCONCLUSIVE
