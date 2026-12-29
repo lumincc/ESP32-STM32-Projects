@@ -1,0 +1,82 @@
+menu "USB Numpad Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config USB_NUMPAD_ROW0_GPIO
+        int "Matrix row 0 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 1
+        help
+            First output row of the 5x4 key matrix.
+
+    config USB_NUMPAD_ROW1_GPIO
+        int "Matrix row 1 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 2
+        help
+            Second output row of the 5x4 key matrix.
+
+    config USB_NUMPAD_ROW2_GPIO
+        int "Matrix row 2 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 3
+        help
+            Third output row of the 5x4 key matrix.
+
+    config USB_NUMPAD_ROW3_GPIO
+        int "Matrix row 3 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 4
+        help
+            Fourth output row of the 5x4 key matrix.
+
+    config USB_NUMPAD_ROW4_GPIO
+        int "Matrix row 4 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 5
+        help
+            Fifth output row of the 5x4 key matrix.
+
+    config USB_NUMPAD_COL0_GPIO
+        int "Matrix column 0 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 6
+        help
+            First input column of the 5x4 key matrix.
+
+    config USB_NUMPAD_COL1_GPIO
+        int "Matrix column 1 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 7
+        help
+            Second input column of the 5x4 key matrix.
+
+    config USB_NUMPAD_COL2_GPIO
+        int "Matrix column 2 GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 8
+        help
+            Third input column of the 5x4 key matrix.
+
+    config USB_NUMPAD_LED_GPIO
+        int "WS2812B LED data GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 38
+        help
+            Data pin for the per-key WS2812B LED chain.
+
+    config USB_NUMPAD_SCAN_MS
+        int "Matrix scan interval in ms"
+        range 5 100
+        default 10
+        help
+            Delay between full matrix scans.
+
+    config USB_NUMPAD_LED_BRIGHTNESS
+        int "LED brightness (0-255)"
+        range 0 255
+        default 64
+        help
+            Per-key LED brightness for the pressed-key indicator.
+
+endmenu
