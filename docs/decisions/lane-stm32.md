@@ -648,3 +648,25 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board ADC behavior 
 
 Evidence. No flash or reset command was run. No BNO055 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 29 — spi-it and i2c-it batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r29` cut from `origin/main` `f381c68239d6320a67d7d64e33e3d952848da8ed` (Merge PR #72). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `spi` and `i2c` instances (blocking self-test/scan) were left untouched; new instances use `-it` names for interrupt variants.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## spi-it build
+
+Evidence. `cmake -S examples/stm32f4/spi-it -B build/spi-it -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/spi-it` finished with `[100%] Built target spi-it`. `file build/spi-it/spi-it` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 35472, data 9, bss 1196, dec 36677`; `nm` confirmed `SPI1_IRQHandler` and `HAL_SPI_TxRxCpltCallback`. SPI1 PA7/PA6/PA5 (GPIO_AF5_SPI1) CPOL=0/CPHA=1, prescaler 16, software CS PA4; `HAL_SPI_TransmitReceive_IT`, first byte printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board SPI behavior was not flashed or observed.
+
+## i2c-it build
+
+Evidence. `cmake -S examples/stm32f4/i2c-it -B build/i2c-it -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/i2c-it` finished with `[100%] Built target i2c-it`. `file build/i2c-it/i2c-it` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 51348, data 9, bss 1188, dec 52545`; `nm` confirmed `I2C1_EV_IRQHandler`, `I2C1_ER_IRQHandler`, and `HAL_I2C_MasterTxCpltCallback`. I2C1 PA6/PA7 (GPIO_AF4_I2C1) at 100 kHz, interrupt scan 0x20–0x7F with `HAL_I2C_Master_Transmit_IT`, printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board I2C behavior was not flashed or observed.
+
+## Flashing and reset (Round 29)
+
+Evidence. No flash or reset command was run. No SPI or I2C hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
