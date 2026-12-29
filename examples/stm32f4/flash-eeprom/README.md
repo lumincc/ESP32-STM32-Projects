@@ -65,3 +65,64 @@ on the second boot, proving persistence across reset.
 
 Build VERIFIED (Round 39). Hardware INCONCLUSIVE — flash
 erase/program behavior was not flashed or observed.
+
+## 深度文档（Round 47）
+
+### 原理
+
+`flash-eeprom` 用 STM32F407 片内 Flash 的 Sector 11（128 KiB）
+做追加写日志：链接脚本把固件限制在 1 MiB 内，Sector 11 的
+前 256 个 word 作为存储区。`eeprom_init` 检查 word 0 是否为
+魔数 `0x45504552`（"EEPR"），不匹配时整扇区擦除并写魔数。
+`eeprom_store` 用 `eeprom_find_next` 扫描第一个 `0xFFFFFFFF`
+（已擦除）空位，依次写入 `seq + 1` 与 `value` 两个 word；
+`eeprom_last_value` 从 word 1 顺序扫描 `(seq, value)` 对，
+遇到 `0xFFFFFFFF` 停止，返回最后一个有效记录。满 256 个
+word 时 `eeprom_find_next` 返回 0，`eeprom_store` 擦除扇区
+并重写魔数，日志从头开始（旧数据丢失）。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 存储区 | Sector 11（0x080E0000） | 前 256 个 word，1 KiB |
+
+Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
+`FLASH_BANK_1`、`FLASH_VOLTAGE_RANGE_3`。每次编程/擦除前
+`HAL_FLASH_Unlock()`，完成后 `HAL_FLASH_Lock()`。
+
+### 关键参数与调优
+
+- 追加写而非覆盖：Flash 只能从 1 写 0，编程过的 word 不能
+  直接改，必须整扇区擦除；`eeprom_find_next` 找 `0xFFFFFFFF`
+  空位正是利用擦除态全 1 的特性。
+- 扇区擦除粒度 128 KiB：一次擦除会清掉整个 Sector 11，
+  所以存储区必须与固件代码隔离——链接脚本的 FLASH
+  大小为 1 MiB，固件占用远小于此，Sector 11 保持空闲。
+- `eeprom_last_value` 的扫描步进是 `i++` 再 `i++`（每条记录
+  占 2 个 word）；若记录格式改成单 word，扫描逻辑要同步改。
+- 擦除/编程无超时检查：`HAL_FLASHEx_Erase` 与
+  `HAL_FLASH_Program` 的返回值未校验，擦除失败时
+  `eeprom_store` 仍会尝试写入并可能写坏日志；生产实现
+  应检查返回值并在失败时重试或上报。
+- 寿命：F4 Flash 擦写寿命约 10k 次，满 256 条记录擦一次
+  扇区，约 2.5M 次写入才耗尽；频繁写入场景应评估寿命。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`
+（上电前保存的值），写入 12345 后 `after_store_seq=` /
+`after_store_value=12345`，最后 `flash-eeprom done`；复位后
+`last_value` 应仍为 12345。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 复位后 `last_value` 丢失 | Sector 11 被擦除或魔数不匹配 | 检查 `eeprom_init` 与固件占用 |
+| 写入后读回错误 | 编程未完成就读取 | 检查 `HAL_FLASH_Program` 返回值 |
+| 日志突然清空 | 存储区写满触发擦除 | 满 256 条时擦除重写，属预期行为 |
+| 擦除失败 | 电压范围/解锁问题 | 核对 `FLASH_VOLTAGE_RANGE_3` 与 Unlock |
+| `last_seq` 不递增 | 扫描步进错误 | 确认每条记录占 2 个 word |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证擦除/编程持久性。
