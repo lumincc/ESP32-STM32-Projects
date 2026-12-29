@@ -132,3 +132,61 @@ sensor values are printed.
 - Pattern present but garbled: prescaler too fast or CS
   dropped mid-packet; drop to prescaler 32 and re-test.
 - No `st7920 ready`: board not flashed or USART2 not attached.
+
+## 深度文档（Round 36）
+
+### 原理与数据流
+
+The display is driven in SPI mode through two helpers.
+`lcd_cmd()` sends a two-byte packet `{0x7C, cmd}` and
+`lcd_data()` sends `{0x7A, payload...}` in a single
+`HAL_SPI_Transmit` call (stack buffer of 129 bytes), with
+PA4 (software CS) asserted for the whole packet and
+released between packets. `lcd_init()` waits 100 ms, then
+sends 0x2F (extended instruction set, display on), 0x06
+(entry mode: increment, no shift) and 0xC6 (start address).
+`lcd_fill_test()` issues 0x24 and 0x8E twice and writes a
+128-byte row of `i & 0xFF` each time, then `main` prints
+`st7920 ready`. SPI1 runs at prescaler 16 (~5.25 MHz),
+CPOL low, CPHA 1-edge, MSB first, software NSS. The two
+identical rows are a deliberate pattern: if both appear,
+addressing and data framing both work. The optional
+XY-MD02 sensor over USART2 is not wired in this build.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| ST7920 MOSI | PA7 | `GPIO_AF5_SPI1` | data in |
+| ST7920 SCK | PA5 | `GPIO_AF5_SPI1` | clock |
+| ST7920 CS | PA4 | push-pull | software CS, idle high, pull-up |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | status only |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | status only |
+| Device | ST7920 | SPI | 128x64 graphic LCD, prefixes 0x7C/0x7A |
+
+### 关键参数与调优
+
+- Packet framing: one `HAL_SPI_Transmit` per packet with
+  CS held low throughout; splitting a packet across two
+  transfers (CS toggled mid-packet) corrupts the display.
+- `lcd_data` builds a 129-byte stack buffer (`tx[129]`);
+  keep payload lengths at or below 128 bytes per call.
+- Init order 0x2F, 0x06, 0xC6 before any data; the 100 ms
+  power-on delay is part of the sequence, not optional.
+- 0x24/0x8E set the row start before each row; repeating
+  them for both rows is what makes the pattern repeatable.
+- Prescaler 16 (~5.25 MHz): faster rates risk CS/data
+  races; only raise after a clean pattern at this rate.
+
+### 预期输出与故障排查
+
+- Expected: two identical 128-byte pattern rows on the LCD
+  and `st7920 ready` on UART.
+- Blank display: CS not driven, prefixes swapped (0x7C vs
+  0x7A), or init order wrong — re-check PA4 and framing.
+- Pattern shifted or duplicated: start address (0xC6) or
+  the 0x24/0x8E row setup not issued before data.
+- Pattern present but garbled: prescaler too fast or CS
+  dropped mid-packet; drop to prescaler 32 and re-test.
+- No `st7920 ready`: board not flashed or USART2 not
+  attached; the display still writes before the UART print.

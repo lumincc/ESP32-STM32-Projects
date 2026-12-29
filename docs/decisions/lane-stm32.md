@@ -787,3 +787,15 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board UART behavior
 
 Evidence. No flash or reset command was run. No UART hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 36 — documentation deepening batch (fifth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r36` cut from `origin/main` `468135e` (Merge PR #93). This round is documentation only: a fifth-round page `## 深度文档（Round 36）` was appended to each of bmp388, lis3dsh-spi, st7920, foc-hall, can-control, and ec600k README.md, written from the actual `main.c` implementations (frame helpers, timeouts, branching, static state, poll vs interrupt structure) rather than the earlier summaries. No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 36)
+
+Evidence. No flash or reset command was run. No BMP388, LIS3DSH, ST7920, BLDC, CAN, or EC600K hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
