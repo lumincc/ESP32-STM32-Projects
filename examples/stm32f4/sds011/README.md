@@ -453,3 +453,77 @@ frame[2]`，`pm10_x10 = (frame[5] << 8) | frame[4]`，
 | 命令或帧尾错误被打印数据 | `process_frame` 未通过帧头 / 命令 / 帧尾检查 | 确认 `frame[1] == 0xC0` 且 `frame[9] == 0xEB` |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证浓度字段小端顺序、0.1 µg/m³ 单位与校验和字节位置。
+
+## 深度文档（Round 53）
+
+### 原理
+
+本页讲帧同步状态机的状态转移。接收以
+`HAL_UART_Receive_IT` 每次收 1 字节运行，
+`HAL_UART_RxCpltCallback` 是状态机本体。
+状态由 `frame_index` 表达：`frame_index ==
+0U` 时只接受 `0xAA`，其他字节直接丢弃并
+重新武装单字节接收，状态保持在 0；收到
+`0xAA` 时写入 `frame[0]`，`frame_index`
+变为 1。`frame_index > 0` 时不再做任何
+筛选，收到的字节无条件写入
+`frame[frame_index]` 并递增。集满
+`SDS011_FRAME_LEN` 即 10 字节后，
+`frame_index` 复位为 0 并置 `frame_ready = 1U`，
+下一帧从同步状态重新开始。
+
+主循环以 `HAL_Delay(10)` 轮询 `frame_ready`，
+置 0 后调用 `process_frame`。`process_frame`
+在集帧之后做第二道校验：`frame[0]` 必须为
+`0xAA`，`frame[1]` 必须为命令 `0xC0`，
+`frame[9]` 必须为帧尾 `0xEB`，且
+`frame_checksum_ok` 通过，否则打印
+`bad frame`。帧布局为 `AA C0 pm25_lo pm25_hi
+pm10_lo pm10_hi 00 00 checksum EB`：浓度字段
+小端，`pm25` 取 `frame[2]` 与 `frame[3]`，
+`pm10` 取 `frame[4]` 与 `frame[5]`；字节 6、7
+为保留字节，布局注释中记为 `00 00`。同步
+只在帧首生效，中途丢一字节时状态机仍会
+集满 10 字节，靠 `process_frame` 的头、命令、
+尾与校验和拒绝。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，9600 8N1，中断接收 |
+| 器件 | SDS011 | 10 字节数据帧，`AA C0 ... EB` |
+| 同步字节 | `frame[0]` | `0xAA`，仅 `frame_index == 0U` 时检查 |
+| 帧长 | `SDS011_FRAME_LEN` | 10 字节，`frame_ready` 在集满时置位 |
+
+### 关键参数与调优
+
+- `frame_index == 0U` 的丢弃分支每次都重新
+  武装 `HAL_UART_Receive_IT`。漏掉重武装会
+  让接收在第一个非 `0xAA` 字节后停摆。
+- `frame_index > 0` 无条件收集中途的
+  `0xAA` 也会被当作数据字节。不要在中间
+  状态加入帧头判断，否则帧长计数错乱。
+- 主循环轮询周期 10 ms 与 9600 8N1 下
+  10 字节帧约 10.4 ms 的间隔接近。帧处理
+  滞后时，下一帧可能在 `frame_ready` 消费
+  前覆盖 `frame` 缓冲。
+- 保留字节 6、7 参与校验和求和范围。
+  器件固件若在保留字节写入非零值，
+  校验和会随之变化，`process_frame` 的
+  校验必须按实际帧抓包确认。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后每秒打印一组
+`pm25_x10=` / `pm10_x10=`；帧损坏时打印
+`bad frame`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 恒无输出，`frame_ready` 不置位 | 同步状态未收到 `0xAA`，或重武装缺失 | 确认丢弃分支后重新调用 `HAL_UART_Receive_IT` |
+| 偶发 `bad frame` 后恢复 | 中途丢字节，集满 10 字节但头 / 命令 / 尾错位 | 靠 `process_frame` 拒绝，等待下一帧重新同步 |
+| 数据错位但无 `bad frame` | 中间状态把 `0xAA` 当数据收进，校验和恰好通过 | 检查波特率与接收重武装是否连续 |
+| 浓度字段整体放大 256 倍 | 低高字节拼反，`frame[2]` 应为低字节 | 按小端 `(frame[3] << 8) \| frame[2]` 拼接 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证帧同步丢弃与重武装、中间状态无条件收集中断丢字节后的拒绝行为。

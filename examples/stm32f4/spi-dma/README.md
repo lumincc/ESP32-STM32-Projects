@@ -448,3 +448,70 @@ MISO 在同一时钟沿同步移入 `rx`，收发同时进行。只发不
 | 收到数据但 CS 提前抬起 | 拉高 CS 的位置早于 `spi_done` 检查 | 保持拉高在 `while (!spi_done)` 之后 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证软件 CS 窗口、全双工回读与地址字节首发行为。
+
+## 深度文档（Round 53）
+
+### 原理
+
+本页讲时钟边沿与采样时刻。`spi_init` 设置
+`SPI_POLARITY_LOW` 与 `SPI_PHASE_1EDGE`，即模式 0：
+SCK 空闲为低电平，主机在第一个上升沿采样。
+`SPI_PHASE_1EDGE` 的含义是数据在第一个时钟边沿
+被采样，而非第二个边沿；CPHA=0 要求从设备在
+第一个时钟到来之前就把数据放到 MOSI / MISO 上，
+主机上升沿到来时直接取走当前位。SCK 回到空闲低
+电平后，从设备才换上下一位。`SPI_FIRSTBIT_MSB`
+使每个字节先发最高位，`tx` 的 `0xDE` 以 `1` 开头。
+
+模式 3 与模式 0 的差别在两个位上：模式 3 为
+`SPI_POLARITY_HIGH` 加 `SPI_PHASE_2EDGE`，SCK
+空闲为高电平，采样发生在第二个边沿（下降沿），
+数据在第一个边沿之后才更新。若从设备期望
+CPHA=1，它在第一个边沿输出数据、在第二个边沿
+采样；本例主机的采样沿与从设备的输出沿重合，
+主机在数据换位的那一刻采样，读到的往往是上一
+拍的值，整帧相对发送移位一拍，`rx` 整体错位。
+同理，空闲极性不同会让从设备把 SCK 的空闲电平
+误读为起始边沿。预分频 `SPI_BAUDRATEPRESCALER_16`
+把 APB2 的 84 MHz 分成约 5.25 MHz，SCK 半周期
+约 95 ns，数据必须在该窗口内稳定。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 软件 CS | 推挽，上拉，空闲高电平，`SPI_NSS_SOFT` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，字节对齐 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，字节对齐 |
+
+### 关键参数与调优
+
+- `SPI_POLARITY_LOW` 与 `SPI_PHASE_1EDGE` 必须与
+  从设备模式 0 匹配。改从设备模式时同时改极性与
+  相位，单改一个会让采样沿与数据更新沿重合。
+- 预分频只能取 2 的幂。84 MHz 下 16 对应约
+  5.25 MHz，8 对应约 10.5 MHz；先按从设备上限
+  选分频，再用示波器确认 SCK 占空比。
+- `SPI_FIRSTBIT_MSB` 与从设备位序一致时，
+  `0xDE` 首位为 `1`。若从设备按 LSB 优先，
+  收到的是位反序的字节。
+- 两路 DMA 均为 `DMA_NORMAL`、`MemInc` 使能、
+  `PeriphInc` 禁用，`Priority` 为 `DMA_PRIORITY_HIGH`。
+  传输长度固定 4 字节，换帧长时同步改
+  `HAL_SPI_TransmitReceive_DMA` 的长度参数。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与
+`spi-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `rx` 整体移位一拍 | 从设备期望 CPHA=1，采样沿与输出沿重合 | 把从设备切到模式 0，或主机改 `SPI_PHASE_2EDGE` 并同步极性 |
+| `rx` 首位恒为上一拍值 | 数据在第一个边沿才更新，CPHA=0 要求首时钟前已稳定 | 确认从设备在 CS 拉低后立即输出首位 |
+| SCK 空闲电平与从设备预期相反 | `SPI_POLARITY_LOW` 与从设备模式 3 空闲高电平冲突 | 按从设备模式同时设置极性与相位 |
+| 字节位序颠倒 | `SPI_FIRSTBIT_MSB` 与从设备 LSB 优先不符 | 改 `SPI_FIRSTBIT_LSB` 或在从设备侧换序 |
+
+硬件行为 INCONCLUSIVE：未烧录、未用示波器验证 SCK 空闲低电平、首上升沿采样与 5.25 MHz 时钟波形。

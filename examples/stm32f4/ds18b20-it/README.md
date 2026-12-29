@@ -451,3 +451,74 @@ scratchpad 共 9 字节：字节 2 为 TH 上限告警阈值，
 | 单器件仍按 MATCH ROM 寻址 | 代码未使用 SKIP ROM | 单器件总线可改发 `0xCC` 简化流程 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 DS18B20 验证 scratchpad 9 字节布局、CRC 校验与分辨率配置行为。
+
+## 深度文档（Round 53）
+
+### 原理
+
+本页讲 ROM 码结构与设备身份。每个 1-Wire 器件
+的 ROM 码为 8 字节：字节 0 为 family code，
+DS18B20 为 `0x28`；字节 1 到 6 为出厂序列号；
+字节 7 为前 7 字节的 CRC8。`ow_search` 逐位
+遍历 64 个 ROM 位，把结果拼进调用方传入的
+`uint8_t rom[8]`，`main` 每次成功后把 8 字节
+复制到 `rom_table[device_count]`，上限为
+`OW_MAX_DEVICES` 4，`rom_table` 的类型是
+`uint8_t [4][8]`。`read_device_temp` 用
+MATCH ROM（`0x55`）加全部 8 字节 ROM 码选中
+指定索引的器件，family 与序列号与 CRC 全部
+原样重发。
+
+`last_family` 是静态变量，记录上一轮成功搜索
+得到的 `rom[0]`。下一轮搜索在两个读位相同时
+做分支选择时，若 `i < last_discrepancy` 或
+`last_family != 0U`，就重放上一轮 ROM 码的
+对应位；只有 `last_family` 仍为 0 时才取 0
+分支。这样每轮沿已走过的路径前进，只在新的
+分歧点改道，搜索因此能逐个枚举所有器件。
+family code 位于 ROM 最前面，搜索的终止条件
+是某一位上两个读位同时为 1（总线上无器件），
+`ow_search` 返回 0。代码从不检查 `rom[0]`
+是否为 `0x28`，也不校验字节 7 的 CRC8，
+`rom_table` 里存的任何 family 的器件都会被
+当作 DS18B20 处理。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据线 | 输出推挽 / 输入切换，`GPIO_PULLUP` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | 预分频 83，周期 999999，约 1 s |
+| 器件 | DS18B20 | ROM 字节 0 为 `0x28`，最多 4 只 |
+
+### 关键参数与调优
+
+- `rom_table` 容量固定 4。超过 4 只器件时
+  `while ((device_count < OW_MAX_DEVICES) && ...)`
+  提前退出，剩余器件不出现在 `devices=` 计数中。
+- MATCH ROM 必须发送完整 8 字节，含 CRC 字节。
+  省略字节 7 会让器件拒绝匹配，读回时总线
+  无应答。
+- `last_family` 与 `last_discrepancy` 均为
+  `ow_search` 内的静态变量，跨轮次保留。
+  重新枚举前若器件集合已变化，应先复位
+  这两个变量，否则分支重放基于旧路径。
+- ROM 码不校验 family 与 CRC。混入非 `0x28`
+  器件时，`0x44` / `0xBE` 命令的语义由该器件
+  自行决定，温度换算失去依据。
+
+### 预期输出与故障排查
+
+预期输出：逐行 `found rom=`（8 字节十六进制），
+`devices=N`，随后每轮每只器件一行 `dev=` /
+`rom=` / `temp_x10=`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `devices=` 小于总线器件数 | `OW_MAX_DEVICES` 上限 4，或 `last_family` 路径重放错位 | 增大上限；检查 `last_discrepancy` 更新逻辑 |
+| 出现非 `0x28` 的 ROM 码 | 总线混入其他 family 器件，代码不做 family 过滤 | 按 `rom[0]` 过滤，或分总线隔离 |
+| 温度值与器件无关地异常 | CRC 字节未校验，ROM 码中途位翻转 | 读回 ROM 后校验字节 7 的 CRC8 |
+| MATCH ROM 后无数据 | 只发送了部分 ROM 字节，器件未被选中 | 发送全部 8 字节 ROM 码 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接多只真实器件验证 ROM 码 family 与 CRC 字节、mixed family 枚举与 `last_family` 分支重放行为。
