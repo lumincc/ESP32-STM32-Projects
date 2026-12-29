@@ -1,0 +1,70 @@
+menu "SIM7670G PPP Configuration"
+
+    config SIM7670G_UART_TX_GPIO
+        int "UART TX GPIO"
+        range 0 48
+        default 17
+        help
+            UART1 TX pin toward the SIM7670G module.
+
+    config SIM7670G_UART_RX_GPIO
+        int "UART RX GPIO"
+        range 0 48
+        default 16
+        help
+            UART1 RX pin from the SIM7670G module.
+
+    config SIM7670G_UART_BAUD
+        int "UART baud rate"
+        range 300 4000000
+        default 115200
+        help
+            Baud rate of the UART link to the SIM7670G module.
+
+    config SIM7670G_APN
+        string "PDP APN"
+        default "internet"
+        help
+            Access Point Name used when the module attaches to the
+            cellular network. Kept for documentation of the dial
+            profile; the *99***1# dial string carries the APN index
+            on most SIMCom firmware, so change the dial string when
+            the carrier requires a specific APN.
+
+    config SIM7670G_PPP_USER
+        string "PPP user name"
+        default ""
+        help
+            PPP authentication user name. Empty disables PPP
+            authentication.
+
+    config SIM7670G_PPP_PASSWORD
+        string "PPP password"
+        default ""
+        help
+            PPP authentication password. Empty disables PPP
+            authentication.
+
+    config SIM7670G_DIAL_STRING
+        string "PPP dial string"
+        default "*99***1#"
+        help
+            Number dialed with ATD to open the PDP/PPP call.
+
+    config SIM7670G_PWRKEY_GPIO
+        int "PWRKEY GPIO"
+        range -1 48
+        default -1
+        help
+            GPIO driving the module PWRKEY line. -1 means no
+            power-key control; the module is assumed already on.
+
+    config SIM7670G_AT_TIMEOUT_MS
+        int "AT response timeout in ms"
+        range 500 10000
+        default 2000
+        help
+            Maximum wait for an AT command response. The dial
+            command waits five times this value.
+
+endmenu
