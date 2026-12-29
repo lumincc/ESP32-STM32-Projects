@@ -111,6 +111,33 @@ RSSI/SNR。
   `SPI_DMA_CH_AUTO`，`max_transfer_sz` 32。
   `cfg` 为静态全局，两端各自保存一份。
 
+### 事务与全局语义与边界
+
+- `spi_cmd` 以 `buf[0] = cmd` 加数据拼接，
+  长度为 `(n + 1) * 8`，`n` 为 0 时只
+  发送命令字节；`spi_cmd_read` 固定发送
+  `{cmd, 0x00}`、读 16 位并取 `rx[1]`，
+  `len` 参数被忽略。两函数每次传输后
+  都 `wait_busy`；`wait_busy` 以
+  `esp_timer_get_time` 判定 1000000 us
+  超时，超时只打印 `BUSY timeout` 后
+  继续，不返回错误。
+- `handle` 与 `cfg` 均为静态全局，
+  `sx1262_init` 先保存 `cfg` 再建 SPI
+  总线（`SPI2_HOST`、模式 0、1 MHz、
+  队列 1），然后设 RESET 输出、
+  BUSY/DIO1 输入。`sx1262_tx` 的
+  `dev` 参数被忽略，`sx1262_rx_poll`
+  的 `dev` 参数同样被忽略；`sx1262_tx`
+  无论 DIO1 是否超时都返回 0。
+- 频率编码以 `freq_mhz * 1000000UL`
+  大端写入 4 字节；`SET_TX` 的参数
+  为 `{0x00, len}`，`SET_RX` 为
+  `{0x00, 0x00}`。receiver 的
+  `read_buffer_byte` 发送 24 位并取
+  `rx[2]`，逐字节读包，`len` 与
+  64 的取小决定读取上限。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

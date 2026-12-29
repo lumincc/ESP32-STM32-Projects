@@ -1833,3 +1833,48 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 98. Round 32 fourth-pass documentation deepening
+
+Evidence. `lora-sx1262`, `i2s-test`, `audio-node`,
+`wifi-rssi`, `gnss-neo6m`, and `bno085` READMEs were
+deepened a fourth time without code changes, on top of
+their Round 28 `###` blocks. Each still has exactly seven
+`##` sections per `docs/project-context/doc-standard.md`;
+the fourth pass adds one further `###` subsection per
+instance (transaction/global, initialization/loop,
+initialization/connection, initialization/page, config/
+boundary, and config/loop semantics and boundaries drawn
+from the existing `main.c`: SX1262 `buf[0] = cmd` splice
+with `(n + 1) * 8` length, `spi_cmd_read` ignoring `len`
+and `wait_busy` timeout only logging; I2S
+`init_duplex` enable order, `r_bytes < 8` not counting
+`frames` and `(int16_t)` truncation of `i * 257`;
+audio-node NVS/netif/event-loop init, AP-only
+`wifi_cfg` and unchecked `inet_pton`; WiFi-RSSI
+`elapsed` accumulation by `CALIB_SAMPLE_MS` and
+`header[128]`/`off < sizeof(page) - 200` page limits;
+GNSS `UART_DATA_8_BITS`/`UART_PARITY_DISABLE` config,
+`$`/`idx` handling and static `pps_count`; BNO085
+`I2C_NUM_0` bus, `buf[2]` write and zero-initialised
+`hub` print). `git diff --stat` shows only the six
+README files changed (157 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (9 for lora-sx1262/i2s-test/audio-node, 7 for
+wifi-rssi, 10 for gnss-neo6m/bno085).
+
+## 99. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).
