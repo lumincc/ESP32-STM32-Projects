@@ -96,6 +96,8 @@
 | `mi-remote-check.py` | Python 3 + pyserial（解析 BLE 遥控器 HID 键 / 光标报告） |
 | `bittorrent-tracker-check.py` | Python 3 + pyserial（解析 BitTorrent announce / peer 报告） |
 | `uart-ota-check.py` | Python 3 + pyserial（解析 UART OTA 捕获与 backlog 回放） |
+| `wifi-observatory-check.py` | Python 3 + pyserial（解析 Wi-Fi 观测 JSON API 报告） |
+| `ppp-dial-check.py` | Python 3 + pyserial（解析 PPP 拨号状态与 IP） |
 
 ## esp32-flash.sh
 
@@ -1165,6 +1167,33 @@ Round 49 的 `uart-ota` 验证用：解析 `UART-OTA` 行的
 `capture bytes <数>` 与 `replay|backlog bytes <数>`，判定至少
 一次捕获且至少一次回放字节数大于 0。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## wifi-observatory-check.py
+
+```sh
+python3 tools/wifi-observatory-check.py --file wo-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/wifi-observatory-check.py --file wo-log.txt
+python3 tools/wifi-observatory-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 50 的 `wifi-observatory` 验证用：解析 `OBSERVATORY` 行的
+`/api/v1/` 路径、`version <数>`（1..9）与 AP 数，判定至少一
+个 `/api/v1/` 报告且至少一个合理版本 / AP 数报告。退出码：
+`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## ppp-dial-check.py
+
+```sh
+python3 tools/ppp-dial-check.py --file ppp-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ppp-dial-check.py --file ppp-log.txt
+python3 tools/ppp-dial-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 50 的 `sim7670g-ppp` 验证用：解析 `PPP` 行的状态
+（`init`/`dialing`/`connected`/`disconnected`/`error`）与
+`connected` 时的 IPv4 地址，判定至少一次带合法 IPv4 的连
+接报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误。
 
 ## 边界
 

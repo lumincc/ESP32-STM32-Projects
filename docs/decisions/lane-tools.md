@@ -1729,3 +1729,41 @@ Evidence. 未运行：本机无 Round 49 目标硬件（BitTorrent 客户端
 / UART OTA 串口未确认），未烧录任何实例固件；新脚本仅用合
 成文件。真实 announce 与 backlog 回放未实测。
 Verdict. INCONCLUSIVE
+
+## Round 50 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r50`（从 `origin/main` `643f831` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 50 check
+scripts](1f7f4be6-8c0f-4b8d-9396-178fbed78a81)`），父 chat 复
+核 diff 并独立验证；提交前走 deslop。本轮只做复核与补缺口，
+未烧录、未对板子做写操作。
+
+### 180. Wi-Fi 观测 JSON API 与 PPP 拨号缺口已补
+
+Evidence. 复核发现 `tools/` 无 observatory / api/v1 / PPP /
+PPPoS / dial / SIM7670G 相关脚本。新增
+`tools/wifi-observatory-check.py`（默认 dry-run；判定
+`OBSERVATORY` 的 `/api/v1/` 路径、version 1..9 与 AP 数）与
+`tools/ppp-dial-check.py`（判定 `PPP` 状态且 connected 时带
+合法 IPv4 地址）。dry-run 均 `exit:0`；合成观测日志 `PASS: 2
+report(s)`（exit 0），仅 `/api/v2/` `FAIL`（exit 1）；合成
+PPP 日志 `PASS: 2 connected report(s)`（exit 0），IP 999
+`FAIL`（exit 1），仅 dialing `FAIL`（exit 1）；不存在端口均
+`ERROR`（exit 2）。父 chat 独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 181. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 91
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 182. Round 50 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 50 目标硬件（Wi-Fi 观测仪表
+盘 / SIM7670G PPP 未确认），未烧录任何实例固件；新脚本仅用
+合成文件。真实 API 报告与 PPP 拨号未实测。
+Verdict. INCONCLUSIVE
