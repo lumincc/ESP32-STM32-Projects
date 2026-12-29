@@ -1842,3 +1842,38 @@ Evidence. 未运行：本机无 Round 52 目标硬件（MAX31856 热电偶
 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实热
 电偶与冷端补偿未实测。
 Verdict. INCONCLUSIVE
+
+## Round 53 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r53`（从 `origin/main` `365efe7` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 53 TMAG3001
+check](bc82a408-2f30-476d-b5a9-f883528aa417)`），父 chat 复
+核 diff 并独立验证；提交前走 deslop。本轮只做复核与补缺口，
+未烧录、未对板子做写操作。
+
+### 189. TMAG3001 磁场分量缺口已补
+
+Evidence. 复核发现 `tools/` 无 tmag3001 / magnetometer /
+magnetic field 相关脚本。新增 `tools/tmag3001-check.py`（默认
+dry-run；判定 `TMAG3001` 的 X / Y / Z 分量在 -2..2 gauss
+内）。dry-run `exit:0`；合成日志 `PASS: 3 TMAG3001 report(s)`
+（exit 0），X 2.5 / Z -2.1 / 仅两分量均 `FAIL`（exit 1），
+边界 ±2.0 `PASS`（exit 0）；不存在端口 `ERROR`（exit 2）。
+父 chat 独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 190. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 95
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 191. Round 53 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 53 目标硬件（TMAG3001 磁传感
+器未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
+磁场分量未实测。
+Verdict. INCONCLUSIVE

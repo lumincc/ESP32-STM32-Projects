@@ -101,6 +101,7 @@
 | `audio-spectrum-check.py` | Python 3 + pyserial（解析音频频谱 bin / 频率 / dB） |
 | `usb-kbd-check.py` | Python 3 + pyserial（解析 USB 键盘 HID boot 报告） |
 | `max31856-check.py` | Python 3 + pyserial（解析 MAX31856 热电偶 / 冷端温度） |
+| `tmag3001-check.py` | Python 3 + pyserial（解析 TMAG3001 磁场分量 X/Y/Z） |
 
 ## esp32-flash.sh
 
@@ -1236,6 +1237,18 @@ Round 52 的 `max31856` 验证用：解析 `MAX31856` 行的热端
 温度（-200..1300 °C）、可选冷端温度（-55..125 °C）与故障
 标志，判定至少一个无故障的合理读数。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## tmag3001-check.py
+
+```sh
+python3 tools/tmag3001-check.py --file tmag-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/tmag3001-check.py --file tmag-log.txt
+python3 tools/tmag3001-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 53 的 `tmag3001` 验证用：解析 `TMAG3001` 行的 X / Y /
+Z 磁场分量（-2..2 gauss），判定至少一个合理三元组。退出
+码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
