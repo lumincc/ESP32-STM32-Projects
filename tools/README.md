@@ -84,6 +84,7 @@
 | `hcsr04-dma-check.py` | Python 3 + pyserial（解析 HC-SR04 DMA 平均距离） |
 | `gamepad-servo-check.py` | Python 3 + pyserial（解析 GAMEPAD HID 报告与 SERVO 角度映射） |
 | `flash-eeprom-check.py` | Python 3 + pyserial（解析 Flash 页 EEPROM 模拟写 / 读回） |
+| `iperf3-check.py` | Python 3 + pyserial（解析 iperf3 客户端带宽结果） |
 
 ## esp32-flash.sh
 
@@ -992,6 +993,20 @@ Round 39 的 `flash-eeprom` 验证用：解析 `FLASH EEPROM` /
 `EEPROM` 行的 `WRITE|READ|ERASE addr <地址> value <值>`，判定
 至少一次写且至少一次同地址同值读回。退出码：`0` 有匹配读回
 （PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## iperf3-check.py
+
+```sh
+python3 tools/iperf3-check.py --file iperf-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/iperf3-check.py --file iperf-log.txt
+python3 tools/iperf3-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 40 的 `iperf3-client` 验证用：解析 `IPERF3` 行的
+`direction forward|reverse`、`streams <数>`（1..8）与
+`bandwidth <值> Kbits|Mbits|Gbits/sec`，判定至少一个带宽
+大于 0 的结果且并行流数在 1..8 内。退出码：`0` 有（PASS）、
+`1` 无或超限（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
