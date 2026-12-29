@@ -103,6 +103,7 @@
 | `max31856-check.py` | Python 3 + pyserial（解析 MAX31856 热电偶 / 冷端温度） |
 | `tmag3001-check.py` | Python 3 + pyserial（解析 TMAG3001 磁场分量 X/Y/Z） |
 | `ax25-check.py` | Python 3 + pyserial（解析 AX.25 / APRS 数据包 src/dst 呼号与信息域） |
+| `motor-monitor-check.py` | Python 3 + pyserial（解析电机振动 FFT 报告：RPM、每转一次分量、基线与健康判定） |
 
 ## esp32-flash.sh
 
@@ -1264,6 +1265,22 @@ Round 54 的 `ax25-decode` 验证用：解析 `AX25` 行的源 / 目的
 域，支持 `src=`/`dst=`/`info=` 形式与位置形式（`K1ABC >
 APRS-0 : ...`）；判定至少一条合理报告。退出码：`0` 有
 （PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## motor-monitor-check.py
+
+```sh
+python3 tools/motor-monitor-check.py --file motor-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/motor-monitor-check.py --file motor-log.txt
+python3 tools/motor-monitor-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 55 的 `motor-monitor` 验证用：解析 `MOTOR-MONITOR` /
+`MOTOR` / `FFT` 行的 RPM（0..6000，TCRT5000 按叶片测速）、
+每转一次振动分量（0..100，ADXL345 + FFT）、健康基线
+（0..100）与健康判定（ok / healthy / imbalance 等），支持
+`rpm=`/`1x=`/`baseline=`/`health=` 形式与位置形式；判定至少
+一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2`
+端口 / 文件错误。
 
 ## 边界
 
