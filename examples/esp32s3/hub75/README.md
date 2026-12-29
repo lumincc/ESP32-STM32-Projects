@@ -103,6 +103,35 @@
   `(phase + 1) % 4` 循环；`draw_pattern`
   的 `fb` 为 `static`，每轮全覆盖。
 
+### 配置与句柄语义与边界
+
+- `bus_config` 的 `clk_src` 为
+  `LCD_CLK_SRC_DEFAULT`，`dc_gpio_num`
+  与 `wr_gpio_num` 共用 CLK，
+  `data_gpio_nums` 显式列出 16 个
+  GPIO，`bus_width` 为 `DATA_PINS`，
+  `max_transfer_bytes` 为 `WIDTH * 64`，
+  `dma_burst_size` 为 64。`io_config`
+  的 `trans_queue_depth` 为 10，
+  `dc_idle_level`/`dc_cmd_level`/
+  `dc_dummy_level` 均为 0、
+  `dc_data_level` 为 1。
+- `panel_config` 只设
+  `reset_gpio_num = -1` 与
+  `bits_per_pixel = 1`；`panel` 为
+  静态全局句柄，`draw_pattern` 以
+  `esp_lcd_panel_draw_bitmap(panel, 0, 0,
+  WIDTH, HEIGHT, fb)` 整帧发送。
+  `fb` 为 `static uint8_t[WIDTH * HEIGHT]`，
+  每轮全覆盖；`phase` 初值 0，
+  按 `(phase + 1) % 4` 循环。
+- `app_main` 的 `data_gpios` 数组
+  先以 `CONFIG_HUB75_DATA0_GPIO + i`
+  生成，再写入 `bus_config`；
+  `gpio_set_direction` 与
+  `gpio_set_level` 均用 `ESP_ERROR_CHECK`，
+  OE 在启动时拉低后不再操作。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

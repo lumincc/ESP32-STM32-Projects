@@ -93,6 +93,28 @@
   y 24–39 的方块。`send_cmds` 以
   `buf[64]` 发送，首字节 0x00。
 
+### 总线与循环语义与边界
+
+- `app_main` 先建 I2C 总线（`I2C_NUM_0`，
+  `glitch_ignore_cnt` 7、内部上拉），
+  再以 7 位地址添加设备；两步均用
+  `ESP_ERROR_CHECK`。`dev_handle`
+  为静态全局变量，`send_cmds` 与
+  `draw_framebuffer` 以其发送。
+- `send_cmds` 的 `buf[64]` 首字节
+  固定 0x00，`n + 1 > 64` 时返回
+  `ESP_ERR_INVALID_ARG`；`init_seq`
+  共 20 字节，在上限内。`draw_framebuffer`
+  的 `buf[WIDTH + 1]` 首字节固定
+  0x40，命令发送以 `(void)` 忽略
+  结果，数据发送用 `ESP_ERROR_CHECK`。
+- 主循环 `blink` 初值 `false`，每轮
+  `memset` 后画边框与对角线，
+  `blink` 为真时画中央块；打印后
+  `blink = !blink`，`vTaskDelay`
+  在打印后执行，实际刷新周期
+  包含一次 `draw_framebuffer` 耗时。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

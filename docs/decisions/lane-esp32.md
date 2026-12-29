@@ -1878,3 +1878,78 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 100. Round 33 new instance ch348
+
+Evidence. New instance `examples/esp32s3/ch348/` was
+implemented independently from the `dadaba/esp32_ch348`
+(MIT) reference and the ESP-IDF 5.5 USB Host API, reusing
+the `uac2-host` enumeration shape but claiming CDC data
+interfaces instead of only listing them. `usb_lib_task`
+installs the Host (`peripheral_map` BIT0, root port only,
+no hub support) and `client_task` opens devices,
+fetches the full configuration descriptor with
+`usb_host_get_config_desc` (walking `val[]` up to
+`wTotalLength`), and claims interfaces of class 0x02
+or 0x10 with Bulk IN+OUT endpoints, up to 8 channels.
+Each channel allocates 64-byte IN/OUT transfers; the IN
+completion callback writes bytes into a 256-byte ring
+buffer, echoes them via the OUT endpoint, and resubmits
+IN. Two local UART echo tasks (UART1 GPIO 17/16,
+UART2 GPIO 18/21, 115200 baud) run in parallel, giving
+2 local + 8 USB UART. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py build` in `examples/esp32s3/ch348` succeeded
+with 0 `warning:` occurrences; `ch348.bin` is 0x3b370
+bytes (243 kB). Generated `build/` and `sdkconfig` were
+removed before committing. CH348/CH9344 module
+availability was not confirmed and no hardware was
+flashed, so hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE; USB Hub support explicitly unimplemented,
+CDC interface set depends on the module's descriptors.
+
+## 101. Round 33 fourth-pass documentation deepening
+
+Evidence. `mpu6050`, `ssd1306-oled`, `hub75`,
+`lsm6dsox-ble`, `st7735-menu`, and `adc-ntc` READMEs
+were deepened a fourth time without code changes, on top
+of their Round 29 `###` blocks. Each still has exactly
+seven `##` sections per `docs/project-context/doc-standard.md`;
+the fourth pass adds one further `###` subsection per
+instance (bus/conversion, bus/loop, config/handle,
+bus/sample, bus/drawing, and config/loop semantics and
+boundaries drawn from the existing `main.c`: MPU6050
+`I2C_NUM_0` bus, unvalidated WHO_AM_I and
+`ACCEL_SCALE`/`GYRO_SCALE` conversion; SSD1306
+`buf[64]`/`buf[WIDTH + 1]` first bytes and `blink`
+toggle order; HUB75 `LCD_CLK_SRC_DEFAULT`,
+`trans_queue_depth` 10 and static `panel` handle;
+LSM6DSOX NVS retry, `I2C_NUM_0` bus, `q[4]` initial
+state and `0.0174533f` gyro conversion; ST7735
+`miso_io_num` -1, `static` row buffer and `== 1`
+level checks; ADC-NTC curve/line fitting `chan`
+difference and integer-division linear fallback).
+`git diff --stat` shows only the six README files
+changed (154 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (6 for mpu6050/ssd1306-oled, 11 for
+hub75/lsm6dsox-ble, 10 for st7735-menu, 8 for adc-ntc).
+
+## 102. README completeness and artifacts excluded
+
+Evidence. All seven touched READMEs (ch348 plus the
+six deepened) each have exactly seven `##` sections in
+the order 目的/原理/接线/预期行为/构建/烧录与验证/状态.
+Build commands use relative paths; `grep -c 'home/lumin'`
+in each touched README returned 0. `git status` shows
+only the new `examples/esp32s3/ch348/` tree, the six
+modified READMEs, and this decision file; no `build/`
+or generated `sdkconfig` files are staged.
+`git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

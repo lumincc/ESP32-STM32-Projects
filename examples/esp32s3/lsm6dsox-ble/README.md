@@ -111,6 +111,32 @@ Read + Notify，订阅后每 100 ms 发送一次。
   四元数保持上一状态；`crc16` 初值
   0xFFFF、逐字节按位处理。
 
+### 总线与采样语义与边界
+
+- `app_main` 先处理 NVS（两类错误
+  时擦除后重试），再初始化 NimBLE、
+  设置 GAP 设备名、注册 GATT 服务，
+  任一步失败返回；之后才建 I2C
+  总线（`I2C_NUM_0`、`glitch_ignore_cnt`
+  7、内部上拉）并设 INT 为输入。
+- `reg_read` 先发 1 字节寄存器地址
+  再读 `len` 字节；`reg_write` 发
+  2 字节；超时均为 `TIMEOUT_MS`
+  （1000 ms）除以 `portTICK_PERIOD_MS`。
+  `dev_handle` 为静态全局变量。
+  `sample_task` 的 `q[4]` 初值
+  `{1.0f, 0.0f, 0.0f, 0.0f}`，`dt`
+  一次算好；读失败时 `vTaskDelay`
+  后 `continue`，`q` 保持上一状态。
+- `madgwick_update` 以
+  `gx * 0.0174533f` 等把陀螺换算为
+  弧度；`q` 归一化条件为 `n > 1e-6f`。
+  `roll`/`pitch`/`yaw` 以
+  `57.29578f` 转为度；`payload[5]`
+  直接把角度与 `roll * 100.0f` /
+  `pitch * 100.0f` 转为 `uint8_t`。
+  `last_value` 缓冲 64 字节。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |
