@@ -104,6 +104,7 @@
 | `tmag3001-check.py` | Python 3 + pyserial（解析 TMAG3001 磁场分量 X/Y/Z） |
 | `ax25-check.py` | Python 3 + pyserial（解析 AX.25 / APRS 数据包 src/dst 呼号与信息域） |
 | `motor-monitor-check.py` | Python 3 + pyserial（解析电机振动 FFT 报告：RPM、每转一次分量、基线与健康判定） |
+| `cinema-3d-check.py` | Python 3 + pyserial（解析 ILI9341 3D 渲染帧率、分辨率与帧时间） |
 
 ## esp32-flash.sh
 
@@ -1281,6 +1282,21 @@ Round 55 的 `motor-monitor` 验证用：解析 `MOTOR-MONITOR` /
 `rpm=`/`1x=`/`baseline=`/`health=` 形式与位置形式；判定至少
 一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2`
 端口 / 文件错误。
+
+## cinema-3d-check.py
+
+```sh
+python3 tools/cinema-3d-check.py --file cinema-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/cinema-3d-check.py --file cinema-log.txt
+python3 tools/cinema-3d-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 56 的 `cinema-3d` 验证用：解析 `CINEMA-3D` /
+`ILI9341` / `RENDER` 行的帧率（fps 0..120）、输出分辨率
+（1..4096×1..4096）与帧时间（frame_ms 0..1000，可选），
+支持 `fps=`/`resolution=`/`frame_ms=` 形式与位置形式；判定
+至少一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
 
 ## 边界
 
