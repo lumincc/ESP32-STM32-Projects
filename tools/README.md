@@ -82,6 +82,8 @@
 | `usb-numpad-check.py` | Python 3 + pyserial（解析 USB numpad HID 键） |
 | `ds18b20-multi-check.py` | Python 3 + pyserial（解析多传感器 DS18B20 ROM） |
 | `hcsr04-dma-check.py` | Python 3 + pyserial（解析 HC-SR04 DMA 平均距离） |
+| `gamepad-servo-check.py` | Python 3 + pyserial（解析 GAMEPAD HID 报告与 SERVO 角度映射） |
+| `flash-eeprom-check.py` | Python 3 + pyserial（解析 Flash 页 EEPROM 模拟写 / 读回） |
 
 ## esp32-flash.sh
 
@@ -963,6 +965,33 @@ python3 tools/hcsr04-dma-check.py --port /dev/ttyUSB0 --duration 10
 Round 38 的 `hcsr04-dma` 验证用：解析 `HC-SR04 DMA|AVG
 <距离> cm` 行，判定至少一个 2..400 cm 的平均距离。退出码：
 `0` 有合理平均（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## gamepad-servo-check.py
+
+```sh
+python3 tools/gamepad-servo-check.py --file gp-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/gamepad-servo-check.py --file gp-log.txt
+python3 tools/gamepad-servo-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 39 的 `usb-gamepad-servos` 验证用：解析 `GAMEPAD` 行的
+`axis <名> <值>`（-32768..32767）/ `button <号> <状态>` 与
+`SERVO ch <通道> angle <角度>`（0..180 度），判定至少一次手柄
+报告且至少一个合理舵机角度。退出码：`0` 有（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误。
+
+## flash-eeprom-check.py
+
+```sh
+python3 tools/flash-eeprom-check.py --file fe-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/flash-eeprom-check.py --file fe-log.txt
+python3 tools/flash-eeprom-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 39 的 `flash-eeprom` 验证用：解析 `FLASH EEPROM` /
+`EEPROM` 行的 `WRITE|READ|ERASE addr <地址> value <值>`，判定
+至少一次写且至少一次同地址同值读回。退出码：`0` 有匹配读回
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 

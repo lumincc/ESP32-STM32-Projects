@@ -1378,3 +1378,39 @@ Evidence. 未运行：本机无 Round 38 目标模组（HC-SR04 DMA
 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
 DMA 平均距离未实测。
 Verdict. INCONCLUSIVE
+
+## Round 39 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r39`（从 `origin/main` `5389df4` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 147. USB HID 手柄舵机映射与 Flash EEPROM 模拟缺口已补
+
+Evidence. 复核发现 `usb-hid-enumerate.py` 仅扫描宿主 sysfs
+HID 设备、`usb-numpad-check.py` 仅小键盘按键、`fan-pwm-check.py`
+仅通用 PWM duty、`m24c64-check.py` 仅外部 I2C EEPROM；手柄
+HID 报告解码 + 舵机角度映射与内部 Flash 页 EEPROM 模拟均无
+覆盖。新增 `tools/gamepad-servo-check.py`（默认 dry-run；
+判定 `GAMEPAD axis/button` 报告与 `SERVO ch angle` 在
+0..180 度内）与 `tools/flash-eeprom-check.py`（判定
+`FLASH EEPROM WRITE/READ/ERASE` 且至少一次同地址同值读回）。
+dry-run 均 `exit:0`；合成手柄 + 舵机日志 `PASS`（exit 0），
+角度 200 度 `FAIL`（exit 1），无手柄报告 `FAIL`（exit 1）；
+合成 EEPROM 写 / 读回 `PASS`（exit 0），读回值不匹配
+`FAIL`（exit 1），无读回 `FAIL`（exit 1）；不存在端口均
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 148. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 77
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 149. Round 39 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 39 目标硬件（USB 手柄 / 舵机
+/ STM32 Flash EEPROM 模拟未确认），未烧录任何实例固件；新
+脚本仅用合成文件。真实手柄报告与 EEPROM 模拟未实测。
+Verdict. INCONCLUSIVE
