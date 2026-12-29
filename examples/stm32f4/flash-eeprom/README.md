@@ -701,3 +701,86 @@ word 窗口，代码没有对这一边界做检查。
 | 值写到窗口外一个 word | `slot` 为 255 时 `slot + 1U` 达 256 | 给 `slot + 1U` 加上界检查 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `eeprom_store` 先读序号后两写、满日志擦除后序号归零与 `slot + 1U` 越出 256 word 窗口的硬件行为。
+
+## 深度文档（Round 56）
+
+### 原理
+
+本页讲主流程与持久化证明。`main`
+依次执行 `HAL_Init`、`uart_init` 与
+`eeprom_init`，然后调用一次
+`eeprom_last_value(&seq)` 打印
+`last_seq=` 与 `last_value=`。接着
+`eeprom_store(12345U)` 写入新记录，
+`main` 再次调用 `eeprom_last_value`
+打印 `after_store_seq=` 与
+`after_store_value=`，最后打印
+`flash-eeprom done` 并进入空闲循环。
+第二次读取重新扫描 Flash，不是
+缓存：`eeprom_last_value` 从 word 1
+逐对读取 `(seq, value)`，遇到
+`0xFFFFFFFF` 擦除位即停，返回最后
+一条有效记录。`after_store_value=12345`
+因此证明写回已经落进 Flash 并被
+重新读出。
+
+`eeprom_init` 只在
+`flash_word(0) != EEPROM_MAGIC`
+（`0x45504552`）时擦除 Sector 11
+并写回魔数。首次上电时存储区处于
+擦除态，word 0 读作 `0xFFFFFFFF`，
+初始化擦除后写魔数，`last_value`
+扫描在 word 1 即停，打印
+`last_seq=000000000` 与
+`last_value=000000000`。此后复位
+时魔数匹配，`eeprom_init` 不擦除，
+上次写入的记录仍在，`last_value`
+读回上一轮的序号与值。Flash 的
+非易失性由存储介质本身提供，
+代码只负责魔数门控与追加写入。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1，阻塞打印序号与值 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word，魔数 `0x45504552` |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每次一个 32 位 word，`EEPROM_BASE_ADDR + index * 4U` |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`NbSectors = 1`，`FLASH_VOLTAGE_RANGE_3` |
+
+### 关键参数与调优
+
+- 保持 `eeprom_init` 在第一次
+  `eeprom_last_value` 之前。初始化
+  负责在魔数缺失时建立干净区，
+  读回结果才有确定的首轮语义。
+- `eeprom_store` 先找第一个
+  `0xFFFFFFFF` 空槽，再读当前序号，
+  然后写 `seq + 1U` 与值。读序号与
+  两次编程的顺序不可交换。
+- 证明写入时用 `after_store_*` 而
+  不是写入返回值。`eeprom_store`
+  不返回状态，重新扫描读回才是
+  对 Flash 实际内容的检验。
+- 复位后验证持久化时，看
+  `last_seq=` 与 `last_value=` 是否
+  等于上一轮的 `after_store_*`。
+  两组数值一致才说明魔数门控
+  没有触发擦除。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=`
+/ `last_value=`，写入 12345 后
+`after_store_seq=` 递增 1、
+`after_store_value=12345`，最后
+`flash-eeprom done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首次上电 `last_seq` 与 `last_value` 均为 0 | 存储区擦除态，魔数缺失触发初始化，扫描在 word 1 即停 | 属于首次上电的预期结果，写一次后复位再看 |
+| 复位后 `last_value` 丢失 | word 0 魔数不匹配，`eeprom_init` 擦除了整个 Sector 11 | 核对魔数写入是否成功，擦除只应在魔数缺失时发生 |
+| `after_store_value` 不是 12345 | 第二次 `eeprom_last_value` 读到的是旧记录，写入未落到空槽 | 核对 `eeprom_find_next` 的空槽判定与两写顺序 |
+| `after_store_seq` 未递增 1 | 序号读取在两写之后，扫描读到了自身新记录 | 把 `eeprom_last_value` 放回两写之前 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证魔数匹配时复位不擦除、复位后 `last_seq` 与 `last_value` 读回上一轮 `after_store_*`、以及 `after_store_value=12345` 由重新扫描 Flash 证明的硬件行为。

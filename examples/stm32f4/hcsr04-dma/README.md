@@ -698,3 +698,86 @@ SAMPLE_COUNT`，索引取模后归零时才置
 | 只有首个样本正确，其余写错槽位 | `sample_index` 递增提前到 `M0AR` 编程之前 | 把递增放回编程之后 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `store_sample` 关断后重写 `PAR` / `M0AR` / `NDTR` 再使能的单字搬运、参数栈地址在函数返回后仍被 DMA 读取的硬件行为。
+
+## 深度文档（Round 56）
+
+### 原理
+
+本页讲 `average_duration` 与
+`sample_ready` 的门控。`store_sample`
+把脉宽写进 `sample_buffer[sample_index]`，
+随后执行
+`sample_index = (sample_index + 1U) % SAMPLE_COUNT`；
+`SAMPLE_COUNT` 为 8，只有索引取模
+归零时才把 `sample_ready` 置为 1。
+主循环在 `pulse_done` 且
+`falling_capture > rising_capture` 时
+先存样本，再检查 `sample_ready`；
+为真时先清 0，调用
+`average_duration` 求和
+`sample_buffer[8]` 后除以 8，得到
+`avg_us`，再按
+`avg_mm = (uint16_t)((avg_us * 343U) / 2000U)`
+换算距离。343 表示声速 343 m/s，
+除以 2000 把往返微秒换成毫米。
+前 7 次有效测量只存样本不打印，
+第 8 次归零才输出一组
+`avg_mm=` 与 `avg_us=`，之后重新
+从索引 0 积累。
+
+无回波路径不进入存样本分支。
+`trigger_pulse` 拉高 PA1 共 10 ms
+后清 `pulse_done` 与两个捕获值，
+主循环以 `HAL_Delay(10)` 最多等待
+50 次（约 500 ms）。超时或
+`falling_capture <= rising_capture` 时
+打印 `no echo`，`store_sample` 不被
+调用，`sample_index` 与
+`sample_ready` 保持不变，未满的样本
+集不会被污染。均值用整数除法，
+`sum / SAMPLE_COUNT` 的余数直接
+丢弃，`avg_mm` 的换算同样向下截断。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，空闲低电平，`trigger_pulse` 高 10 ms |
+| PA0 | HC-SR04 Echo | AF1_TIM2，CH1 双边沿捕获，`TIM_ICPOLARITY_BOTHEDGE`，预分频 83 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA1 Stream2 | 样本搬运 | 通道 5，字对齐，`store_sample` 逐次编程 `PAR` / `M0AR` / `NDTR` |
+| 缓冲 | `sample_buffer[8]` | `sample_index` 取模递增，归零才置 `sample_ready` |
+
+### 关键参数与调优
+
+- `sample_ready` 的置位条件固定为
+  索引归零。提前置位会让均值包含
+  未写满的旧样本，延后置位会让
+  打印周期超过 8 次测量。
+- 消费时先清 `sample_ready` 再求
+  均值。顺序颠倒会让同一次归零
+  触发两次打印，`average_duration`
+  也会重复计算同一组样本。
+- 无回波等待上限为 `waited < 50U`
+  次 `HAL_Delay(10)`。缩短上限会让
+  远距离回波被误判为无回波，延长
+  上限会拉长无回波时的循环周期。
+- 每次循环末尾有 `HAL_Delay(200)`。
+  打印周期约为 8 次测量加上等待与
+  200 ms 间隔之和，不是固定 1 s。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次
+有效测量打印一次 `avg_mm=` 与
+`avg_us=`；无回波时打印 `no echo`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 前 7 次测量没有任何打印 | `sample_ready` 仅在索引归零时置位，前 7 次只存样本 | 等第 8 次有效测量，归零后才打印均值 |
+| 同一组均值打印两次 | 消费时未先清 `sample_ready`，归零标志被重复检查 | 在 `average_duration` 之前清 0 |
+| 无回波后均值跳变 | 无回波路径误调用了 `store_sample`，样本集混入无效值 | 保持 `no echo` 分支不存样本 |
+| 均值比单次脉宽偏小 | `average_duration` 用整数除法截断余数，换算又向下取整 | 按截断误差评估，必要时保留余数再换算 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证前 7 次有效测量不打印、第 8 次索引归零才置 `sample_ready` 输出均值、无回波路径跳过 `store_sample` 的硬件行为。

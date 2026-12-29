@@ -665,3 +665,83 @@ rx_buffer[16]`，零初始化，地址同样稳定。
 | 中断进入但回调不触发 | 句柄 `Instance` 与中断流号不匹配 | 核对 `hdmatx` 为 Stream7、`hdmarx` 为 Stream5 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `DMA2_Stream7` 与 `DMA2_Stream5` 中断按 `hdmatx` / `hdmarx` 分流、`Instance == USART1` 守卫隔离完成回调的硬件行为。
+
+## 深度文档（Round 56）
+
+### 原理
+
+本页讲完成标志与等待粒度。`tx_done`
+与 `rx_done` 都是文件作用域的
+`static volatile uint8_t`，静态初始
+化为 0。`main` 先以
+`HAL_UART_Transmit_DMA` 发送横幅
+`"usart-dma ready\n"`（16 字节），
+再进入 `while (!tx_done) { HAL_Delay(10); }`；
+DMA2 Stream7 的中断经 `hdmatx` 分发，
+`HAL_UART_TxCpltCallback` 在
+`Instance == USART1` 时把 `tx_done`
+置为 `1U`。横幅 16 字节在 115200
+波特率下约需 1.4 ms 上线，实际完成
+远早于第一次 10 ms 轮询检查，观测
+到的等待由 `HAL_Delay(10)` 的粒度
+决定，而不是发送本身。
+
+接收侧同理：阻塞打印 `rx arm` 后，
+`HAL_UART_Receive_DMA` 武装
+`rx_buffer` 的 16 字节，`rx_done`
+只在 16 字节全部收齐时由
+`HAL_UART_RxCpltCallback` 置位，
+主循环再以同样的 10 ms 步长轮询。
+两个标志在本例中各只置位一次，
+`main` 从不复位它们，随后打印
+`rx[0]` 与 `rx[1]` 并进入空闲循环。
+复用发送或接收前若不先把对应标志
+清回 0，等待循环会立即通过，打印
+的可能是上一批数据。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 / PA10 | USART1 TX / RX | AF7_USART1，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设，`DMA_NORMAL`，中断用 `hdmatx` |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，`DMA_NORMAL`，中断用 `hdmarx` |
+| 标志 | `tx_done` / `rx_done` | `volatile uint8_t`，静态初值 0，回调置 1，主循环从不复位 |
+
+### 关键参数与调优
+
+- 两处等待都用 `HAL_Delay(10)`。
+  横幅约 1.4 ms 与 16 字节接收的
+  实际耗时都小于轮询步长，等待
+  延迟的下限是 10 ms，调优应先
+  考虑步长而非波特率。
+- `rx_done` 的触发条件是收满
+  `sizeof(rx_buffer)` 即 16 字节。
+  终端少发一字节时主循环会一直
+  轮询，`rx[0]` 与 `rx[1]` 的打印
+  不会提前发生。
+- 复用任一方向前先清对应标志，
+  再重新调用 `HAL_UART_Transmit_DMA`
+  或 `HAL_UART_Receive_DMA`。清零
+  放在调用之后会把本次完成的标志
+  误清，等待循环随之死锁。
+- 完成回调的守卫只比较 `Instance`，
+  不比较句柄指针。新增串口时两处
+  守卫都要同步，否则新外设的完成
+  事件会误置本例的标志。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后
+`rx arm`；终端发送满 16 字节后打印
+`rx[0]=0x..`、`rx[1]=0x..` 与
+`usart-dma done`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅发出后永久等待 `tx_done` | 发送完成回调未触发，或 `Instance` 守卫未匹配 | 核对 Stream7 中断用 `hdmatx` 与 `USART1` 守卫 |
+| 发不足 16 字节后永久等待 `rx_done` | `rx_done` 只在收满 16 字节时置位，部分数据不触发完成 | 补齐 16 字节再判断接收是否正常 |
+| 复用发送后立即打印旧数据 | `tx_done` 未清零，等待循环直接通过 | 重新发送前先把 `tx_done` 置 0 |
+| 接收完成后 `rx_done` 仍为 0 | Stream5 中断误用 `hdmatx`，完成标志未被清除 | 改为用 `uart_handle.hdmarx` 分发 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证横幅约 1.4 ms 上线却由 10 ms 轮询决定等待、`rx_done` 只在收满 16 字节后置位、标志不复位时复用等待立即通过的硬件行为。
