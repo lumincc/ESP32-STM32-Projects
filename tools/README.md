@@ -94,6 +94,8 @@
 | `uprint-check.py` | Python 3 + pyserial（解析 µprint G-code / M73 进度） |
 | `bms-can-check.py` | Python 3 + pyserial（解析 BMS CSV 行与 CAN 0x300 帧） |
 | `mi-remote-check.py` | Python 3 + pyserial（解析 BLE 遥控器 HID 键 / 光标报告） |
+| `bittorrent-tracker-check.py` | Python 3 + pyserial（解析 BitTorrent announce / peer 报告） |
+| `uart-ota-check.py` | Python 3 + pyserial（解析 UART OTA 捕获与 backlog 回放） |
 
 ## esp32-flash.sh
 
@@ -1137,6 +1139,32 @@ Round 48 的 `mi-remote` 验证用：解析 `REMOTE` 行的
 `key <码>`（0..255 或命名键）与 `cursor|move dx <值> dy <值>`
 （-127..127），判定至少一次键事件且至少一次光标移动。退出
 码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## bittorrent-tracker-check.py
+
+```sh
+python3 tools/bittorrent-tracker-check.py --file bt-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/bittorrent-tracker-check.py --file bt-log.txt
+python3 tools/bittorrent-tracker-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 49 的 `bittorrent-tracker` 验证用：解析 `TRACKER` 行的
+`announce info_hash <40 位十六进制>`、端口（6969 / 80）与
+`peers <数>`，判定至少一个 announce 且至少一个 peer 报告。
+退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## uart-ota-check.py
+
+```sh
+python3 tools/uart-ota-check.py --file uo-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/uart-ota-check.py --file uo-log.txt
+python3 tools/uart-ota-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 49 的 `uart-ota` 验证用：解析 `UART-OTA` 行的
+`capture bytes <数>` 与 `replay|backlog bytes <数>`，判定至少
+一次捕获且至少一次回放字节数大于 0。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
