@@ -88,6 +88,7 @@
 | `ctap-frame-check.py` | Python 3 + pyserial（解析 CTAP 2.1 HID 帧） |
 | `sds011-check.py` | Python 3 + pyserial（解析 SDS011 PM2.5 / PM10 浓度） |
 | `bt-bridge-check.py` | Python 3 + pyserial（解析 BLE→USB HID 桥键 / 鼠标报告） |
+| `usb-print-check.py` | Python 3 + pyserial（解析 USB 打印服务器 TCP 9100 转发） |
 
 ## esp32-flash.sh
 
@@ -1050,6 +1051,19 @@ Round 42 的 `bt-bridge` 验证用：解析 `BRIDGE` / `BT-BRIDGE`
 行的 `key <码>`（0..255）与 `mouse dx <值> dy <值>`
 （-127..127），判定至少一次键报告且至少一次鼠标移动。
 退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## usb-print-check.py
+
+```sh
+python3 tools/usb-print-check.py --file print-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/usb-print-check.py --file print-log.txt
+python3 tools/usb-print-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 43 的 `usb-print-server` 验证用：解析 `USB-PRINT` 行的
+USB Printer class 设备检测与 `port 9100` 会话转发字节数，
+判定至少一个打印设备且至少一次转发字节数大于 0。退出码：
+`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
