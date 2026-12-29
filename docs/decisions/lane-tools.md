@@ -1035,3 +1035,41 @@ Evidence. 未运行：本机无 Round 28 目标模组（BNO055 未确认；
 ADC 为板载），未烧录任何实例固件；两个新脚本仅用合成文件。
 真实姿态与 ADC 采样均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 29 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r29`（从 `origin/main` `f381c68` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 111. SPI 帧覆盖核对与缺口已补
+
+Evidence. 复核发现 `spi-frame-check.py`（12 字节帧）与
+`i2c-probe.sh` 已覆盖 Round 7 需求；STM32 SPI/I2C 传输与中断
+仍缺发送报告判定。新增 `tools/spi-check.py`（默认 dry-run；
+`--file` 离线、`--port` 实时，判定 `SPI TX <字节数>`）。dry-run
+`exit:0`；合成 2 报告 `PASS … (min=4, max=12)`（exit 0）；
+仅 RX `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 112. I2C 帧缺口已补
+
+Evidence. 新增 `tools/i2c-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `I2C TX|RX addr` 在 0x00..0x7F 内）。
+dry-run `exit:0`；合成 2 传输 `PASS … (addresses: ['0x3c',
+'0x68'])`（exit 0）；0xFF `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 113. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 63
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 114. Round 29 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 29 目标模组（SPI/I2C 为板载），
+未烧录任何实例固件；两个新脚本仅用合成文件。真实 SPI/I2C
+传输均未实测。
+Verdict. INCONCLUSIVE
