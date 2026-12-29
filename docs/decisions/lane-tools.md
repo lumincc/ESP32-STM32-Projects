@@ -1694,3 +1694,38 @@ Evidence. 未运行：本机无 Round 48 目标硬件（BLE 遥控器未
 确认），未烧录任何实例固件；新脚本仅用合成文件。真实 BLE
 遥控器 HID 报告未实测。
 Verdict. INCONCLUSIVE
+
+## Round 49 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r49`（从 `origin/main` `bf6e43c` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 177. BitTorrent announce 与 UART OTA 回放缺口已补
+
+Evidence. 复核发现 `tools/` 无 torrent / announce / bencode /
+uart-ota / backlog / replay 相关脚本。新增
+`tools/bittorrent-tracker-check.py`（默认 dry-run；判定
+`TRACKER announce` 20 字节 info_hash、端口 6969 / 80 与 peer
+报告）与 `tools/uart-ota-check.py`（判定 `UART-OTA` 捕获与
+replay / backlog 字节数 > 0）。dry-run 均 `exit:0`；合成
+tracker 日志 `PASS: 2 announce(s), 2 peer report(s)`（exit 0），
+短 info_hash `FAIL`（exit 1），端口 8080 `FAIL`（exit 1），无
+peer `FAIL`（exit 1）；合成 UART OTA 日志 `PASS: 2 capture
+report(s) (384 byte(s)), 1 replay report(s)`（exit 0），无回放
+`FAIL`（exit 1），0 字节 `FAIL`（exit 1）；不存在端口均
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 178. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 89
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 179. Round 49 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 49 目标硬件（BitTorrent 客户端
+/ UART OTA 串口未确认），未烧录任何实例固件；新脚本仅用合
+成文件。真实 announce 与 backlog 回放未实测。
+Verdict. INCONCLUSIVE
