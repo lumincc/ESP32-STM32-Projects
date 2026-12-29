@@ -2484,3 +2484,86 @@ unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 121. Round 49 new instance bittorrent-tracker
+
+Evidence. New instance
+`examples/esp32s3/bittorrent-tracker` was
+implemented independently (reference candidate
+prefuld00/esp32-s3-bittorrent-tracker, MIT,
+consulted for the feature shape; no code copied).
+Pure software, no peripherals. WiFi STA join
+starts two lwIP TCP servers: announce on port
+6969 and an HTML dashboard on port 80, plus a
+30-second expiry task. Announce handling reads
+the request, percent-decodes `info_hash` and
+`peer_id` (20 bytes each), `port`, `uploaded`,
+`downloaded`, `left`, `compact`, `event`, `ip`
+(falling back to the client source address);
+malformed requests get a bencode `failure
+reason` (HTTP 400). The peer database is a
+mutex-protected in-memory table of up to
+`BT_TRACKER_MAX_TORRENTS` torrents and
+`BT_TRACKER_MAX_PEERS` peers each, keyed by
+info_hash then peer_id; `event=stopped` removes
+the peer; peers unseen for `BT_TRACKER_PEER_TTL_S`
+are expired. Responses are bencode dictionaries
+with sorted keys (`complete`, `incomplete`,
+`interval`, `peers`); `compact=1` returns
+6-byte binary peer entries (IP + big-endian
+port), otherwise a list of `ip` / `peer id` /
+`port` dictionaries, excluding the requester.
+The dashboard lists torrents (seeders, leechers)
+and peers (address, port, left, transfer
+counters, age). HTTP-only (no UDP tracker), so
+the instance is a LAN test tracker. Build:
+`source ~/esp/esp-idf/export.sh && idf.py build`
+in `examples/esp32s3/bittorrent-tracker`
+succeeded after `idf.py fullclean` with 0
+`warning:` occurrences; `bittorrent-tracker.bin`
+is 0xb8ff0 bytes (758528). README follows
+`docs/project-context/doc-standard.md` (seven
+sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were
+removed before committing. No hardware was
+flashed or observed, so hardware behaviour
+stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
+
+## 122. Round 49 new instance uart-ota
+
+Evidence. New instance `examples/esp32s3/uart-ota`
+was implemented independently (reference
+candidate ADCDS/uart-ota, MIT, consulted for the
+feature shape; no code copied). UART1 (TX GPIO
+17, RX GPIO 16, 115200 8N1, all configurable)
+is read continuously by `uart_rx_task` and pushed
+into a sequence-numbered ring buffer allocated
+from PSRAM (`UART_OTA_BUFFER_KB`, default 256
+KiB) with an internal-RAM fallback. A TCP server
+on `UART_OTA_TCP_PORT` (default 23) accepts a
+single client at a time; `sender_task` replays
+the backlog oldest-first on connect and then
+streams live bytes, using a connection
+generation counter to notice disconnects; a
+per-connection `tcp_to_uart_task` forwards
+client bytes back to UART and owns cleanup.
+Host-side use is via `socat` PTY plus `picocom`
+or plain `nc`. The README states the design has
+no authentication or encryption and is for
+isolated bench use only. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/uart-ota` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`uart-ota.bin` is 0xbeb10 bytes (781056). README
+follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no
+absolute lane paths). Generated `build/` and
+`sdkconfig` were removed before committing. No
+hardware was flashed or observed, so hardware
+behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.

@@ -1,0 +1,51 @@
+menu "UART OTA Configuration"
+
+    config UART_OTA_WIFI_SSID
+        string "WiFi SSID"
+        default "lane-esp32"
+        help
+            WiFi network the bridge joins.
+
+    config UART_OTA_WIFI_PASSWORD
+        string "WiFi password"
+        default "change-me-123"
+        help
+            Password for the WiFi network. Change before real use.
+
+    config UART_OTA_TCP_PORT
+        int "TCP bridge port"
+        range 1 65535
+        default 23
+        help
+            TCP port the serial bridge listens on.
+
+    config UART_OTA_TX_GPIO
+        int "UART TX GPIO"
+        range 0 48
+        default 17
+        help
+            UART1 TX pin toward the target device.
+
+    config UART_OTA_RX_GPIO
+        int "UART RX GPIO"
+        range 0 48
+        default 16
+        help
+            UART1 RX pin from the target device.
+
+    config UART_OTA_BAUD
+        int "UART baud rate"
+        range 300 4000000
+        default 115200
+        help
+            Baud rate of the bridged serial link.
+
+    config UART_OTA_BUFFER_KB
+        int "Backlog ring buffer size in KiB"
+        range 16 2048
+        default 256
+        help
+            PSRAM ring buffer holding serial bytes for replay
+            when a TCP client connects.
+
+endmenu
