@@ -1787,3 +1787,49 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 96. Round 31 fourth-pass documentation deepening
+
+Evidence. `bme68x`, `gray-track-car`, `ov3660-camera`,
+`dht11-ble`, `dht20`, and `pmw3901` READMEs were
+deepened a fourth time without code changes, on top of
+their Round 27 `###` blocks. Each still has exactly seven
+`##` sections per `docs/project-context/doc-standard.md`;
+the fourth pass adds one further `###` subsection per
+instance (bus/config, counting/polling, buffer/config,
+startup/advertising, startup/task, and startup/loop
+semantics and boundaries drawn from the existing
+`main.c`: BME68x `I2C_NUM_0` bus with 7-bit device,
+shared 1000 ms timeout and unvalidated chip ID;
+gray-track-car integer sums of `bool on_line[5]`,
+`mid` priority and unreachable defensive `STATE_STOP`
+return; OV3660 initial `running`/`target_fps` state,
+`MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA` buffer and
+`ctlr_id` 0 / 8-bit / 64-byte DMA config; DHT11-BLE
+NVS erase-retry, NimBLE/GATT startup order, advertising
+flags/interval and `chr_access` error returns; DHT20
+`I2C_NUM_0` bus, zero-initialised `data[6]` and
+uninitialised `humidity`/`temp_c` printed only on
+`ESP_OK`; PMW3901 `SPI2_HOST` bus, zero-initialised
+`rx`, print check before `elapsed_ms` accumulation).
+`git diff --stat` shows only the six README files
+changed (134 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (15 for bme68x/gray-track-car, 14 for
+ov3660-camera, 6 for dht11-ble, 7 for dht20/pmw3901).
+
+## 97. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

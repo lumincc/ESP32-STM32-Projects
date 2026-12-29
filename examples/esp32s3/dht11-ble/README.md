@@ -75,6 +75,33 @@ DHT11 是单总线传感器：主机把数据线拉低 18 ms 后释放，传感�
   失败时重新广播；`BLE_GAP_EVENT_DISCONNECT`
   复位 `subscribed` 后重新广播。
 
+### 启动与广播语义与边界
+
+- `app_main` 先处理 NVS（两类错误
+  时擦除后重试），再初始化 NimBLE、
+  设置 GAP 设备名、注册 GATT 服务，
+  任一步失败返回；之后才创建
+  `sample_task`（栈 4096、优先级 5）。
+- `start_advertising` 的广播数据
+  标志为 `DISC_GEN | BREDR_UNSUP`，
+  名称取 `CONFIG_DHT11_BLE_DEVICE_NAME`，
+  扫描响应间隔 500 ms；参数为
+  UND/GEN、间隔 500–510 ms、
+  `BLE_HS_FOREVER`。任一设置失败
+  只打印错误并返回，不重试。
+- `chr_access` 只处理
+  `BLE_GATT_ACCESS_OP_READ_CHR`，
+  `os_mbuf_append` 失败返回
+  `BLE_ATT_ERR_INSUFFICIENT_RES`，
+  其余操作返回 `BLE_ATT_ERR_UNLIKELY`。
+- `sample_task` 以 `data[0] + data[1] / 10.0f`
+  与 `data[2] + data[3] / 10.0f` 组装
+  湿度与温度；通知仅在 `om` 非空
+  且已订阅、连接有效时发送。
+  `BLE_GAP_EVENT_SUBSCRIBE` 只在
+  `attr_handle` 等于特征值句柄时
+  更新 `subscribed`。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |

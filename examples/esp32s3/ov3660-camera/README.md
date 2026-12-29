@@ -101,6 +101,30 @@ JPEG/DVP；`fps` 命令只记录目标，不重新配置
   `frame_buf_len` 固定为
   `FRAME_BUF_MAX`（640×480）。
 
+### 缓冲与配置语义与边界
+
+- `app_main` 先把 `running` 置 0、
+  `target_fps` 置 15，再 `probe_sensor`；
+  探查只读 0x3000 与 0x300A 两字节，
+  读到即打印 `0x%02X%02X`，ID 不符
+  只打印警告，不阻止后续 DVP 配置。
+- `esp_cam_ctlr_alloc_buffer` 以
+  `MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA`
+  分配 `FRAME_BUF_MAX` 字节；分配
+  失败打印 `Frame buffer allocation failed`
+  并直接返回，不执行 enable。
+- DVP 配置 `ctlr_id` 为 0、
+  `clk_src` 为默认、`cam_data_width`
+  为 8、`dma_burst_size` 为 64、
+  `xclk_freq` 为 20000000；`pin_cfg`
+  的 `data_io` 按 D0 到 D7 配置顺序
+  排列。两个事件回调均返回 `false`；
+  `on_trans_finished` 每次计数一次
+  并打印 `received_size`。
+- `uart_task` 以栈 4096、优先级 5
+  在 `esp_cam_ctlr_enable` 后创建，
+  与主循环的计数打印并行运行。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |

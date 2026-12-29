@@ -79,6 +79,27 @@ PMW3901 用 SPI 寄存器：0x0D 为 Product ID（应为 0xA3），
   后继续；采样率 `CONFIG_PMW3901_SAMPLE_HZ`
   的 Kconfig 上限为 50。
 
+### 启动与循环语义与边界
+
+- `app_main` 以 `SPI2_HOST` 建总线，
+  `quadwp_io_num` 与 `quadhd_io_num`
+  为 -1、`max_transfer_sz` 为 16、
+  DMA 为自动；设备用模式 0、
+  默认时钟源、队列 1。Product ID
+  读失败用 `ESP_ERROR_CHECK` 中止，
+  ID 不符只警告后继续采样。
+- `read_reg` 的 `rx` 预置零值，
+  第二字节发送 0 作为 dummy；
+  读失败时 `*value` 保持原值。
+- 主循环 `delay_ms` 与 `print_ms`
+  （200）为整数；打印条件在
+  累加 `delay_ms` 之前判断
+  `elapsed_ms >= print_ms`，打印后
+  才把 `elapsed_ms` 复位为 0。
+  读失败分支 `vTaskDelay` 后
+  `continue`，`elapsed_ms` 不累加，
+  因此失败轮次不计入打印节拍。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |
