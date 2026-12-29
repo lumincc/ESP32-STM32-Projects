@@ -397,3 +397,74 @@ Flash 参数：`FLASH_TYPEPROGRAM_WORD`、`FLASH_SECTOR_11`、
 | 擦除后序号不连续 | 擦除后 `seq` 从 1 重启 | 需要全局单调序号时单独保存计数 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证写满 127 条后的擦除成本与断电半记录行为。
+
+## 深度文档（Round 52）
+
+### 原理
+
+本页讲上电行为与首次初始化。`main` 启动后第一
+件事是 `eeprom_init()`，它只检查 `flash_word(0)`
+是否等于 `EEPROM_MAGIC`（`0x45504552`，即
+`"EEPR"`）。首次上电时扇区内容为擦除态
+`0xFFFFFFFF`，不等于魔数，于是 `flash_erase_sector`
+擦除 `FLASH_SECTOR_11`，再用
+`FLASH_TYPEPROGRAM_WORD` 写回魔数。正常上电时
+word 0 已是魔数，`eeprom_init` 什么都不写，
+零擦除、零编程，全部记录原样保留。
+
+初始化之后，`main` 先调用 `eeprom_last_value(&seq)`
+读出 `last_seq` 与 `last_value`，打印
+`flash-eeprom ready` 后的两行，再执行
+`eeprom_store(12345U)`。`eeprom_store` 先用
+`eeprom_find_next` 找第一个 `0xFFFFFFFF` 空槽，
+再用 `eeprom_last_value` 取得上一序号，写
+`seq + 1` 与 `value` 两个 word。随后 `main` 再次
+调用 `eeprom_last_value` 打印 `after_store_seq=`
+与 `after_store_value=`，证明本次运行内写入立
+即被读回。`flash_program_word` 每次独立
+`HAL_FLASH_Unlock` / `HAL_FLASH_Lock`。
+
+复位只重启 CPU，Flash 内容不擦除，魔数与记录
+全部保留，下一次上电直接恢复 `last_seq` /
+`last_value`。整扇区擦除则把 128 KiB 全部回到
+`0xFFFFFFFF`，魔数也随之消失，只能重写魔数，
+序号从 1 重新开始，旧记录全部丢失。`eeprom_init`
+与写满后的擦除分支共用这条路径。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| 存储区 | Flash Sector 11 | 起始 `0x080E0000`，前 256 个 word |
+| 擦除参数 | `FLASH_SECTOR_11` | `FLASH_BANK_1`，`NbSectors = 1` |
+| 编程类型 | `FLASH_TYPEPROGRAM_WORD` | 每条记录 2 个 word |
+
+### 关键参数与调优
+
+- 首次上电擦除是必需的，正常上电不擦除。魔数
+  损坏时即使记录完好也会整扇区重建，这是
+  `eeprom_init` 的唯一判据。
+- `last_seq` / `last_value` 在任何写入前先读。
+  写入后重读才能确认 `seq + 1` 与新值落盘。
+- 擦除电压范围 `FLASH_VOLTAGE_RANGE_3` 对应
+  3.3 V 典型供电。换供电前先确认范围匹配。
+- 每次编程都独立解锁与上锁，`HAL_FLASH_Program`
+  返回值未检查。编程失败时上电只靠魔数与
+  `0xFFFFFFFF` 空槽扫描兜底。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` /
+`last_value=`，写入 12345 后 `after_store_seq=` /
+`after_store_value=12345`，最后 `flash-eeprom done`。
+首次上电时 `last_seq=0`、`last_value=0`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首次上电 `last_seq=0` | 扇区为擦除态，`eeprom_init` 刚写魔数 | 首次上电预期如此，复位后应读到上次记录 |
+| 正常上电记录全清 | word 0 魔数不匹配触发整扇区擦除 | 检查 `EEPROM_MAGIC` 是否被误写 |
+| 复位后 `last_value` 恢复 | Flash 非易失，复位不擦除 | 复位保留数据，整扇区擦除才清数据 |
+| `after_store_value` 与写入值不符 | 写入后未重读，或 `seq` 与 `value` 写入顺序中断 | 写入后重读 `eeprom_last_value` 并核对序号 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证首次上电初始化、正常上电零写入与复位保留数据的实际行为。

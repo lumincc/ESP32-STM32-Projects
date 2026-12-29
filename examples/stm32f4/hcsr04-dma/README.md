@@ -389,3 +389,73 @@ TIM2 预分频 83 后计数频率为 1 MHz，1 个计数等于 1 µs，
 | 恒 `no echo` | `falling <= rising` 或等待超时 | 检查 PA0 接线与捕获计数配置 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证声速温度漂移、平均敏感性与下降沿毛刺。
+
+## 深度文档（Round 52）
+
+### 原理
+
+本页讲触发时序与传感器周期。`trigger_pulse` 把 PA1
+置高，`HAL_Delay(10)` 后复位，触发脉冲宽约 10 ms。
+HC-SR04 推荐触发脉冲至少 10 µs，10 ms 超出下限
+约 1000 倍，传感器同样接受；代价是每轮至少多花
+10 ms，且脉冲期间 PA0 上任何边沿都会被
+`trigger_pulse` 末尾的清零丢弃。主循环等待
+`pulse_done` 最多 `50` 次 `HAL_Delay(10)`，约
+500 ms，之后再 `HAL_Delay(200)`，单轮至少约
+210 ms。传感器一个完整测量周期约 60 ms，本例
+节拍远高于该下限，正常情况下上一轮回波已结束。
+
+代码没有在下一轮触发前检查上一轮回波是否真正
+结束。`HAL_Delay(200)` 只是定时等待，不看
+`pulse_done`。若回波仍为高电平时触发，上升沿
+已在上一轮或清零中丢失，回调只会在下降沿时
+置 `pulse_done`，`rising_capture` 仍为 0，主循环
+`falling_capture > rising_capture` 仍通过，脉宽
+被算成 `falling_capture - 0`，得到虚假的大距离。
+双边沿捕获靠 `HAL_TIM_IC_CaptureCallback` 读
+PA0 电平区分上升沿与下降沿，下降沿才置
+`pulse_done`；上升沿必须先于下降沿到达，脉宽
+才有意义。`store_sample` 每次把样本写入
+`sample_buffer[sample_index]` 后自增取模 8，
+`sample_index` 回到 0 才置 `sample_ready`，主
+循环只在满 8 个样本后打印 `avg_mm=` 与 `avg_us=`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，空闲低电平 |
+| PA0 | HC-SR04 Echo | AF1_TIM2，CH1 双边沿捕获 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 捕获计数器 | 预分频 83，周期 `0xFFFFFFFF` |
+| DMA1 Stream2 | 样本搬运 | 通道 5，`NDTR = 1` |
+
+### 关键参数与调优
+
+- 触发脉冲 10 ms 远超 10 µs 下限。缩短到 100 µs
+  级别可省每轮约 10 ms，但要确认 `HAL_Delay`
+  的 1 ms 分辨率无法表达该宽度，需改用微秒延时。
+- 200 ms 末尾延时加 500 ms 等待上限，单轮最长
+  约 710 ms。缩短等待上限可加快无回波恢复，
+  但要保留量程边缘回波的到达时间。
+- `sample_ready` 只在第 8 个样本写入后置位。
+  打印频率固定为每 8 次有效测量一次，样本不足
+  8 个时 `sample_buffer` 初始内容不参与打印。
+- 上升沿丢失时 `falling > rising` 仍通过。触发
+  前应确认上一轮 `pulse_done` 已消费且 PA0 已
+  回低，再开始下一轮。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量
+打印一次 `avg_mm=` 与 `avg_us=`；无回波时打印
+`no echo`。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 偶发超大距离 | 上一轮回波仍高，上升沿丢失，`rising_capture` 为 0 | 触发前检查 PA0 已回低且上一轮已消费 |
+| 恒 `no echo` | 等待 500 ms 内无下降沿，或 `falling <= rising` | 检查 PA1 触发脉冲与 PA0 接线 |
+| 打印间隔忽长忽短 | `sample_ready` 只在满 8 个样本后置位 | 按 8 次测量一组理解打印节奏 |
+| 触发后第一轮无数据 | `trigger_pulse` 末尾清零丢弃脉冲期间边沿 | 触发脉冲期间不依赖捕获结果 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证 10 ms 触发脉冲、60 ms 传感器周期与回波残留时的边沿丢失。
