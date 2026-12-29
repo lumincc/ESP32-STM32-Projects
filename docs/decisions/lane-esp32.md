@@ -1997,3 +1997,32 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 105. Round 35 new instance pn532-spi
+
+Evidence. New instance `examples/esp32s3/pn532-spi/`
+was implemented independently from the
+`VictorObaro1/pn532-spi-idf` (MIT) reference: a pure-C
+PN532 SPI frame driver (`00 FF FF LEN ~LEN D4 <cmd>
+... ~checksum 00` out, `00 FF FF` header with LEN and
+checksum validation in), IRQ polled by level (no
+interrupt registration), firmware read (0x02) then
+SAM configuration (0x14) at startup, and passive
+`InListPassiveTarget` (0x4A) polling that prints UID
+bytes only when the UID changes. Defaults follow the
+brief: SCK GPIO 16, MISO GPIO 2, MOSI GPIO 1, SS
+GPIO 14, IRQ GPIO 47, all runtime-configurable via
+Kconfig; SPI mode 0 at 1 MHz, poll interval 500 ms.
+README documents the DIP/jumper SPI-mode switch and
+re-power requirement, the pin table, frame format,
+and troubleshooting. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py build` in `examples/esp32s3/pn532-spi`
+succeeded with 0 `warning:` occurrences; `pn532_spi.bin`
+is 0x319e0 bytes (203 kB). Generated `build/` and
+`sdkconfig` were removed before committing. PN532
+module availability was not confirmed and no hardware
+was flashed, so hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE; SPI-mode jumpers, antenna, and card
+presence need on-hardware confirmation.
