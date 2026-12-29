@@ -1059,3 +1059,16 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 57 — f429-mnist instance and F411 pendulum evaluation
+
+## f429-mnist (new instance)
+
+Evidence. Branch `lumin/lane-stm32-r57` cut from `origin/main` `4bef91a` (Merge PR #156). Blocking verification before delegation: `stm32f429xx.h` and `startup_stm32f429xx.s` (gcc) plus `system_stm32f4xx.c` exist in the CMSIS device submodule; `Drivers/CMSIS/NN` (CMSIS-NN kernels) exists in the local STM32CubeF4 checkout; no TFLM/tensorflow source and no trained MNIST model exist locally. The shared `examples/stm32f4/cmake/stm32f4xx_hal_conf.h` is generic and reusable for F429. Design: INT8 conv (3x3, 4 filters) via CMSIS-NN `arm_convolve_s8`, plain-C 2x2 max pool, plain-C dense 676->10, synthetic xorshift-seeded weights, built-in 28x28 test patterns, prediction/confidence/latency over USART2. This is the documented downgrade from TFLM INT8 + CMSIS-NN: no TFLM runtime and no trained model are available in the local SDK.
+Evidence. Parent independently rebuilt after delegation: `cmake -S examples/stm32f4/f429-mnist -B build/f429-mnist -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4" && cmake --build build/f429-mnist` exited 0 with 0 warnings; `arm-none-eabi-size` reported text 38464, data 9, bss 12188, dec 50661; `arm-none-eabi-nm` confirmed `arm_convolve_s8` and `arm_convolve_s8_get_buffer_size` linked. Build artifacts were removed after verification.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — no F429 board was flashed or probed; accuracy on real MNIST input is unmeasured (synthetic weights).
+
+## F411 inverted-pendulum LQR evaluation (no code this round)
+
+Evidence. The brief names no upstream candidate repository for the pendulum and specifies no concrete motor/driver substitutes. This lane is read-only on hardware: boards are operator-owned, no flash/reset or probing is run, and no motor, H-bridge driver, or encoder inventory is available to confirm. The F411 board itself has no motor driver, encoder input, or pendulum mechanics provisioned by this lane.
+Verdict. INCONCLUSIVE — motor/driver substitutes unconfirmed; no pendulum code written this round. Revisit only after a concrete substitute (motor, driver, encoder) is confirmed by the operator.
