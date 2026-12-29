@@ -757,3 +757,61 @@ GPIO_PIN_SET)`，总线从上电起就保持高
 | 某只器件温度行缺失 | `read_device_temp` 在 `ow_reset` 失败时直接返回 | 核对该器件 ROM 与总线复位时序 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证多个 TIM2 节拍在一次扫描期间到期时 `poll_pending` 合并为一次、清零先于扫描保留新节拍、以及 `poll_count` 增长但不打印的硬件行为。
+
+## 深度文档（Round 58）
+
+### 原理
+
+本页讲 1-Wire 字节的位序与 ROM 表的复制。`ow_write_byte`循环`i` 从 `0U`到`7U`，每次发送
+`ow_write_bit((uint8_t)((value >> i) & 1U))`，即先发最低有效位，后发最高有效位。`ow_read_byte`对称地组装：
+`value` 先置`0U`，循环 `i` 从 `0U` 到`7U`，执行`value |= (uint8_t)(ow_read_bit() << i)`，先收到的位放回最低位。
+写与读都按 LSB优先，字节内部的位序因此在总线上与内存中的数值定义一致。
+
+单个位的时序由`ow_write_bit` 与`ow_read_bit` 控制。写位先把 PA0 拉低`10U`微秒，有位时再拉高，等待`60U`
+微秒后恢复高电平并等待 `10U`微秒。读位先拉低 `10U` 微秒，拉高后等待`20U`微秒，切到输入再等`10U`微秒采样，
+随后切回输出等待 `50U`微秒。`ow_delay_us`按 `us * 42U`次空循环延时，注释假设84 MHz下每次循环约2 个周期。
+
+ROM 发现结果先落在`main` 内的局部`uint8_t rom[8]`，由`ow_search` 按LSB优先逐位写入：
+`rom[(i - 1U) / 8U] |= search_direction << ((i - 1U) % 8U)`，`i` 从 `1U` 到 `64U`。发现一只后，复制循环
+`for (i = 0U; i < 8U;i++)`把`rom[i]` 逐个写到`rom_table[device_count][i]`，再打印 `found rom=`，用
+`print_hex_byte(rom[i])`逐字节输出，最后`device_count++`。打印用的是局部`rom`，复制目标是文件作用域的
+`rom_table[OW_MAX_DEVICES][8]`，其中`OW_MAX_DEVICES`为 `4U`，上限检查是`device_count <OW_MAX_DEVICES`。
+`print_hex_byte` 发两个大写十六进制字符加一个空格，共 3字节，因此`found rom=`行在最后一个字节后还有一个空格，
+再接换行。
+
+`read_device_temp` 用`MATCH ROM` 命令`0x55U` 定向单只器件，随后按 `i` 从`0U` 到`7U` 写出全部 8 个
+`rom_table[index][i]`。转换前写一次，读`READ SCRATCHPAD``0xBEU` 前再写一次，两次都写完整 ROM。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据 | 输出推挽上拉与输入上拉切换，初始高电平 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | 预分频 `83U`，周期 `999999U`，中断模式 |
+
+### 关键参数与调优
+
+- 写与读的循环都从`i = 0U` 起步，位序由 `>> i` 与 `<< i`决定。改成从`7U`递减会把字节位序颠倒，ROM
+  与命令都会错位。
+- 复制循环的 8 次迭代与 `rom` 的 8个字节一一对应，少一次会让`rom_table`残留上一只器件的字节。
+- `print_hex_byte`的第三个字节是空格 ` `，不是换行。每行结束的换行由`uart_write("\n")`单独发出。
+- TIM2 预分频 `83U`与周期 `999999U`配合 84 MHz 时钟注释为1 MHz 计数、1秒节拍，`HAL_TIM_Base_Start_IT`启动中断
+  。
+- `OW_MAX_DEVICES`为4，`device_count`只在复制与打印后自增，发现上限由循环条件控制。
+
+### 预期输出与故障排查
+
+预期输出：每只器件一行 `found rom=` 加8个空格分隔的十六进制字节，随后`devices=N` 与`ds18b20-it polling`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 读到的 ROM 字节位序颠倒 | `ow_read_byte` 的移位方向与 `ow_write_byte` 不一致 | 保持先收到的位放回 `<< i` 的低位 |
+| `found rom=` 与后续 `rom=` 不一致 | 复制循环漏掉某个 `i`，`rom_table` 残留旧字节 | 核对 8 次复制与 `device_count` 自增顺序 |
+| `found rom=` 行尾多一个空格 | `print_hex_byte` 的第三个字节是空格 | 属于格式定义，换行由 `uart_write` 发出 |
+| `MATCH ROM` 后无响应 | 只写了部分 ROM 字节，器件未被选中 | 按 `i = 0` 至 `7` 写出全部 8 个 ROM 字节 |
+| 器件数超过 4 只未全部出现 | `OW_MAX_DEVICES` 为 4，循环上限已到 | 扩大 `rom_table` 维度与上限常量 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证 `ow_write_byte` 与 `ow_read_byte`的LSB优先位序在真实总线上的收发、8 字节
+`rom` 复制到`rom_table[device_count]` 的完整性、以及 `MATCH ROM`写出全部 8 个 ROM字节后单只器件响应的硬件行为。

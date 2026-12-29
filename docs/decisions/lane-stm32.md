@@ -1072,3 +1072,20 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — no F429 board was flas
 
 Evidence. The brief names no upstream candidate repository for the pendulum and specifies no concrete motor/driver substitutes. This lane is read-only on hardware: boards are operator-owned, no flash/reset or probing is run, and no motor, H-bridge driver, or encoder inventory is available to confirm. The F411 board itself has no motor driver, encoder input, or pendulum mechanics provisioned by this lane.
 Verdict. INCONCLUSIVE — motor/driver substitutes unconfirmed; no pendulum code written this round. Revisit only after a concrete substitute (motor, driver, encoder) is confirmed by the operator.
+
+# Round 58 — documentation deepening batch (twenty-second pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r58` cut from `origin/main` `cdfa7aa` (Merge PR #159). This round is documentation only: a deep-doc page `## 深度文档（Round 58）` was appended to each of f429-mnist (first deep-doc page), spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` implementations (full conv/pool/dense pipeline, tx/rx initialization and print scope, LSB-first byte ordering and rom_table copy, trigger_pulse sequencing, banner transmission and rx arm, volatile flash_word reads and address arithmetic, process_frame validation order and decode). The writes were delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the refactoring playbook; the parent reviewed the diff and confirmed exactly one Round 58 page per file and no code files touched. No code files were modified. Hardware availability for all seven was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 58)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+## SCT-013-030 current-monitoring candidate adjudication (Web Round 59, never adjudicated)
+
+Evidence. Verified with `gh api search/repositories -f q='SCT-013'`: `codetiger/PowerConsumptionMonitor-ESP32` is Apache-2.0 (last pushed 2022-01-04, 8 stars, top-level `PowerConsumptionMonitor/`, README, Grafana dashboard); `sharandac/powermeter` (51 stars, last pushed 2023-10-29) is GPL-3.0 and excluded by the brief's license rule; `pahowart/ampread` is MIT but Raspberry Pi Python/ADS1015, off-lane. No STM32F4 HAL SCT-013 candidate surfaced. An SCT-013 front end needs an ADC input plus a burden resistor; this lane has no provisioned current sensor, burden resistor, or probing hardware.
+Verdict. DEFER / QUEUE — do not implement this round. Revisit only after a permissively licensed, STM32F4-appropriate source and confirmed sensor/burden hardware. Hardware INCONCLUSIVE.

@@ -745,3 +745,56 @@ DMA2 Stream7 的中断经 `hdmatx` 分发，
 | 接收完成后 `rx_done` 仍为 0 | Stream5 中断误用 `hdmatx`，完成标志未被清除 | 改为用 `uart_handle.hdmarx` 分发 |
 
 硬件行为 INCONCLUSIVE：未烧录、未验证横幅约 1.4 ms 上线却由 10 ms 轮询决定等待、`rx_done` 只在收满 16 字节后置位、标志不复位时复用等待立即通过的硬件行为。
+
+## 深度文档（Round 58）
+
+### 原理
+
+本页讲横幅发送与接收武装的先后次序。`main` 内声明`static const char banner[] = "usart-dma ready\n";`，随后调用
+`HAL_UART_Transmit_DMA(&uart_handle, (uint8_t*)banner, (uint16_t)(sizeof(banner) -1U))`。长度用
+`sizeof(banner) - 1U`排除末尾的 `'\0'`，只发字符串本身加换行。发送启动后进入 `while (!tx_done)`等待，每次
+`HAL_Delay(10)`，由`HAL_UART_TxCpltCallback`在`Instance == USART1`时把 `tx_done` 置`1U`。两个标志`tx_done` 与
+`rx_done`都是文件作用域的`static volatileuint8_t`，本例只用一次，从不复位。
+
+`tx_done` 置位后，主循环先用阻塞`uart_write("rx arm\n")`发出武装提示，再调
+`HAL_UART_Receive_DMA(&uart_handle, rx_buffer,sizeof(rx_buffer))`。`rx_buffer` 是文件作用域的
+`uint8_t rx_buffer[16]`，长度参数`sizeof(rx_buffer)`即 16。接收启动后进入 `while (!rx_done)`等待，由
+`HAL_UART_RxCpltCallback`在 `Instance == USART1`时置`rx_done`。只有收满16字节才完成，部分数据不触发回调。
+
+完成后打印范围只覆盖前两个字节：`uart_write("rx[0]=0x")`加`print_hex(rx_buffer[0])`，再
+`uart_write("rx[1]=0x")`加`print_hex(rx_buffer[1])`，最后打印`usart-dma done`。其余14 个字节已由DMA写入
+`rx_buffer`，却没有被打印。`print_hex`发两个大写十六进制字符加换行，共 3 字节，与 `rx[0]`的前缀拼成一行。
+随后进入`HAL_Delay(100)` 的空闲循环。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | AF7_USART1，推挽，高速，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设，字节对齐 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，字节对齐 |
+
+### 关键参数与调优
+
+- 横幅长度用`sizeof(banner) - 1U`计算。直接用`sizeof(banner)` 会多发一个`'\0'` 字节，串口显示多一个不可见字符。
+- `rx arm` 用阻塞`uart_write` 发出，放在`HAL_UART_Receive_DMA`之前。观察者据此知道接收已武装。
+- 接收长度固定为16。少发一字节时`rx_done`不置位，主循环持续轮询，两个打印也不会提前发生。
+- 两路 DMA 均为`DMA_NORMAL`、字节对齐、`MemInc` 使能、`PeriphInc`禁用、优先级 `DMA_PRIORITY_HIGH`。
+- 两个等待步长都是`HAL_Delay(10)`，实际等待由回调置位与10毫秒轮询共同决定。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满16字节后打印`rx[0]=0x..`、`rx[1]=0x..`与`usart-dma done`
+。故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅后多一个不可见字符 | 发送长度用了 `sizeof(banner)`，把 `'\0'` 也发了 | 改为 `sizeof(banner) - 1U` |
+| 发 `rx arm` 后永久等待 | 终端发送不足 16 字节，`rx_done` 未置位 | 补齐 16 字节再判断接收 |
+| 只看到前两个接收字节 | 打印范围只覆盖 `rx_buffer[0]` 与 `rx_buffer[1]` | 按 `i = 0` 至 `15` 补打全部字节 |
+| 横幅发出后永久等待 `tx_done` | Stream7 中断未分发到 `hdmatx`，回调未触发 | 核对 `DMA2_Stream7_IRQHandler` 与 `USART1` 守卫 |
+| 复用接收后立即打印旧数据 | `rx_done` 未清零，等待循环直接通过 | 重新武装前先把 `rx_done` 置 0 |
+
+硬件行为 INCONCLUSIVE：未烧录、未验证横幅用 `sizeof(banner) - 1U` 经DMA2Stream7 发出后 `tx_done` 轮询、`rx arm`
+在接收武装前发出、以及收满16字节后只打印 `rx[0]` 与 `rx[1]` 的硬件行为。
