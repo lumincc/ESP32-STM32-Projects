@@ -1510,3 +1510,33 @@ Evidence. 未运行：本机无 Round 42 目标硬件（BLE 键盘 / 鼠标
 未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
 BLE→USB HID 转发未实测。
 Verdict. INCONCLUSIVE
+
+## Round 43 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r43`（从 `origin/main` `b1eb25f` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 159. USB 打印服务器 TCP 9100 转发缺口已补
+
+Evidence. 复核发现 `tools/` 无 9100 / printer / bulk 相关
+脚本。新增 `tools/usb-print-check.py`（默认 dry-run；判定
+`USB-PRINT` 打印设备检测、`port 9100` 与转发字节数 > 0）。
+dry-run `exit:0`；合成日志 `PASS: 1 USB Printer device(s), 2
+forward report(s) (1536 byte(s) total)`（exit 0）；无设备
+`FAIL`（exit 1）；转发 0 字节 `FAIL`（exit 1）；端口 8080
+`FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 160. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 82
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 161. Round 43 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 43 目标硬件（USB 打印机未
+确认），未烧录任何实例固件；新脚本仅用合成文件。真实
+TCP 9100 转发未实测。
+Verdict. INCONCLUSIVE
