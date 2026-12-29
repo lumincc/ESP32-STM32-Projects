@@ -1477,3 +1477,36 @@ Evidence. 未运行：本机无 Round 41 目标硬件（FIDO2 安全密钥 /
 SDS011 粉尘传感器未确认），未烧录任何实例固件；新脚本仅用
 合成文件。真实 CTAP 帧与 PM 浓度未实测。
 Verdict. INCONCLUSIVE
+
+## Round 42 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r42`（从 `origin/main` `ef352bf` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 156. BLE→USB HID 桥报告缺口已补
+
+Evidence. 复核发现 `ble-scan.py` 仅扫描宿主适配器、
+`usb-hid-enumerate.py` 仅枚举宿主 HID 设备、`usb-numpad-check.py`
+仅小键盘按键、`gamepad-servo-check.py` 仅手柄轴 / 键；BLE
+输入转发到 USB HID 的键 / 鼠标报告无覆盖。新增
+`tools/bt-bridge-check.py`（默认 dry-run；判定 `BRIDGE` /
+`BT-BRIDGE` 的 `key` 0..255 与 `mouse dx/dy` -127..127）。
+dry-run `exit:0`；合成日志 `PASS: 2 key report(s), 2 mouse
+movement(s)`（exit 0）；键 300 `FAIL`（exit 1）；dx 200
+`FAIL`（exit 1）；无鼠标 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 157. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 81
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 158. Round 42 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 42 目标硬件（BLE 键盘 / 鼠标
+未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
+BLE→USB HID 转发未实测。
+Verdict. INCONCLUSIVE
