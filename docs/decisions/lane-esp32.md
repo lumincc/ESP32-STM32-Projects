@@ -2884,3 +2884,37 @@ Evidence. Build exit 0 with 0 warnings; `motor-monitor.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 131. Round 56 new instance cinema-3d
+
+New instance `examples/esp32s3/cinema-3d` (real-time 3D
+landscape rendering): ILI9341 320x240 driven over bare SPI
+mode 0 with a DC GPIO, following the `st7735-menu` write
+path (SWRESET 0x01, SLPOUT 0x11, pixel format 0x3A = 0x55,
+MADCTL 0x36 = 0x48, DISPON 0x29). Rendering is a
+column-scanline pseudo-3D heightfield: each column marches
+a ray from the camera, projects the nearest terrain hit
+with `row = horizon + (cam_h - h) * focal / d`, paints a
+sky gradient above the surface row and distance-shaded
+terrain below, with a sun disc near a fixed azimuth.
+Two tasks pinned to cores 0 and 1 render 120-row strips
+into private framebuffers and flush under one SPI mutex;
+the camera state has a single writer (top task) under a
+separate mutex. Implementation delegated to a
+`pstack:poteto-agent` subagent under the Feature playbook;
+parent reviewed the diff, ran deslop (no slop found), and
+rebuilt independently. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/cinema-3d` succeeded with 0 `warning:`
+occurrences; `cinema-3d.bin` is 0x329c0 bytes (207296).
+README follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were removed
+before committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `cinema-3d.bin`
+0x329c0 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
