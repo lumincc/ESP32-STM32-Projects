@@ -816,3 +816,20 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — DS18B20 availability w
 
 Evidence. No flash or reset command was run. No DS18B20 hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 38 — hcsr04-dma batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r38` cut from `origin/main` `f5f5023` (Merge PR #98). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `hcsr04` (single-measurement input capture) was left untouched; new instance `hcsr04-dma` adds a DMA-managed ring buffer with 8-sample averaging. HC-SR04 availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## hcsr04-dma build
+
+Evidence. `cmake -S examples/stm32f4/hcsr04-dma -B build/hcsr04-dma -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/hcsr04-dma` finished with `[100%] Built target hcsr04-dma`. `file build/hcsr04-dma/hcsr04-dma` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 59400, data 9, bss 1420, dec 60829`; `nm` confirmed `TIM2_IRQHandler`, `HAL_TIM_IC_CaptureCallback`, and `store_sample`. Trig PA1 (10 ms pulse), echo PA0 TIM2 CH1 both-edge input capture (prescaler 83, 32-bit period), durations moved into an 8-entry ring buffer via DMA1 Stream2 channel 5 (peripheral-to-memory, circular, word alignment); average of 8 printed as `avg_mm=`/`avg_us=` over USART2 PA2/PA3 at 115200. A post-build review corrected `store_sample` to program `DMA1_Stream2` (matching the MSP init) and the instance was rebuilt cleanly.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — HC-SR04 availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 38)
+
+Evidence. No flash or reset command was run. No HC-SR04 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
