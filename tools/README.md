@@ -107,6 +107,7 @@
 | `cinema-3d-check.py` | Python 3 + pyserial（解析 ILI9341 3D 渲染帧率、分辨率与帧时间） |
 | `elv1-check.py` | Python 3 + pyserial（解析 ELV1 电表 telegram：OBIS、值与校验和） |
 | `f429-mnist-check.py` | Python 3 + pyserial（解析 STM32F429 MNIST 推理报告：数字、置信度与延迟） |
+| `wifi-nat-dns-check.py` | Python 3 + pyserial（解析 Wi-Fi NAT / DNS relay 报告：AP 子网、NAT 状态与 DNS 上游） |
 
 ## esp32-flash.sh
 
@@ -1329,6 +1330,23 @@ Round 57 的 `f429-mnist` 验证用：解析 `MNIST` /
 `digit=`/`confidence=`/`latency_ms=` 形式与位置形式；判定
 至少一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
+
+## wifi-nat-dns-check.py
+
+```sh
+python3 tools/wifi-nat-dns-check.py --file wnd-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/wifi-nat-dns-check.py --file wnd-log.txt
+python3 tools/wifi-nat-dns-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 58 的 `wifi-nat-dns` 验证用：解析 `WIFI-NAT-DNS` /
+`NAT-DNS` / `DNS-RELAY` / `AP-NAT` 行的 AP 子网（合法
+CIDR，八位组 0..255、前缀 0..32）、NAT 状态（on / forward
+/ enabled）与 DNS 上游 IPv4 及端口（1..65535，缺省 53），
+支持 `subnet=`/`nat=`/`dns_upstream=`/`dns_port=` 形式与
+位置形式。无效子网、NAT 关闭、缺 DNS 上游、坏端口不计入。
+退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错
+误。
 
 ## 边界
 
