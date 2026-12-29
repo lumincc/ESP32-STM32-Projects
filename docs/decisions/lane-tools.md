@@ -1252,3 +1252,41 @@ Evidence. 未运行：本机无 Round 34 目标模组（UART/SPI 为
 板载），未烧录任何实例固件；两个新脚本仅用合成文件。真实
 中断回显与 DMA 传输均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 35 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r35`（从 `origin/main` `6fa8921` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 134. PN532 SPI 读卡缺口已补
+
+Evidence. 复核发现无 PN532 脚本。新增
+`tools/pn532-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `PN532 UID` 长度 4..10 字节）。
+dry-run `exit:0`；合成 2 UID `PASS … (unique: 2)`（exit 0）；
+2 字节 UID `FAIL`（exit 1）。
+Verdict. VERIFIED
+
+### 135. USART DMA 缺口已补
+
+Evidence. 复核发现无 USART DMA 脚本（`spi-dma-check.py` 仅
+SPI）。新增 `tools/usart-dma-check.py`（默认 dry-run；
+`--file` 离线、`--port` 实时，判定 `USART DMA TX|RX`）。
+dry-run `exit:0`；合成 2 传输 `PASS … (min=32, max=32)`
+（exit 0）；普通 TX `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 136. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 72
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 137. Round 35 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 35 目标模组（PN532 未确认；
+USART DMA 为板载），未烧录任何实例固件；两个新脚本仅用
+合成文件。真实读卡与 DMA 传输均未实测。
+Verdict. INCONCLUSIVE
