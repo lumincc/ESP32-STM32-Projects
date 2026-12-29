@@ -1745,3 +1745,45 @@ seven `##` sections in the order 目的/原理/接线/预期行为/
 
 Verdict. VERIFIED (documentation completeness and
 repository hygiene for this commit).
+
+## 94. Round 30 documentation deepening (third pass)
+
+Evidence. `ds3231`, `dma-pwm`, `wifi`, `uart-echo`,
+`ble`, and `i2c` READMEs were deepened a third time
+without code changes, on top of their Round 26 `###`
+blocks. Each still has exactly seven `##` sections per
+`docs/project-context/doc-standard.md`; the third pass
+adds one further `###` subsection per instance (startup/
+alarm, initialization/callback, initialization/task,
+task/installation, initialization/callback, and startup
+semantics and boundaries drawn from the existing
+`main.c`: DS3231 bus-then-control/status/alarm/cal
+order, `bcd`/`from_bcd` encoding and `0x04` don't-care
+bits; DMA PWM LEDC-then-ADC init, `IRAM_ATTR`
+`vTaskNotifyGiveFromISR` and `portMAX_DELAY` wait;
+WiFi NVS/netif/event-loop init, AP-only `wifi_cfg` and
+30 s semaphore return; UART echo single-task creation,
+install parameters and `BUF_SIZE - 1` maxlen; BLE NVS
+erase-retry, `ble_hs_cfg` registration and `assert(0)`
+default; I2C bus-only `app_main` loop with interval
+delay after the scan). `git diff --stat` shows only the
+six README files changed (117 insertions, 0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (8 for ds3231/dma-pwm, 4 for wifi/ble, 1 for
+uart-echo, 3 for i2c).
+
+## 95. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

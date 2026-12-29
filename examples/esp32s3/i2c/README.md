@@ -65,6 +65,25 @@ kHz),然后循环里用 `i2c_master_probe` 逐个探测地址 0x20 到
   设备句柄；`glitch_ignore_cnt` 为 7，
   内部上拉已启用。
 
+### 启动语义与边界
+
+- `app_main` 只 `i2c_new_master_bus`，打印
+  `I2C bus ready` 后进入 `while (1)` 循环；
+  无设备句柄创建，`bus_config` 用
+  `I2C_NUM_0`、`I2C_CLK_SRC_DEFAULT`、
+  `glitch_ignore_cnt` 7 与内部上拉。
+- `scan_bus` 以 `SCAN_MIN_ADDR` 0x20 到
+  `SCAN_MAX_ADDR` 0x7F 逐地址调用
+  `i2c_master_probe`，`PROBE_TIMEOUT_MS`
+  为 50；命中打印地址并计数，
+  `found == 0` 时打印 `No devices found`，
+  否则打印 `Scan complete`。
+- 扫描间隔 `CONFIG_I2C_SCAN_INTERVAL_MS`
+  在每轮 `scan_bus` 返回后 `vTaskDelay`；
+  实际周期含扫描耗时；`app_main` 不
+  创建任务，扫描与打印都在 `app_main`
+  中。
+
 ## 接线
 
 不需要外部器件即可构建和运行扫描;有 I2C 器件时按其手册接线。
