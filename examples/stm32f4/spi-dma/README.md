@@ -186,3 +186,69 @@ DMA 配置（`stm32f4xx_hal_msp.c`）：字节对齐、内存自增、
 | DMA 中断无响应 | 流中断未使能 | 检查 DMA2 Stream3/4 IRQ |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证。
+
+## 深度文档（Round 49）
+
+### 原理
+
+本页从 HAL 初始化与错误处理角度复盘：`spi_init` 先配置
+PA7/PA6/PA5 为 `GPIO_AF5_SPI1`、PA4 为软件片选输出，再设置
+`spi_handle` 的主模式、双线、8 位、模式 0、分频 16、MSB
+先行、软件 NSS，最后 `HAL_SPI_Init`。DMA 句柄在
+`HAL_SPI_MspInit` 里初始化并绑定到 `spi_handle.hdmatx` /
+`hdmarx`，应用层直接调用 `HAL_SPI_TransmitReceive_DMA`。
+错误处理方面：`HAL_SPI_Init` 与 `HAL_SPI_TransmitReceive_DMA`
+的返回值均未检查，`spi_done` 只有成功路径置位；传输错误时
+主循环会永久等待 `while (!spi_done)`。`HAL_SPI_ErrorCallback`
+未重写，错误事件无法快速失败——这是本例与 `spi-it` 共有的
+结构性缺口，批量传输时应在错误回调里置位标志并上报。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| SPI1 MOSI | PA7 (`GPIO_AF5_SPI1`) | DMA2 Stream3 ch3 内存→外设 |
+| SPI1 MISO | PA6 (`GPIO_AF5_SPI1`) | DMA2 Stream4 ch3 外设→内存 |
+| SPI1 SCK | PA5 (`GPIO_AF5_SPI1`) | 分频 16，模式 0 |
+| CS（软件） | PA4 | `GPIO_MODE_OUTPUT_PP`，初始高 |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 器件 | SPI 从设备 / 逻辑分析仪 | 任意响应字节即可验证 |
+
+初始化顺序：GPIO → `HAL_SPI_Init` → DMA 句柄绑定（MSP）
+→ 中断使能。`HAL_NVIC_SetPriority(SPI1_IRQn, 2U, 0U)` 与
+DMA 流中断优先级均为 2。
+
+### 关键参数与调优
+
+- 初始化返回值未检查：`HAL_SPI_Init` 失败时 `spi_handle`
+  状态未知，`HAL_SPI_TransmitReceive_DMA` 会返回错误但
+  `spi_done` 不置位，主循环永久等待。生产实现应在
+  `HAL_SPI_Init` 后检查返回值并打印错误。
+- `HAL_SPI_ErrorCallback` 缺失：SPI 溢出、模式错误等事件
+  只会让 DMA 停止，`spi_done` 保持 0。重写错误回调置位
+  `spi_done` 并记录错误码是快速失败的最小改动。
+- `spi_done` 的 `volatile` 语义：中断回调写、主循环读，
+  `volatile` 防止编译器把等待循环优化成死循环；静态初值
+  0 适合一次性传输，循环传输时必须每次清零。
+- 等待粒度 10 ms：4 字节传输不到 10 µs，等待循环的实际
+  开销远大于传输本身；实时性要求高时在回调里直接处理
+  结果，避免轮询延迟。
+- 分频 16 的时钟预算：APB2 84 MHz / 16 ≈ 5.25 MHz，
+  对多数传感器足够；高速 Flash 读出时应改分频 2–4 并
+  确认从设备时序裕量。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久等待 `spi_done` | 初始化失败或传输错误 | 检查 `HAL_SPI_Init` 返回值，重写错误回调 |
+| 等待立即退出 | `spi_done` 未清零 | 每次传输前复位 `spi_done` |
+| `rx[0]=0x00` | 从设备无响应或 MISO 悬空 | 检查 PA6 接线与从设备上电 |
+| 数据错位 | CPOL/CPHA 与从设备不匹配 | 对照器件手册改 `CLKPolarity` / `CLKPhase` |
+| DMA 中断无响应 | 流中断未使能 | 检查 DMA2 Stream3/4 IRQ |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SPI 从设备验证。

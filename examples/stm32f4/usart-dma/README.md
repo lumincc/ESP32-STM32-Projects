@@ -178,3 +178,66 @@ DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
 | 数据错位 | 波特率不一致 | 核对 115200 8N1 |
 
 硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 收发。
+
+## 深度文档（Round 49）
+
+### 原理
+
+本页分析 DMA 收发的资源占用与失败模式：`HAL_UART_Transmit_DMA`
+与 `HAL_UART_Receive_DMA` 启动 DMA 流后立即返回，CPU 只在
+`while (!tx_done)` / `while (!rx_done)` 里以 10 ms 粒度轮询。
+DMA 模式下 CPU 不参与逐字节搬运，但本例的等待循环仍是
+忙等——`HAL_Delay(10)` 只是降低 CPU 占用，没有真正让出
+控制权。`uart_write` 用的阻塞 `HAL_UART_Transmit` 与 DMA
+传输共用同一个 UART：banner 用 DMA 发完后，主循环才用
+阻塞方式打印 `rx arm`，两者时序上串行，不会冲突；若在
+DMA 传输未完成时调用阻塞发送，会与 DMA 抢占 TX 通道。
+`HAL_UART_ErrorCallback` 未重写，DMA 错误时 `tx_done` /
+`rx_done` 保持 0，主循环永久等待。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| USART1 TX | PA9 (`GPIO_AF7_USART1`) | DMA2 Stream7 ch4 内存→外设 |
+| USART1 RX | PA10 (`GPIO_AF7_USART1`) | DMA2 Stream5 ch4 外设→内存 |
+| 器件 | USB-UART / ST-LINK VCP | 115200 8N1 |
+
+DMA 配置（`stm32f4xx_hal_msp.c`）：内存自增、外设地址固定、
+`DMA2_Stream7_IRQn` / `DMA2_Stream5_IRQn` 均优先级 2。
+
+### 关键参数与调优
+
+- 阻塞发送与 DMA 传输的互斥：`uart_write` 在 DMA 传输
+  完成后才调用；若在 `tx_done` 未置位时调用阻塞发送，
+  会与 DMA 抢占 TX 通道导致数据错乱。批量场景应统一
+  用 DMA 或统一用中断发送。
+- 等待循环的 `HAL_Delay(10)`：banner 发送约 1 ms，
+  10 ms 粒度意味着实际等待 10–20 ms；实时性要求高时
+  在回调里直接处理结果，避免轮询延迟。
+- 16 字节固定长度的等待语义：`HAL_UART_Receive_DMA`
+  收到满 16 字节才置 `rx_done`，终端发送不足 16 字节
+  时永久等待；需要不定长输入时应改用空闲线中断
+  （`HAL_UARTEx_ReceiveToIdle_DMA`）。
+- `tx_done` / `rx_done` 的清零责任：本例各用一次，
+  静态初值 0 足够；循环收发时必须在每次 `HAL_UART_*_DMA`
+  之前清零对应标志，否则等待循环立即退出。
+- `HAL_UART_ErrorCallback` 缺失：DMA 错误时无兜底，
+  主循环永久等待。重写错误回调置位标志并打印错误
+  码是快速失败的最小改动。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16
+字节后打印 `rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久等待 `rx arm` | 接收未满 16 字节 | 发送满 16 字节再观察 |
+| 数据错乱 | 阻塞发送与 DMA 抢占 | 等 `tx_done` 后再阻塞发送 |
+| 错误时卡死 | 无错误回调兜底 | 重写 `HAL_UART_ErrorCallback` 置位标志 |
+| 等待立即退出 | 完成标志未清零 | 每次传输前清零 `tx_done` / `rx_done` |
+| DMA 传输失败 | `hdmatx`/`hdmarx` 未绑定 | 确认 `HAL_UART_Init` 先于 DMA 调用 |
+
+硬件行为 INCONCLUSIVE：未烧录、未在真实终端上验证 DMA 收发。

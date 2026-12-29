@@ -194,3 +194,67 @@ HAL 回调执行时引脚状态尚未翻转回原态；若回调延迟超过
 | 循环模式异常 | `NDTR` 与 `M0AR` 重新编程 | 改用 HAL 循环 DMA 或保持单次搬运 |
 
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证。
+
+## 深度文档（Round 49）
+
+### 原理
+
+本页分析测量流水线与采样节奏：主循环每次先发 10 ms
+触发脉冲，等待 `pulse_done`（上限 50 × 10 ms = 500 ms），
+成功时把 `falling_capture - rising_capture` 存入环形
+缓冲，满 8 个样本后打印平均值；失败打印 `no echo`。
+每轮间隔 200 ms，8 个样本约 1.6 s 打印一次。`pulse_done`
+/ `rising_capture` / `falling_capture` 都在 `trigger_pulse`
+里清零，保证每轮从干净状态开始。`store_sample` 直接写
+DMA1 Stream2 寄存器做单次搬运，`sample_index` 归零时
+置 `sample_ready`。`average_duration` 对 8 个样本求和
+平均，`avg_mm = avg_us * 343 / 2000` 换算距离——343 m/s
+的声速假设室温 20 °C，温度漂移会直接影响距离精度。
+
+### 引脚/器件表
+
+| 信号 | STM32F407 引脚 | 备注 |
+| --- | --- | --- |
+| Trig | PA1 | `GPIO_MODE_OUTPUT_PP`，10 ms 高脉冲 |
+| Echo | PA0 (`GPIO_AF1_TIM2`) | TIM2 CH1，双边沿输入捕获 |
+| USART2 TX | PA2 (`GPIO_AF7_USART2`) | 115200 8N1 输出 |
+| USART2 RX | PA3 (`GPIO_AF7_USART2`) | 预留，程序不接收 |
+| 器件 | HC-SR04 超声波模块 | 测距 2 cm–4 m |
+
+捕获参数：`TIM_ICPOLARITY_BOTHEDGE`、`TIM_ICPSC_DIV1`、
+`ICFilter = 0`；DMA1 Stream2 通道 5、word 对齐。
+
+### 关键参数与调优
+
+- 等待上限 500 ms 与无回波场景：正常回波 < 30 ms，
+  500 ms 上限只在传感器故障或遮挡时生效；增大上限
+  只会让无回波场景等待更久，正常测量不受影响。
+- 样本数 8 与打印节奏：`sample_ready` 在 `sample_index`
+  归零时置位，即每 8 次有效测量打印一次；上电初期
+  前 7 次测量无输出属正常，调试时应等待约 1.6 s。
+- `falling_capture > rising_capture` 的校验：计数器自由
+  运行不回绕，正常情况下下降沿计数恒大于上升沿；校验
+  失败说明捕获错位或 `pulse_done` 残留，应检查
+  `trigger_pulse` 的清零逻辑。
+- 声速温度补偿缺失：343 m/s 对应 20 °C，温度每变
+  1 °C 声速约变 0.17%；高精度场景需读取温度并修正
+  换算系数，或改用 `avg_us` 原始值上层计算。
+- `ICFilter = 0` 的噪声敏感性：双边沿捕获无数字滤波，
+  Echo 线上的毛刺会产生虚假捕获；实测噪声大时应设
+  `ICFilter` 为 4–8 个采样周期滤波。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready` 后每 8 次有效测量打印一次
+`avg_mm=` 与 `avg_us=`；无回波时打印 `no echo`。
+故障排查：
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 恒 `no echo` | 回波未捕获或超时 | 检查 PA0 接线与模块供电 |
+| 上电初期无输出 | 样本未满 8 个 | 等待约 1.6 s 后打印 |
+| 距离偏差大 | 声速/换算错误 | 核对 `* 343 / 2000` 与温度补偿 |
+| 数值跳变 | 样本不足或回波噪声 | 等满 8 个样本，设 `ICFilter` |
+| `falling < rising` | 捕获错位或残留值 | 检查 `trigger_pulse` 的清零逻辑 |
+
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 HC-SR04 验证。
