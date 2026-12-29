@@ -70,6 +70,7 @@
 | `adc-check.py` | Python 3 + pyserial（解析单通道 ADC 原始采样） |
 | `spi-check.py` | Python 3 + pyserial（解析 SPI 发送字节数） |
 | `i2c-check.py` | Python 3 + pyserial（解析 I2C 传输地址） |
+| `am2320-check.py` | Python 3 + pyserial（解析 AM2320 温湿度） |
 
 ## esp32-flash.sh
 
@@ -805,6 +806,18 @@ python3 tools/i2c-check.py --port /dev/ttyUSB0 --duration 10
 Round 29 的 `i2c` 验证用：解析 `I2C TX|RX addr 0x…` 行，判定
 至少一个 0x00..0x7F 的地址。退出码：`0` 有合理地址（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## am2320-check.py
+
+```sh
+python3 tools/am2320-check.py --file am-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/am2320-check.py --file am-log.txt
+python3 tools/am2320-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 30 的 `am2320` 验证用：解析 `AM2320 temp|hum` 温度/
+湿度对，判定温度在 -40..85 °C、湿度在 0..100%。退出码：`0`
+有合理读数（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
