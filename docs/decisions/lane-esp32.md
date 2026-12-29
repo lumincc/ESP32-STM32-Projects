@@ -2380,3 +2380,33 @@ hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 118. Round 46 new instance uprint
+
+Evidence. New instance `examples/esp32s3/uprint` (Basic
+variant, >=4 MB flash) was implemented independently
+(reference candidate dmyrenne/uprint, MIT; GitHub API
+rate-limited during research, so the implementation
+follows the brief's feature shape and the local `ch348`
+CDC pattern; no code copied). microSD mounts as FAT
+at `/sdcard` via SDMMC 4-bit at 20 MHz. USB Host is
+root-port-only; the config descriptor is walked for a
+CDC data interface (class 0x02 or 0x10) with bulk IN
+and bulk OUT endpoints, claimed with 64-byte transfers.
+A print task sends G-code lines one at a time, waiting
+for a bulk IN `ok` ack (configurable timeout), skips
+comments and empty lines, and emits `M73 P<n>` every
+`UPRINT_M73_INTERVAL` percent. Console commands
+`list`, `start`, `pause`, `resume`, `cancel`, `status`
+run on USB-Serial-JTAG. Build: `source ~/esp/esp-idf/
+export.sh && idf.py build` in `examples/esp32s3/uprint`
+succeeded after `idf.py fullclean` with 0 `warning:`
+occurrences; `uprint.bin` is 0x58510 bytes (361744).
+README follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were removed
+before committing. No hardware was flashed or observed,
+so hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
