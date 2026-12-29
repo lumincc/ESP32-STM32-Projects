@@ -799,3 +799,20 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No BMP388, LIS3DSH, ST7920, BLDC, CAN, or EC600K hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 37 — ds18b20-it batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r37` cut from `origin/main` `487902c` (Merge PR #96). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. Existing `ds18b20` (Skip ROM, single-sensor polling loop) was left untouched; new instance `ds18b20-it` adds ROM search and TIM2-interrupt polling. DS18B20 availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## ds18b20-it build
+
+Evidence. `cmake -S examples/stm32f4/ds18b20-it -B build/ds18b20-it -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/ds18b20-it` finished with `[100%] Built target ds18b20-it`. `file build/ds18b20-it/ds18b20-it` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 60316, data 9, bss 1220, dec 61545`; `nm` confirmed `TIM2_IRQHandler`, `HAL_TIM_PeriodElapsedCallback`, and `ow_search`. 1-Wire on PA0 (push-pull with pull-up, input sampling), ROM search (SEARCH ROM 0xF0, 64 bits, `last_discrepancy`, up to 4 devices), MATCH ROM (0x55) / CONVERT T (0x44) / READ SCRATCHPAD (0xBE) per device, TIM2 prescaler 83 period 999999 (1 s interrupt) gating reads; results printed over USART2 PA2/PA3 at 115200.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — DS18B20 availability was not confirmed, and flashing/reading were not run.
+
+## Flashing and reset (Round 37)
+
+Evidence. No flash or reset command was run. No DS18B20 hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
