@@ -1,0 +1,55 @@
+menu "PN532 SPI Configuration"
+
+    orsource "$IDF_PATH/examples/common_components/env_caps/$IDF_TARGET/Kconfig.env_caps"
+
+    config PN532_SPI_SCK_GPIO
+        int "SPI SCK GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 16
+        help
+            GPIO number for the SPI clock line.
+
+    config PN532_SPI_MISO_GPIO
+        int "SPI MISO GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 2
+        help
+            GPIO number for the SPI data in line.
+
+    config PN532_SPI_MOSI_GPIO
+        int "SPI MOSI GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 1
+        help
+            GPIO number for the SPI data out line.
+
+    config PN532_SPI_SS_GPIO
+        int "SPI SS GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_OUT_RANGE_MAX
+        default 14
+        help
+            GPIO number for the SPI chip select line.
+
+    config PN532_SPI_IRQ_GPIO
+        int "PN532 IRQ GPIO number"
+        range ENV_GPIO_RANGE_MIN ENV_GPIO_IN_RANGE_MAX
+        default 47
+        help
+            GPIO number for the PN532 interrupt line. Polled
+            here; not used as an interrupt source.
+
+    config PN532_SPI_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 1000000
+        default 1000000
+        help
+            SPI bus clock frequency.
+
+    config PN532_SPI_POLL_INTERVAL_MS
+        int "Poll interval in ms"
+        range 100 5000
+        default 500
+        help
+            Delay between passive card polls.
+
+endmenu
