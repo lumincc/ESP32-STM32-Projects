@@ -1570,3 +1570,33 @@ Evidence. 未运行：本机无 Round 44 目标硬件（Art-Net 控制台 /
 DMX 灯具未确认），未烧录任何实例固件；新脚本仅用合成文件。
 真实 Art-Net 接收与 DMX512 输出未实测。
 Verdict. INCONCLUSIVE
+
+## Round 45 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r45`（从 `origin/main` `e85cd54` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 165. OBD K-Line PID / DTC 缺口已补
+
+Evidence. 复核发现 `tools/` 无 obd / k-line / kwp / DTC 相关
+脚本。新增 `tools/obd-kline-check.py`（默认 dry-run；判定
+`OBD PID` 0..255 且至少一个 DTC 或显式无 DTC 报告）。dry-run
+`exit:0`；合成 PID + DTC 日志 `PASS: 2 PID report(s), 2 DTC(s)
+(P0301, P0420)`（exit 0）；显式无 DTC `PASS`（exit 0）；
+PID 0x1FF `FAIL`（exit 1）；无 DTC 报告 `FAIL`（exit 1）；
+无 PID `FAIL`（exit 1）；不存在端口 `ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 166. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 84
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 167. Round 45 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 45 目标硬件（OBD-II K-Line
+车辆 / ECU 未确认），未烧录任何实例固件；新脚本仅用合成
+文件。真实 PID 与 DTC 读取未实测。
+Verdict. INCONCLUSIVE

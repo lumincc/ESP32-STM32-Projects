@@ -90,6 +90,7 @@
 | `bt-bridge-check.py` | Python 3 + pyserial（解析 BLE→USB HID 桥键 / 鼠标报告） |
 | `usb-print-check.py` | Python 3 + pyserial（解析 USB 打印服务器 TCP 9100 转发） |
 | `artnet-dmx-check.py` | Python 3 + pyserial（解析 Art-Net 宇宙与 DMX512 帧） |
+| `obd-kline-check.py` | Python 3 + pyserial（解析 OBD-II K-Line PID / DTC） |
 
 ## esp32-flash.sh
 
@@ -1079,6 +1080,20 @@ Round 44 的 `artnet-dmx` 验证用：解析 `ARTNET` 行的
 通道数（1..512），判定至少一个合理宇宙报告且至少一个合理
 DMX 帧。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误。
+
+## obd-kline-check.py
+
+```sh
+python3 tools/obd-kline-check.py --file obd-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/obd-kline-check.py --file obd-log.txt
+python3 tools/obd-kline-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 45 的 `obd-kline` 验证用：解析 `OBD` 行的
+`PID <号> value <值>`（0..255）与 DTC 码（`P`/`C`/`B`/`U`
++ 4 位十六进制），判定至少一个合理 PID 且至少一个 DTC 或
+显式无 DTC 报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
 
 ## 边界
 
