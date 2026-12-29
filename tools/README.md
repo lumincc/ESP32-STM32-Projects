@@ -72,6 +72,8 @@
 | `i2c-check.py` | Python 3 + pyserial（解析 I2C 传输地址） |
 | `am2320-check.py` | Python 3 + pyserial（解析 AM2320 温湿度） |
 | `ws0010-check.py` | Python 3 + pyserial（解析 WS0010/OLED 字符行） |
+| `gpio-interrupt-check.py` | Python 3 + pyserial（解析 GPIO 中断事件） |
+| `blink-check.py` | Python 3 + pyserial（解析点灯 ON/OFF） |
 
 ## esp32-flash.sh
 
@@ -831,6 +833,31 @@ python3 tools/ws0010-check.py --port /dev/ttyUSB0 --duration 10
 Round 31 的 `ws0010` 验证用：解析 `WS0010`/`OLED` 行的可打印
 `char|text|line` 内容，判定至少一行。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## gpio-interrupt-check.py
+
+```sh
+python3 tools/gpio-interrupt-check.py --file irq-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/gpio-interrupt-check.py --file irq-log.txt
+python3 tools/gpio-interrupt-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 32 的 `gpio-interrupt` 验证用：解析 `GPIO … INTERRUPT|IRQ`
+事件行，判定至少一次中断。退出码：`0` 有中断（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误。
+
+## blink-check.py
+
+```sh
+python3 tools/blink-check.py --file blink-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/blink-check.py --file blink-log.txt
+python3 tools/blink-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 32 的 `blink` 验证用：解析 `BLINK`/`LED` 的 `ON|OFF`
+状态行，判定至少一次状态（同时出现 ON 与 OFF 时报告完整
+切换）。退出码：`0` 有状态（PASS）、`1` 无（FAIL）、`2`
+端口 / 文件错误。
 
 ## 边界
 
