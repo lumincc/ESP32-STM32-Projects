@@ -1183,3 +1183,33 @@ Evidence. 未运行：本机无 Round 32 目标模组（GPIO/LED 为
 板载），未烧录任何实例固件；两个新脚本仅用合成文件。真实
 中断与点灯均未实测。
 Verdict. INCONCLUSIVE
+
+## Round 33 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r33`（从 `origin/main` `b381a18` 切出）。
+本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 127. CH348 8 路 UART 回显缺口已补
+
+Evidence. 复核发现无 CH348 脚本（`serial-echo-check.py` /
+`usart-echo-check.py` 仅单路）。新增
+`tools/ch348-check.py`（默认 dry-run；`--file` 离线、
+`--port` 实时，判定 `CH348 ECHO|RX channel` 在 0..7 内）。
+dry-run `exit:0`；合成 2 回显 `PASS … (channels: [0, 7])`
+（exit 0）；channel 9 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。
+Verdict. VERIFIED
+
+### 128. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 68
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 129. Round 33 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 33 目标模组（CH348/CH9344
+未确认），未烧录任何实例固件；新脚本仅用合成文件。真实 8
+路回显未实测。
+Verdict. INCONCLUSIVE
