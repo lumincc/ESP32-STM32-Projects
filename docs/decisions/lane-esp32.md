@@ -2026,3 +2026,36 @@ was flashed, so hardware behaviour stays unobserved.
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE; SPI-mode jumpers, antenna, and card
 presence need on-hardware confirmation.
+
+## 106. Round 36 new instance usb-numpad (NKRO base, TinyUSB downgrade)
+
+Evidence. New instance `examples/esp32s3/usb-numpad/`
+was implemented independently from the
+`Ryuk846/esp32s3-usb-numpad` (MIT) reference. First
+checked the local ESP-IDF v5.5.6 tree: `components/usb/`
+contains only the USB Host Library (`usb_host.h`,
+`usb_types_ch9.h`, `usb_types_stack.h`); no TinyUSB
+device stack exists in v5.5.6, while the candidate
+requires ESP-IDF v6.0.2. Per the brief, the instance
+was downgraded to an NKRO base version and the
+toolchain was not upgraded: a pure-C 5x4 GPIO matrix
+scan (rows output, columns pulled up, 1 ms per row),
+an NKRO 17-bit key bitmap printed to serial, and a
+per-key WS2812B LED chain driven by RMT TX at 10 MHz
+(pressed keys green, others off). Defaults: rows
+GPIO 1-5, cols GPIO 6-8, LED GPIO 38, scan 10 ms,
+brightness 64, all Kconfig-configurable. README
+documents the downgrade, the pin table, and that no
+USB HID endpoint is implemented. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/usb-numpad` succeeded with 0
+`warning:` occurrences; `usb_numpad.bin` is 0x30090
+bytes (197 kB). Generated `build/` and `sdkconfig`
+were removed before committing. Hardware availability
+was not confirmed and no hardware was flashed, so
+hardware behaviour stays unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE; USB HID device stack unavailable in
+ESP-IDF 5.5.6, so the instance is an NKRO base
+version with no USB endpoint.
