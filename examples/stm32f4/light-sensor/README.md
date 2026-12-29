@@ -57,3 +57,66 @@ calibrate the voltage-to-percentage mapping locally.
 
 Build VERIFIED (Round 22). Hardware INCONCLUSIVE — light sensor
 availability was not confirmed and flashing/reading were not run.
+
+## 深度文档（Round 43）
+
+### 原理与数据流
+
+PA4 is an analog input on ADC1 channel 4 (12-bit, right
+aligned, software trigger, 15-cycle sampling, clock
+prescaler PCLK_DIV2). Each poll takes 8 conversions with
+`HAL_ADC_Start` + `HAL_ADC_PollForConversion` (10 ms
+timeout), averages only the successful ones, converts the
+mean to millivolts with `value * 3300 / 4095`, and maps
+the voltage linearly to a brightness percentage: 3300 mV
+is 0% (dark), 500 mV is 100% (bright), and in between
+`bright_pct = (3300 - mv) * 100 / 2800`. The loop prints
+`adc=`, `mv=`, and `bright_pct=` every 500 ms. The sensor
+is a photoresistor divider, so high voltage means dark
+and low voltage means bright — the opposite of a direct
+photodiode reading. The mapping is a heuristic, stated
+as uncalibrated in the code.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| ADC1 IN4 | PA4 | analog | 12-bit, 15-cycle sampling |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+| Device | Photoresistor | voltage divider | 3300 mV dark, 500 mV bright |
+
+### 关键参数与调优
+
+- 8-sample average with per-sample 10 ms poll timeout;
+  failed conversions are skipped, and `count == 0` yields
+  `value = 0`. Increase the sample count for smoother
+  readings at the cost of poll time.
+- Sampling time 15 cycles: the ADC input impedance needs
+  time to charge; longer sampling (e.g. 84 cycles) helps
+  high-impedance divider circuits.
+- Heuristic endpoints 3300 mV (0%) and 500 mV (100%):
+  re-measure in darkness and bright light and update
+  both constants.
+- The linear map is an approximation; photoresistor
+  resistance vs illuminance is exponential, so the
+  percentage is indicative only.
+- ADC clock prescaler PCLK_DIV2 (21 MHz ADC clock from
+  42 MHz APB2) stays within the 36 MHz ADC limit.
+
+### 预期输出与故障排查
+
+- Expected: `light-sensor ready`, then `adc=`, `mv=`,
+  `bright_pct=` every 500 ms.
+- `adc=` stuck at 4095: PA4 floating or the divider top
+  shorted to 3.3 V; check the resistor wiring.
+- `adc=` stuck at 0: divider bottom grounded or the ADC
+  channel misconfigured.
+- `bright_pct` jumps wildly: 15-cycle sampling too short
+  for the divider impedance — lengthen the sampling
+  time or add more averaging.
+- Brightness inverted vs expectation: the divider is
+  wired with the photoresistor on the wrong side — swap
+  the resistor and photoresistor positions.
+- No `light-sensor ready`: board not flashed or USART2
+  not attached.

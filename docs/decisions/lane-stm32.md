@@ -891,3 +891,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No stepper, fan, ESP8266, buzzer, IR receiver, or water-level hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 43 — documentation deepening batch (eighth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r43` cut from `origin/main` `b1eb25f` (Merge PR #114). This round is documentation only: a first deep-doc page `## 深度文档（Round 43）` was appended to each of light-sensor, timer, oled, automation, m24c64, and mqtt README.md (none had prior deep-doc pages), written from the actual `main.c` implementations. No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 43)
+
+Evidence. No flash or reset command was run. No light sensor, SSD1306 OLED, automation, M24C64, or Wi-Fi module hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
