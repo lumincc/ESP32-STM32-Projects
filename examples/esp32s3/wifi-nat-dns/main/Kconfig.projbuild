@@ -1,0 +1,53 @@
+menu "WiFi NAT DNS Configuration"
+
+    config NAT_DNS_STA_SSID
+        string "STA SSID"
+        default ""
+        help
+            Upstream 2.4 GHz network the STA joins. Empty means AP-only mode.
+
+    config NAT_DNS_STA_PASSWORD
+        string "STA password"
+        default ""
+        help
+            Password for the upstream network.
+
+    config NAT_DNS_AP_SSID
+        string "AP SSID"
+        default "ESP32-NAT"
+        help
+            SSID of the local access point served to downstream clients.
+
+    config NAT_DNS_AP_PASSWORD
+        string "AP password"
+        default "12345678"
+        help
+            WPA2-PSK password for the local access point. Must be at least 8 characters.
+
+    config NAT_DNS_AP_IP
+        string "AP IP address"
+        default "192.168.4.1"
+        help
+            IPv4 address of the AP interface. Netmask is 255.255.255.0 and the gateway equals this address.
+
+    config NAT_DNS_UPSTREAM
+        string "Upstream DNS server"
+        default ""
+        help
+            Empty means auto-detect from the STA netif DNS. Otherwise an IPv4 literal.
+
+    config NAT_DNS_PORT
+        int "DNS relay port"
+        range 1 65535
+        default 53
+        help
+            UDP port the DNS relay listens on.
+
+    config NAT_DNS_TIMEOUT_MS
+        int "Upstream DNS timeout in milliseconds"
+        range 200 10000
+        default 2000
+        help
+            How long the relay waits for an upstream DNS response before dropping the query.
+
+endmenu
