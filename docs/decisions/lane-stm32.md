@@ -770,3 +770,20 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board SPI behavior 
 
 Evidence. No flash or reset command was run. No UART or SPI hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 35 — usart-dma batch
+
+## Branch and toolchain confirmation
+
+Evidence. Branch `lumin/lane-stm32-r35` cut from `origin/main` `6fa8921` (Merge PR #90). Toolchain check: `arm-none-eabi-gcc --version` -> `arm-none-eabi-gcc (Arch Repository) 16.2.0`; `openocd --version` -> `Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty`; SDK at `~/stm32-hal/STM32CubeF4`. No name collision: `usart-dma` is distinct from `uart-echo`, `usart`, and `uart-echo-it`. On-board UART availability was not confirmed before implementation.
+Verdict. VERIFIED (branch cut and toolchain/SDK presence only).
+
+## usart-dma build
+
+Evidence. `cmake -S examples/stm32f4/usart-dma -B build/usart-dma -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4"` configured; `cmake --build build/usart-dma` finished with `[100%] Built target usart-dma`. `file build/usart-dma/usart-dma` -> `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, with debug_info, not stripped`; `arm-none-eabi-size` -> `text 26032, data 9, bss 1316, dec 27357`; `nm` confirmed `DMA2_Stream7_IRQHandler`, `DMA2_Stream5_IRQHandler`, `HAL_UART_TxCpltCallback`, and `HAL_UART_RxCpltCallback`. USART1 PA9/PA10 (GPIO_AF7_USART1) at 115200, DMA2 Stream7 channel 4 TX / Stream5 channel 4 RX, banner via `HAL_UART_Transmit_DMA`, 16-byte capture via `HAL_UART_Receive_DMA`; no external hardware.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — on-board UART behavior was not flashed or observed.
+
+## Flashing and reset (Round 35)
+
+Evidence. No flash or reset command was run. No UART hardware was probed.
+Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
