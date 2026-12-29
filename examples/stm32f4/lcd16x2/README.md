@@ -64,3 +64,66 @@ this lane. Use `openocd` once a board is attached. Verify with a
 Build VERIFIED (Round 25). Hardware INCONCLUSIVE — LCD and
 potentiometer availability were not confirmed and flashing/
 display were not run.
+
+## 深度文档（Round 44）
+
+### 原理与数据流
+
+The HD44780 is driven in 4-bit mode with RW tied to GND
+(write-only). Data lines D4-D7 are PA0, PA1, PA4, PA5;
+RS is PA6 and EN is PA7, all push-pull outputs. Each byte
+goes out as two nibbles, high first, with an EN pulse and
+1 ms delays around it. `lcd_init()` waits 40 ms, sends
+0x03 three times with 5 ms delays, then 0x02 (4-bit mode),
+then commands 0x28 (4-bit, 2 lines, 5x7), 0x0C (display
+on, cursor off), 0x06 (entry increment, no shift), and
+0x01 (clear). `main` writes `Hello STM32!` at address
+0x80 (line 1) and `LCD 16x2 OK` at 0xC0 (line 2), then
+prints `lcd16x2 ready` over USART2. There is no busy-flag
+polling — timing delays stand in for it.
+
+### 引脚与器件表
+
+| Signal | Pin | Alternate function | Notes |
+| --- | --- | --- | --- |
+| D4 | PA0 | push-pull | data bit 0 |
+| D5 | PA1 | push-pull | data bit 1 |
+| D6 | PA4 | push-pull | data bit 2 |
+| D7 | PA5 | push-pull | data bit 3 |
+| RS | PA6 | push-pull | command/data select |
+| EN | PA7 | push-pull | enable strobe |
+| RW | GND | tied low | write-only |
+| USART2 TX | PA2 | `GPIO_AF7_USART2` | 115200 8N1 |
+| USART2 RX | PA3 | `GPIO_AF7_USART2` | 115200 8N1 |
+| Device | HD44780 | 4-bit parallel | 16x2 character LCD |
+
+### 关键参数与调优
+
+- Init order matters: the 0x03 x3 + 0x02 handshake moves
+  the display from 8-bit to 4-bit mode; skipping it
+  leaves the display in 8-bit mode and every byte is
+  misread.
+- Each command waits 2 ms (`lcd_command`) and each nibble
+  waits 1 ms around the EN pulse; the clear command
+  (0x01) needs about 1.5 ms — the 5 ms delay after it
+  covers this.
+- Address 0x80 = line 1 start, 0xC0 = line 2 start (DDRAM
+  offsets 0x00 and 0x40). Writing past column 16 wraps
+  to the hidden DDRAM, not the next line.
+- RS high = data, RS low = command; swapping them writes
+  commands as characters and leaves the display blank.
+- The 5x7 font (0x28) matches standard modules; 0x20
+  would select 4x10, which most 16x2 displays lack.
+
+### 预期输出与故障排查
+
+- Expected: `Hello STM32!` on line 1, `LCD 16x2 OK` on
+  line 2, and `lcd16x2 ready` on UART.
+- Blank display: EN pulse too short, RS polarity wrong,
+  or the 4-bit handshake skipped — re-check the init.
+- Garbled text: nibble order reversed (low first) or EN
+  delay too short for the module's clock.
+- Line 2 text on line 1: address 0xC0 not issued before
+  the second string.
+- No `lcd16x2 ready`: board not flashed or USART2 not
+  attached.

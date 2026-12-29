@@ -903,3 +903,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No light sensor, SSD1306 OLED, automation, M24C64, or Wi-Fi module hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 44 — documentation deepening batch (ninth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r44` cut from `origin/main` `a60804f` (Merge PR #117). This round is documentation only: a first deep-doc page `## 深度文档（Round 44）` was appended to each of l293d-motor, seven-segment, lcd16x2, json, one-net, and w5500-modbus README.md (none had prior deep-doc pages), written from the actual `main.c` implementations. No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 44)
+
+Evidence. No flash or reset command was run. No L293D motor, seven-segment display, HD44780 LCD, Wi-Fi module, or W5500/RS-485 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
