@@ -94,6 +94,29 @@ RIGHT 4096/2048、硬转向 1024/4096 与
   轮询间隔用 `CONFIG_TRACK_POLL_MS`，
   打印只在状态变化时发生。
 
+### 计数与轮询语义与边界
+
+- `decide` 把 `bool on_line[5]` 以整数
+  求和：`left` 为 D1+D2，`mid` 为 D3，
+  `right` 为 D4+D5；`left == 2` 与
+  `right == 2` 判硬转向，`left`/`right`
+  为 1 判软转向。`mid` 为真时
+  直接返回 FORWARD，不看两侧计数；
+  末尾 `return STATE_STOP` 是防御
+  兜底，前面的分支已覆盖全部情形。
+- 每轮 `on_line[i] = gpio_get_level(...) == 0`
+  直接取电平，无消抖或滤波；
+  `vTaskDelay` 在读与判断后执行，
+  实际轮询周期包含读 GPIO 的耗时。
+- `app_main` 先初始化 5 路传感器输入
+  与 4 个 IN 输出，再以 timer 0/
+  channel 0 配 ENA、timer 1/channel 1
+  配 ENB；`ledc_channel_config` 的
+  初始 `duty` 为 0。`drive` 用枚举
+  顺序（`STATE_STOP` 为 0 …）索引
+  `duty_table`；`set_motor` 的两次
+  调用均用 `ESP_ERROR_CHECK`。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |

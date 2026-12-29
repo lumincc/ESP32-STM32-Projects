@@ -76,6 +76,27 @@ raw/65535 × 200 − 50。CRC 未校验，读到
   数值，失败只打印 `DHT20 read failed`；
   采样间隔用 `CONFIG_DHT20_SAMPLE_INTERVAL_MS`。
 
+### 启动与任务语义与边界
+
+- `app_main` 以 `I2C_NUM_0` 建总线
+  （`glitch_ignore_cnt` 7、内部上拉），
+  再以 7 位地址添加设备；两步均用
+  `ESP_ERROR_CHECK`。随后打印就绪行
+  并创建 `sample_task`（栈 4096、
+  优先级 5）；初始化不做任何读数。
+- `dht20_read` 的发送与接收超时
+  均为 `TIMEOUT_MS`（1000 ms）除以
+  `portTICK_PERIOD_MS`；`data[6]` 预置
+  零值，读取失败时 `humidity` 与
+  `temp_c` 不被赋值。
+- `sample_task` 的 `humidity` 与
+  `temp_c` 未初始化；只在
+  `dht20_read` 返回 `ESP_OK` 时打印，
+  失败只打印 `DHT20 read failed`。
+  `vTaskDelay` 在成功或失败后都
+  执行，实际周期包含一次触发与
+  100 ms 等待。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |
