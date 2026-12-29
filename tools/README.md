@@ -87,6 +87,7 @@
 | `iperf3-check.py` | Python 3 + pyserial（解析 iperf3 客户端带宽结果） |
 | `ctap-frame-check.py` | Python 3 + pyserial（解析 CTAP 2.1 HID 帧） |
 | `sds011-check.py` | Python 3 + pyserial（解析 SDS011 PM2.5 / PM10 浓度） |
+| `bt-bridge-check.py` | Python 3 + pyserial（解析 BLE→USB HID 桥键 / 鼠标报告） |
 
 ## esp32-flash.sh
 
@@ -1036,6 +1037,19 @@ Round 41 的 `sds011` 验证用：解析 `SDS011` 行的
 `PM2.5 <值>` 与 `PM10 <值>`（ug/m3，0..1000），判定至少
 一次两者齐全且合理的读数。退出码：`0` 有（PASS）、`1` 无
 （FAIL）、`2` 端口 / 文件错误。
+
+## bt-bridge-check.py
+
+```sh
+python3 tools/bt-bridge-check.py --file bt-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/bt-bridge-check.py --file bt-log.txt
+python3 tools/bt-bridge-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 42 的 `bt-bridge` 验证用：解析 `BRIDGE` / `BT-BRIDGE`
+行的 `key <码>`（0..255）与 `mouse dx <值> dy <值>`
+（-127..127），判定至少一次键报告且至少一次鼠标移动。
+退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
