@@ -62,6 +62,26 @@ NVS、netif 和事件循环,注册 `WIFI_EVENT` 与 `IP_EVENT` 处理器,
   30 秒超时时返回，未连接时不启动 HTTP
   任务。
 
+### 初始化与任务语义与边界
+
+- `app_main` 先 `nvs_flash_init`、
+  `esp_netif_init`、`esp_event_loop_create_default`，
+  再创建 `ip_sem` 与 `esp_wifi_init`，
+  创建 STA netif 并注册 `WIFI_EVENT` 与
+  `IP_EVENT` 处理器；每一步均用
+  `ESP_ERROR_CHECK`。
+- `wifi_cfg` 只填 AP 字段（SSID、密码、
+  频道 1、`WPA2_PSK`）；`esp_wifi_set_mode`
+  用 `WIFI_MODE_STA`，随后 `esp_wifi_set_config`
+  与 `esp_wifi_connect`。`xSemaphoreTake`
+  上限 30000 ms，超时直接返回，
+  `http_get_task` 不创建。
+- `http_get_task` 以栈 4096、优先 5
+  创建；`request` 缓冲 256 字节，
+  `snprintf` 固定 HTTP/1.0 请求；
+  `freeaddrinfo(res)` 在连接成功后
+  调用，失败路径在 `continue` 前调用。
+
 ## 接线
 
 不需要外部器件;需要一个可接入的 WiFi AP。真实 SSID 与密码由

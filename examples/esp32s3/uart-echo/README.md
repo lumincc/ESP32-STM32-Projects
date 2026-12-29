@@ -66,6 +66,26 @@ TX、GPIO 16 RX、115200 波特率。
   `len == 0` 时静默循环，无日志。
   `app_main` 只创建任务，不打印日志。
 
+### 任务与安装语义与边界
+
+- `app_main` 只 `xTaskCreate(echo_task,
+  "uart_echo_task", TASK_STACK_SIZE, NULL,
+  10, NULL)`，无其他日志；`echo_task`
+  先打印 `UART%d: TX GPIO %d, RX GPIO %d,
+  %d baud`，再安装驱动。
+- `uart_driver_install` 的参数为
+  `(UART_PORT, BUF_SIZE * 2, 0, 0, NULL, 0)`；
+  `uart_param_config` 用 `UART_DATA_8_BITS`、
+  `UART_PARITY_DISABLE`、`UART_STOP_BITS_1`、
+  `UART_HW_FLOWCTRL_DISABLE`、
+  `UART_SCLK_DEFAULT`。`malloc` 失败时
+  `vTaskDelete(NULL)` 直接结束任务。
+- 循环内 `uart_read_bytes` 的 `maxlen` 为
+  `BUF_SIZE - 1`（1023）；`len > 0` 时
+  先 `data[len] = '\0'` 再打印 `%s`，
+  回显长度为 `len`；`len == 0` 时
+  静默循环。
+
 ## 接线
 
 需要外部器件:一个 3.3 V 的 USB 转串口设备。

@@ -60,6 +60,25 @@
   `pattern_num` 为 1。`max_store_buf_size`
   为 1024，`conv_frame_size` 为 256。
 
+### 初始化与回调语义与边界
+
+- 初始化顺序为先 `ledc_timer_config` 与
+  `ledc_channel_config`，再 `adc_continuous_new_handle`
+  与 `adc_continuous_config`，注册回调后
+  `adc_continuous_start`；每一步均用
+  `ESP_ERROR_CHECK`。
+- `conv_done_cb` 以 `IRAM_ATTR` 从 ISR
+  用 `vTaskNotifyGiveFromISR` 通知，
+  返回 `must_yield == pdTRUE`；`task_handle`
+  在 `adc_continuous_start` 后以
+  `xTaskGetCurrentTaskHandle` 保存。
+- 主循环 `ulTaskNotifyTake(pdTRUE,
+  portMAX_DELAY)` 无超时等待；`adc_continuous_read`
+  超时为 0，`ret != ESP_OK` 时 `continue`；
+  `parsed` 缓冲为 `READ_LEN /
+  SOC_ADC_DIGI_RESULT_BYTES` 个样本，
+  `parse_data` 失败也 `continue`。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

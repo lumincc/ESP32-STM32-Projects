@@ -74,6 +74,25 @@ DS3231 用 BCD 寄存器：0x00-0x06 为秒到年，0x08 控制，
   `REG_HOST_SYNC`（0x2B）只定义、不读写；
   时间只读、不写。
 
+### 启动与报警语义与边界
+
+- 启动顺序为先 `i2c_new_master_bus` 与
+  `i2c_master_bus_add_device`，再读控制
+  寄存器 0x08 改位后写回，读状态 0x0A
+  打印，写 Alarm1（4 字节）与 Alarm2
+  （3 字节），读数字校准 0x2A；每一步
+  均用 `ESP_ERROR_CHECK`，失败即中止。
+- `bcd` 以 `(v / 10 << 4) | (v % 10)` 编码，
+  `from_bcd` 以 `(v >> 4) * 10 + (v & 0x0F)`
+  解码；Alarm1 的 `{bcd(0), bcd(0), 0x04,
+  0x04}` 与 Alarm2 的 `{bcd(30), 0x04,
+  0x04}` 中的 `0x04` 为不关心位。
+- 主循环先 `read_time` 再 `read_temperature`，
+  打印间隔用 `CONFIG_DS3231_PRINT_INTERVAL_MS`，
+  不含实际读耗时；`reg_read`/`reg_write`
+  超时统一为 `TIMEOUT_MS / portTICK_PERIOD_MS`
+  （1000 ms），`glitch_ignore_cnt` 为 7。
+
 ## 接线
 
 | 信号 | 默认引脚 | 可配置项 |

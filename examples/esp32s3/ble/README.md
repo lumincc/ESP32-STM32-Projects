@@ -68,6 +68,26 @@ NimBLE 端口,注册 GAP 设备名,添加一个 GATT 服务(UUID 0x1234)
   先擦除再重试；`gatt_register_cb` 的默认
   分支 `assert(0)`。
 
+### 初始化与回调语义与边界
+
+- `app_main` 先处理 NVS（`ESP_ERR_NVS_NO_FREE_PAGES`
+  或 `ESP_ERR_NVS_NEW_VERSION_FOUND` 时
+  `nvs_flash_erase` 后重试），再 `nimble_port_init`、
+  `ble_svc_gap_init` 与设备名设置、`ble_svc_gatt_init`
+  与 `ble_gatts_add_svcs`；每一步失败直接
+  `nimble_port_deinit` 后返回。
+- `ble_hs_cfg` 注册 `reset_cb`、`sync_cb`、
+  `gatts_register_cb` 与 `store_status_cb`，
+  再 `ble_store_config_init` 与
+  `nimble_port_freertos_init(nimble_host_task)`；
+  `nimble_host_task` 先打印 `NimBLE host task
+  started` 再 `nimble_port_run`。
+- `gatt_register_cb` 处理 `BLE_GATT_REGISTER_OP_SVC`
+  与 `BLE_GATT_REGISTER_OP_CHR`，默认分支
+  `assert(0)`；`chr_access` 只处理
+  `BLE_GATT_ACCESS_OP_READ_CHR`，其余操作
+  返回 `BLE_ATT_ERR_UNLIKELY`。
+
 ## 接线
 
 不需要外部器件。手机或电脑的 BLE 扫描工具能看到广播。
