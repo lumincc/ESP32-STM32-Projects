@@ -86,6 +86,30 @@ TX、GPIO 16 RX、115200 波特率。
   回显长度为 `len`；`len == 0` 时
   静默循环。
 
+### 配置与循环语义与边界
+
+- `uart_config` 的 `data_bits` 为
+  `UART_DATA_8_BITS`、`parity` 为
+  `UART_PARITY_DISABLE`、`stop_bits` 为
+  `UART_STOP_BITS_1`、`flow_ctrl` 为
+  `UART_HW_FLOWCTRL_DISABLE`、
+  `source_clk` 为 `UART_SCLK_DEFAULT`。
+  `UART_PORT`、`UART_BAUD_RATE`、
+  `UART_TXD`、`UART_RXD` 与
+  `TASK_STACK_SIZE` 均为宏别名。
+- `echo_task` 的日志打印在
+  `uart_driver_install` 之前；`data`
+  以 `malloc(BUF_SIZE)` 分配，
+  失败打印 `Failed to allocate receive buffer`
+  并 `vTaskDelete(NULL)`。循环内
+  `uart_read_bytes` 的 `maxlen` 为
+  `BUF_SIZE - 1`（1023），超时为
+  `20 / portTICK_PERIOD_MS`。
+- `uart_write_bytes` 用 `ESP_ERROR_CHECK`；
+  `app_main` 的 `xTaskCreate` 返回值
+  未检查。`data[len] = '\0'` 只用于
+  `%s` 打印，回显长度仍为 `len`。
+
 ## 接线
 
 需要外部器件:一个 3.3 V 的 USB 转串口设备。

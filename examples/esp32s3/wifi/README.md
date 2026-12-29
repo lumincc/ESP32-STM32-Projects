@@ -82,6 +82,30 @@ NVS、netif 和事件循环,注册 `WIFI_EVENT` 与 `IP_EVENT` 处理器,
   `freeaddrinfo(res)` 在连接成功后
   调用，失败路径在 `continue` 前调用。
 
+### 配置与请求语义与边界
+
+- `wifi_event_handler` 的 `arg` 与
+  `base` 均被忽略；`ip_sem` 与
+  `retry_count` 为静态全局变量，
+  `retry_count` 初值 0。`http_get_task`
+  的 `hints` 只设 `ai_family` 与
+  `ai_socktype`，`request` 在任务
+  入口一次性 `snprintf`。
+- `http_get_task` 的 `res` 初值
+  `NULL`；`err != 0 || res == NULL`
+  时等 1 秒后 `continue`。`addr`
+  取 `res` 首条记录的 `sin_addr`；
+  `s < 0` 时先 `freeaddrinfo(res)`
+  再等 1 秒。`write` 失败与
+  `setsockopt` 失败均等 4 秒。
+- 读循环 `recv_buf[64]` 每轮
+  `memset` 后读 `sizeof(recv_buf) - 1`；
+  `r <= 0` 时退出循环并打印
+  `Last read=%d errno=%d`，随后
+  `close(s)` 并等 10 秒。`ip_sem`
+  为二进制信号量，`xSemaphoreTake`
+  上限 30000 ms。
+
 ## 接线
 
 不需要外部器件;需要一个可接入的 WiFi AP。真实 SSID 与密码由
