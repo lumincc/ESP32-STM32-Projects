@@ -1767,3 +1767,42 @@ Evidence. 未运行：本机无 Round 50 目标硬件（Wi-Fi 观测仪表
 盘 / SIM7670G PPP 未确认），未烧录任何实例固件；新脚本仅用
 合成文件。真实 API 报告与 PPP 拨号未实测。
 Verdict. INCONCLUSIVE
+
+## Round 51 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r51`（从 `origin/main` `9aaefd2` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 51 check
+scripts](1cee120d-ad31-400b-a185-863653e61a61)`），父 chat 复
+核 diff 并独立验证；提交前走 deslop。本轮只做复核与补缺口，
+未烧录、未对板子做写操作。
+
+### 183. 音频频谱 dB 与 USB 键盘 HID 缺口已补
+
+Evidence. 复核发现 `tools/` 无 spectrum / FFT / Hann /
+WebSocket / kbd / keyboard / Usage ID / boot protocol 相关
+脚本。新增 `tools/audio-spectrum-check.py`（默认 dry-run；
+判定 `SPECTRUM` 的 bin 0..511、频率 0..8000 Hz、dB
+-120..0）与 `tools/usb-kbd-check.py`（判定 `KBD` 8 字节 boot
+报告的修饰键与键用法）。dry-run 均 `exit:0`；合成频谱日志
+`PASS: 2 SPECTRUM report(s)`（exit 0），bin 600 / 频率 9000 /
+dB 5 均 `FAIL`（exit 1）；合成键盘日志 `PASS: 3 KBD
+report(s)`（exit 0），空报告 / mod 0x1FF / key 0x00 均
+`FAIL`（exit 1）；不存在端口均 `ERROR`（exit 2）。父 chat
+独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 184. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过（`SYNTAX-OK`）。全部 93
+个脚本 dry-run 均 `exit:0`（6 个需目标参数的脚本以
+`--port`/`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 185. Round 51 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 51 目标硬件（PDM 麦克风 /
+USB 键盘未确认），未烧录任何实例固件；新脚本仅用合成文件。
+真实 FFT 频谱与 HID boot 报告未实测。
+Verdict. INCONCLUSIVE
