@@ -125,6 +125,33 @@ JPEG/DVP；`fps` 命令只记录目标，不重新配置
   在 `esp_cam_ctlr_enable` 后创建，
   与主循环的计数打印并行运行。
 
+### 帧处理与状态语义与边界
+
+- `on_get_new_trans` 在 `running`
+  为假时返回 `false`；为真时把
+  `frame_buffer` 与 `frame_buf_len`
+  填入 `*trans`，仍返回 `false`。
+  `on_trans_finished` 以
+  `frame_count++` 计数并打印
+  `trans->received_size`，返回
+  `false`。两个回调均忽略
+  `handle` 与 `arg`。
+- `uart_task` 的 `config` 用
+  `UART_DATA_8_BITS`、`UART_PARITY_DISABLE`、
+  `UART_STOP_BITS_1`、`UART_HW_FLOWCTRL_DISABLE`、
+  `UART_SCLK_DEFAULT`；`uart_driver_install`
+  的接收缓冲为 1024，发送缓冲与
+  队列为 0。`cmd[16]` 预置零值，
+  `uart_read_bytes` 取 `sizeof(cmd) - 1`
+  字节，超时 100 ms。
+- `probe_sensor` 的 `bus_handle`
+  与 `dev_handle` 在函数内声明；
+  读失败时 `r1`/`r2` 以 `(int)` 打印。
+  `sccb_read16` 的 `addr[2]` 以
+  大端写寄存器地址。`frame_count`、
+  `running` 与 `target_fps` 均为
+  `volatile int`。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |

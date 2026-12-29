@@ -100,6 +100,28 @@ PMW3901 用 SPI 寄存器：0x0D 为 Product ID（应为 0xA3），
   `continue`，`elapsed_ms` 不累加，
   因此失败轮次不计入打印节拍。
 
+### 传输与配置语义与边界
+
+- `bus_config` 的 `quadwp_io_num`
+  与 `quadhd_io_num` 为 -1、
+  `max_transfer_sz` 为 16；`dev_config`
+  的 `mode` 为 0、`clock_source` 为
+  默认、`queue_size` 为 1。`dev_handle`
+  为静态全局变量。`id` 预置零值，
+  读失败用 `ESP_ERROR_CHECK` 中止。
+- `read_reg` 的 `tx[2]` 为
+  `{reg | 0x80, 0x00}`、`rx[2]` 预置
+  零值；`length` 与 `rxlength` 均为
+  16，`ret == ESP_OK` 时取 `rx[1]`。
+  `combine` 以 `(int16_t)((uint16_t)high
+  << 8 | low)` 组装有符号 16 位。
+- 主循环的 `motion`、`xl`、`xh`、
+  `yl`、`yh` 未初始化读后使用；
+  任一读失败打印 `PMW3901 read failed`
+  后 `vTaskDelay` 并 `continue`。
+  `delay_ms` 以 `1000 / CONFIG_PMW3901_SAMPLE_HZ`
+  整数除法计算，`print_ms` 固定 200。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |

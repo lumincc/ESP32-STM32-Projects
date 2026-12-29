@@ -117,6 +117,28 @@ RIGHT 4096/2048、硬转向 1024/4096 与
   `duty_table`；`set_motor` 的两次
   调用均用 `ESP_ERROR_CHECK`。
 
+### 配置与状态语义与边界
+
+- `LEDC_MODE` 固定为
+  `LEDC_LOW_SPEED_MODE`；`ledc_init`
+  的 `timer_cfg` 不设 `clk_cfg` 以外
+  字段，`chan_cfg` 的 `duty` 初值 0、
+  `hpoint` 为 0。`set_motor` 先
+  `ledc_set_duty` 再 `ledc_update_duty`，
+  两次均用 `ESP_ERROR_CHECK`。
+- `state_name` 的 `default` 返回
+  `?`；`drive` 的 `duty_table` 以
+  枚举顺序索引，最大占空比 4096，
+  `LEDC_MAX_DUTY`（`1 << 13`）不参与
+  限幅。`decide` 的 `left`/`right`
+  以 `int` 求和，`mid` 为 `int`。
+- 主循环 `sensors[5]` 与 `ins[4]`
+  以 `CONFIG_*` 宏初始化；传感器
+  先设方向再设 `GPIO_PULLUP_ONLY`，
+  IN1–IN4 只设输出方向。`prev`
+  初值 `STATE_STOP`；`state != prev`
+  时才 `drive` 并打印。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |

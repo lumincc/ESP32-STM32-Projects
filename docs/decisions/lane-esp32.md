@@ -2059,3 +2059,47 @@ Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE; USB HID device stack unavailable in
 ESP-IDF 5.5.6, so the instance is an NKRO base
 version with no USB endpoint.
+
+## 107. Round 37 fifth-pass documentation deepening
+
+Evidence. `bme68x`, `gray-track-car`, `ov3660-camera`,
+`dht11-ble`, `dht20`, and `pmw3901` READMEs were
+deepened a fifth time without code changes, on top of
+their Round 31 `###` blocks. Each still has exactly seven
+`##` sections per `docs/project-context/doc-standard.md`;
+the fifth pass adds one further `###` subsection per
+instance (field/loop, config/state, frame/state,
+sample/publish, conversion/loop, and transfer/config
+semantics and boundaries drawn from the existing
+`main.c`: BME68x `buf[2]` write, `calib[0..7]`-only
+print and `||`-chained status/data reads; gray-track-car
+`LEDC_LOW_SPEED_MODE` fixed, `state_name` `?` default
+and `sensors[5]`/`ins[4]` macro init; OV3660 callbacks
+ignoring `handle`/`arg`, `cmd[16]` zero-init and
+`volatile int` state; DHT11-BLE `data[5]` zero-init,
+`hum=%.1f,temp=%.1f` format and `NULL` mbuf guard;
+DHT20 `NULL`/0-length receive, big-endian `h_raw`/`t_raw`
+and unclamped conversion; PMW3901 `quadwp`/`quadhd` -1,
+`{reg | 0x80, 0x00}` transaction and uninitialised
+`motion`/`xl`/`xh`/`yl`/`yh`). `git diff --stat` shows
+only the six README files changed (139 insertions,
+0 deletions).
+
+Verdict. VERIFIED (documentation completeness). Hardware
+behaviour for the six instances remains INCONCLUSIVE,
+as before; builds remain VERIFIED from their original
+rounds (15 for bme68x/gray-track-car, 14 for
+ov3660-camera, 6 for dht11-ble, 7 for dht20/pmw3901).
+
+## 108. README completeness and artifacts excluded
+
+Evidence. All six touched READMEs each have exactly
+seven `##` sections in the order 目的/原理/接线/预期行为/
+构建/烧录与验证/状态. Build commands use relative paths;
+`grep -c 'home/lumin'` in each touched README returned 0.
+`git diff --name-only` shows only the six README files
+(plus this decision file); no `build/` or generated
+`sdkconfig` files are staged. `git diff --check` passed.
+
+Verdict. VERIFIED (documentation completeness and
+repository hygiene for this commit).

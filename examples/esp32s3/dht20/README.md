@@ -97,6 +97,27 @@ raw/65535 × 200 − 50。CRC 未校验，读到
   执行，实际周期包含一次触发与
   100 ms 等待。
 
+### 换算与循环语义与边界
+
+- `dht20_read` 的 `trigger` 为
+  0x2C；发送失败直接返回 `ret`。
+  `vTaskDelay` 固定 100 ms 后
+  `i2c_master_transmit_receive` 以
+  `NULL` 指针与长度 0 只读 6 字节；
+  接收失败直接返回 `ret`。
+- `h_raw` 以 `data[0] << 8 | data[1]`、
+  `t_raw` 以 `data[2] << 8 | data[3]`
+  组装；`data[4..5]` 丢弃。湿度以
+  `(float)h_raw / 65535.0f * 100.0f`、
+  温度以 `(float)t_raw / 65535.0f *
+  200.0f - 50.0f` 换算，无范围钳制。
+- `sample_task` 的 `humidity` 与
+  `temp_c` 在循环内声明；打印格式
+  为 `DHT20: humidity %.1f%%, temp %.1f C`。
+  `vTaskDelay` 用
+  `CONFIG_DHT20_SAMPLE_INTERVAL_MS`，
+  在成功与失败后都执行。
+
 ## 接线
 | 信号 | 默认引脚 | 可配置项 |
 | --- | --- | --- |
