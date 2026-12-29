@@ -850,3 +850,15 @@ Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — flash erase/program be
 
 Evidence. No flash or reset command was run. No hardware was probed.
 Verdict. INCONCLUSIVE — flashing/reset and hardware behavior not run.
+
+# Round 40 — documentation deepening batch (sixth round, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r40` cut from `origin/main` `c3cc2f5` (Merge PR #105). This round is documentation only: a first deep-doc page `## 深度文档（Round 40）` was appended to each of ds18b20, hcsr04, bh1750, ina219, yl69, and ph README.md (these six had no prior deep-doc pages), written from the actual `main.c` implementations. No code files were modified. Hardware availability for all six was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 40)
+
+Evidence. No flash or reset command was run. No DS18B20, HC-SR04, BH1750, INA219, YL69, or pH hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
