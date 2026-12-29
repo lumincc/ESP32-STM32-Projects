@@ -1877,3 +1877,40 @@ Evidence. 未运行：本机无 Round 53 目标硬件（TMAG3001 磁传感
 器未确认），未烧录任何实例固件；新脚本仅用合成文件。真实
 磁场分量未实测。
 Verdict. INCONCLUSIVE
+
+## Round 54 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r54`（从 `origin/main` `03a3371` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 54 AX.25
+check](9685ea30-78bc-44ae-8f02-8b171e7acb9d)`），父 chat 复
+核 diff 并独立验证；提交前走 deslop。本轮只做复核与补缺口，
+未烧录、未对板子做写操作。
+
+### 192. AX.25 / APRS 数据包缺口已补
+
+Evidence. 复核发现 `tools/` 无 ax25 / aprs / kiss / packet
+radio 相关脚本。新增 `tools/ax25-check.py`（默认 dry-run；
+判定 `AX25` 行的源 / 目的呼号 1..6 位大写字母数字、可选
+`-SSID` 0..15，且信息域非空，支持 `src=`/`dst=`/`info=`
+与位置形式）。dry-run `exit:0`；合成日志 `PASS: 3 AX25
+report(s)`（exit 0）；SSID 16、超长呼号、小写呼号、缺信
+息域、空 `info=`、裸冒号均 `FAIL`（exit 1）；缺失文件、
+无 `--port`/`--file`、不存在端口 `ERROR`（exit 2）。父 chat
+独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 193. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 96 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 194. Round 54 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 54 目标硬件（AX.25 1200
+baud 接收 / APRS-IS 转发未确认），未烧录任何实例固件；
+新脚本仅用合成文件。真实 AX.25 帧解码未实测。
+Verdict. INCONCLUSIVE

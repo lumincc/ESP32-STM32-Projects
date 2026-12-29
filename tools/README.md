@@ -102,6 +102,7 @@
 | `usb-kbd-check.py` | Python 3 + pyserial（解析 USB 键盘 HID boot 报告） |
 | `max31856-check.py` | Python 3 + pyserial（解析 MAX31856 热电偶 / 冷端温度） |
 | `tmag3001-check.py` | Python 3 + pyserial（解析 TMAG3001 磁场分量 X/Y/Z） |
+| `ax25-check.py` | Python 3 + pyserial（解析 AX.25 / APRS 数据包 src/dst 呼号与信息域） |
 
 ## esp32-flash.sh
 
@@ -1249,6 +1250,20 @@ python3 tools/tmag3001-check.py --port /dev/ttyUSB0 --duration 10
 Round 53 的 `tmag3001` 验证用：解析 `TMAG3001` 行的 X / Y /
 Z 磁场分量（-2..2 gauss），判定至少一个合理三元组。退出
 码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## ax25-check.py
+
+```sh
+python3 tools/ax25-check.py --file ax25-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ax25-check.py --file ax25-log.txt
+python3 tools/ax25-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 54 的 `ax25-decode` 验证用：解析 `AX25` 行的源 / 目的
+呼号（1..6 位大写字母数字、可选 `-SSID` 0..15）与非空信息
+域，支持 `src=`/`dst=`/`info=` 形式与位置形式（`K1ABC >
+APRS-0 : ...`）；判定至少一条合理报告。退出码：`0` 有
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
