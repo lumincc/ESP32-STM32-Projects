@@ -1,0 +1,43 @@
+menu "BitTorrent Tracker Configuration"
+
+    config BT_TRACKER_WIFI_SSID
+        string "WiFi SSID"
+        default "lane-esp32"
+        help
+            WiFi network the tracker joins.
+
+    config BT_TRACKER_WIFI_PASSWORD
+        string "WiFi password"
+        default "change-me-123"
+        help
+            Password for the WiFi network. Change before real use.
+
+    config BT_TRACKER_INTERVAL
+        int "Announce interval in seconds"
+        range 60 3600
+        default 1800
+        help
+            Interval value returned to clients in announce responses.
+
+    config BT_TRACKER_MAX_TORRENTS
+        int "Maximum tracked torrents"
+        range 1 64
+        default 16
+        help
+            Capacity of the in-memory torrent table.
+
+    config BT_TRACKER_MAX_PEERS
+        int "Maximum peers per torrent"
+        range 1 128
+        default 32
+        help
+            Capacity of each torrent's peer list.
+
+    config BT_TRACKER_PEER_TTL_S
+        int "Peer time-to-live in seconds"
+        range 120 86400
+        default 3600
+        help
+            Peers not seen for this long are dropped from the database.
+
+endmenu
