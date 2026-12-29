@@ -1,0 +1,58 @@
+menu "MAX31856 Configuration"
+
+    config MAX31856_SCK_GPIO
+        int "SPI SCK GPIO number"
+        range 0 48
+        default 12
+        help
+            GPIO number for the SPI clock line.
+
+    config MAX31856_MOSI_GPIO
+        int "SPI MOSI GPIO number"
+        range 0 48
+        default 11
+        help
+            GPIO number for the SPI data out line.
+
+    config MAX31856_MISO_GPIO
+        int "SPI MISO GPIO number"
+        range 0 48
+        default 13
+        help
+            GPIO number for the SPI data in line.
+
+    config MAX31856_CS_GPIO
+        int "SPI CS GPIO number"
+        range 0 48
+        default 10
+        help
+            GPIO number for the SPI chip select line.
+
+    config MAX31856_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 5000000
+        default 1000000
+        help
+            SPI bus clock frequency. The MAX31856 accepts up to 5 MHz.
+
+    config MAX31856_TC_TYPE
+        int "Thermocouple type"
+        range 0 7
+        default 0
+        help
+            0=K 1=J 2=T 3=N 4=S 5=E 6=B 7=R
+
+    config MAX31856_FILTER_60HZ
+        bool "60 Hz filter (clear for 50 Hz)"
+        default y
+        help
+            Set the CR0 50/60 Hz filter bit for 60 Hz mains interference.
+
+    config MAX31856_POLL_MS
+        int "Poll interval in ms"
+        range 100 10000
+        default 1000
+        help
+            Delay between successive temperature reads.
+
+endmenu

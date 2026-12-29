@@ -2735,3 +2735,39 @@ stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 127. Round 52 new instance max31856
+
+Evidence. New instance `examples/esp32s3/max31856`
+was implemented independently (reference candidate
+HwzLoveDz/MAX31856_ESP-IDF_Thermocouple, MIT,
+consulted for the feature shape; no code copied;
+generic SPI pins, no vendor board binding). SPI2
+bus at mode 0 with the configured SCK/MOSI/MISO/CS
+pins; register access uses one polling transfer
+with the command byte prepended (read `0x80 |
+(reg << 1)`, write `reg << 1`). On boot CR0 is
+written with fault detection on, auto-convert, the
+configured thermocouple type (K/J/T/N/S/E/B/R via
+a lookup table), and the 50/60 Hz filter. Each
+poll reads the thermocouple register (0.25 °C
+steps, sign-extended from bit 13), the internal
+cold-junction register (0.0625 °C steps,
+sign-extended from bit 11), and the fault status
+register; the poll loop logs both temperatures and
+`fault=0x%02X`, naming each set fault bit (open,
+short to VDD/GND, over/under-range, TJC, TCG,
+bias) and the low-byte fault bit separately. Build:
+`source ~/esp/esp-idf/export.sh && idf.py build`
+in `examples/esp32s3/max31856` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`max31856.bin` is 0x313e0 bytes (201696). README
+follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute
+lane paths). Generated `build/` and `sdkconfig`
+were removed before committing. No hardware was
+flashed or observed, so hardware behaviour stays
+unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
