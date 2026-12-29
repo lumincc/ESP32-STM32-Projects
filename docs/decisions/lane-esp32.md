@@ -2443,3 +2443,44 @@ hardware behaviour stays unobserved.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 120. Round 48 new instance mi-remote
+
+Evidence. New instance `examples/esp32s3/mi-remote`
+was implemented independently (reference candidate
+ncmro7/MI-RC003-ESP32-Bridge, MIT, consulted for the
+feature shape; no code copied). Feasibility check:
+the reference depends on `espressif/esp_tinyusb`
+(USB HID/UAC device stack), which is unavailable in
+local ESP-IDF v5.5.6 (`components/usb/` is host-only
+and `esp_hid` covers BLE/BT/NimBLE transports), so
+the instance is downgraded to BLE HID capture plus
+serial report, following the proven `bt-bridge`
+NimBLE HOGP host pattern. NimBLE starts via
+`nimble_port_freertos_init`; active scanning with
+`ble_gap_disc` parses advertisements for the 0x1812
+HID service or non-zero Appearance, keeping up to
+`MI_REMOTE_MAX_DEVICES` candidates with name and
+RSSI. After `BLE_GAP_EVENT_DISC_COMPLETE`, candidates
+matching `MI_REMOTE_NAME_FILTER` (default `MI RC`)
+are preferred, then strongest RSSI, connected via
+`esp_hidh_dev_open`. Input reports print as
+`input usage=... map=... id=... len=... data=<hex>`;
+8-byte keyboard reports (modifier + 6 key slots)
+decode to `keys:` lines only on change, using a
+key-name table; battery events print percent;
+disconnect frees the device and rescans after
+`MI_REMOTE_RESCAN_DELAY_S`. Build: `source
+~/esp/esp-idf/export.sh && idf.py build` in
+`examples/esp32s3/mi-remote` succeeded after
+`idf.py fullclean` with 0 `warning:` occurrences;
+`mi-remote.bin` is 0x46c40 bytes (289856). README
+follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute
+lane paths). Generated `build/` and `sdkconfig`
+were removed before committing. No hardware was
+flashed or observed, so hardware behaviour stays
+unobserved.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
