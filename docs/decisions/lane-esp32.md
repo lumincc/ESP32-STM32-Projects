@@ -3547,3 +3547,54 @@ upstream MPL-2.0 via gh api. No hardware was flashed or
 observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 72: elv1-rate (SML telegram rate limiter from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-rate/`. Sliding-window
+arrival rate limiter, complementing `elv1-frame` (boundary
+detection), `elv1-sml`, `elv1-tlv`, `elv1-obis` and `elv1-crc`.
+Data shape named before code: `rate_limiter_t` owns one ring of
+accepted arrival timestamps (fixed cap `RATE_LIMITER_MAX_HISTORY`
+1024, `history_cap` clamps to it), `window_us`, `max_per_window`,
+`history_cap` and `total_seen` / `accepted` / `dropped` counters;
+`rate_limiter_snapshot_t` reports `in_window`, `rate_per_s`
+(`in_window * 1e6 / window_us`), `accepted`, `dropped`,
+`total_seen`. Window is the half-open interval `(now - window, now]`.
+`rate_limiter_record` prunes expired timestamps by compaction and
+accepts only when the in-window count is below `max_per_window`,
+else counts `dropped`. `rate_limiter_snapshot` counts only, never
+mutates, so it works on a `const` object. Zero `window_us`,
+`max_per_window` or `history_cap` makes the limiter inert: every
+record returns false and counts `dropped`. Future timestamps from
+non-monotonic time stay in history but count in no window.
+`main/rate_limiter.c` is pure C11 with injected `now_us`; `main.c`
+does UART1 glue only: a run of >= 4 x `0x1B` followed by `0x01`
+counts one arrival, both tasks guard the limiter with a FreeRTOS
+mutex, and `report_task` prints one line per interval:
+`rate window_s=... in_window=... rate_per_s=... accepted=...
+dropped=... total=...`. Boot self-test runs on a local limiter:
+burst of max+2 at t=0, then re-accept past the window, snapshot
+rate checked. Upstream verified with `gh api repos/huirad/pysml`:
+MPL-2.0, pushed 2024-03-24T08:32:58Z, shape reference only.
+Independent rewrite; no upstream code copied. Feature playbook
+used; implementation delegated to a `pstack:poteto-agent`
+subagent (model qwen4-35b-a3b-ninfer, xhigh) as single owner of
+one code-coupled instance, parent reviewed the diff and re-ran
+the build. Host harness (`gcc -std=c11 -Wall -Wextra -Werror`
+over `rate_limiter.c`) HOST PASS: accept to limit, drop beyond,
+expiry re-admission, exact window boundary, snapshot rate math,
+snapshot non-mutation, three zero-config inert cases,
+non-monotonic time, history-cap eviction. `idf.py fullclean &&
+idf.py build` on ESP-IDF v5.5.6 exited 0 with 0 `warning:`
+occurrences and `elv1-rate.bin` is 0x2e0d0 bytes (188624).
+Deslop: no comments in the C sources. README follows
+`docs/project-context/doc-standard.md`. Generated `build/` and
+`sdkconfig` were removed before committing. No hardware was
+flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-rate.bin`
+0x2e0d0 bytes (188624); host harness HOST PASS (10 cases);
+upstream MPL-2.0 via gh api. No hardware was flashed or
+observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
