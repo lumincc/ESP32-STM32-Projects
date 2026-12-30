@@ -1721,3 +1721,44 @@ TIM2 预分频 83 按 84 MHz 算术得到 1 µs 一个计数，周期为 `0xFFFF
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 59400，data 9，bss 1420，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `uint16_t` 截断回绕在真实 HC-SR04 下的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲边沿判别靠 GPIO 电平与直接编程 DMA 寄存器。`HAL_TIM_IC_CaptureCallback` 不看捕获的边沿标志，而是读 PA0 当前电平：高电平记 `rising_capture`，低电平记 `falling_capture` 并置 `pulse_done`。`trigger_pulse` 先拉高 PA1、`HAL_Delay(10)`、拉低，然后才清 `pulse_done`、`rising_capture`、`falling_capture`，触发高电平期间发生的捕获会被这次清零丢弃。`store_sample` 不走 HAL DMA 接口，直接操作 `DMA1_Stream2`：清 `EN`、写 `PAR = &duration_us`（`main` 循环里的局部变量地址）、写 `M0AR = &sample_buffer[sample_index]`、`NDTR = 1`、再置 `EN`，随后立即 `sample_index = (sample_index + 1U) % SAMPLE_COUNT`，不等待搬运完成。MSP 里把该流配成 `DMA_CIRCULAR`，但每次存样本都重写 `NDTR = 1`，环形推进靠 `sample_index` 取模完成，循环模式本身不驱动环。主循环只在 `pulse_done && falling_capture > rising_capture` 时存样本，`falling_capture <= rising_capture`（首个边沿就是下降沿或计数回绕）时落入 `no echo` 分支。输入捕获配置为 `TIM_ICPOLARITY_BOTHEDGE`、`TIM_ICPSC_DIV1`、`ICFilter = 0`，TIM2 预分频 83、周期 `0xFFFFFFFF`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | 触发 Trig | 推挽输出，不上拉，高速；初始低电平 |
+| PA0 | 回波 Echo | `GPIO_AF1_TIM2`，推挽，高速，不上拉；TIM2 CH1 双边沿输入捕获 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| TIM2 | 计数器 | 预分频 83，32 位周期 0xFFFFFFFF，自动重载预装载使能 |
+| DMA | 样本搬运 | DMA1 Stream2，通道 5，字对齐，`DMA_CIRCULAR`，优先级 HIGH |
+
+`HAL_TIM_MspInit` 使能 TIM2 时钟并初始化 DMA1 Stream2，把它挂到 `tim->hdma[TIM_DMA_ID_CC1]`。`HAL_MspInit` 使能 GPIOA 与 DMA1 时钟。触发脉冲为 PA1 拉高 `HAL_Delay(10)` 后拉低，等待上限 50 次 `HAL_Delay(10)` 共 500 ms，每轮后 `HAL_Delay(200)`。
+
+### 关键参数与调优
+
+- 边沿判别读 GPIO 电平：PA0 的上拉/下拉状态或捕获时刻的电平抖动会直接改变上升/下降沿的归类。
+- `store_sample` 立即推进索引：DMA 搬运未确认完成就进入下一轮，`duration_us` 局部变量的地址在下一轮被复用。
+- `ICFilter = 0` 不滤波：Echo 信号毛刺会产生多余捕获，`pulse_done` 会在首个下降沿即置位。
+- `falling_capture > rising_capture` 守卫：计数回绕的长脉宽会被判为无回波，改用有符号差值需同步处理回绕。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready` 后，每积累 8 个有效样本打印一组 `avg_mm=` 与 `avg_us=`（各 6 位十进制加换行），无回波轮次打印 `no echo`。复位默认时钟下 `avg_us` 是计数而非微秒，`avg_mm` 数值偏大约 5.25 倍。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 偶发把下降沿记成上升沿 | 边沿判别读的是 PA0 当前电平而非捕获标志 | 在回调里按捕获边沿标志判别，或确认 PA0 电平采样时刻 |
+| 触发后首个回波被丢弃 | `trigger_pulse` 在拉低 Trig 之后才清零捕获变量 | 把清零移到拉高 Trig 之前 |
+| 样本偶发写错槽位 | `store_sample` 不等 DMA 完成即推进 `sample_index` | 等待传输完成标志后再推进索引 |
+| 长距离读数变成 `no echo` | `falling_capture > rising_capture` 守卫拒绝回绕后的计数 | 按计数回绕处理差值，或缩短等待窗口 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 59400，data 9，bss 1420，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 GPIO 电平边沿判别与直接编程 DMA 寄存器在真实 HC-SR04 下的硬件行为。

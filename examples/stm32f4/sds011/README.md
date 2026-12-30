@@ -1677,3 +1677,43 @@ PA9 上分接或与传感
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `volatile` 声明不一致与 `frame_ready` 置位清零分工在真实 SDS011 链路上的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲帧首同步与取模校验和。`HAL_UART_RxCpltCallback` 只在 `frame_index == 0U` 时检查同步字节：非 `0xAA` 的字节直接丢弃并重新武装，不写入 `frame`；一旦进入帧内，`0xAA` 也按普通数据字节存入，帧内不做重同步。收满 10 字节后 `frame_index` 立即回 0 并置 `frame_ready`，下一帧的字节可以马上写进同一块 `frame`。`frame_checksum_ok` 用 `uint8_t sum` 累加 `f[1]` 至 `f[6]`，求和在 `uint8_t` 宽度内取模 256，再与 `f[7]` 比较；`process_frame` 另查 `frame[0] == 0xAA`、`frame[1] == 0xC0`、`frame[9] == 0xEB`，`f[8]` 不参与任何检查。浓度按小端组字：`pm25_x10 = (frame[3] << 8) | frame[2]`，`pm10_x10 = (frame[5] << 8) | frame[4]`，单位 0.1 µg/m³。`print_u16` 用 `char buf[6]` 恒发 5 位十进制加换行。`uart_init` 在 `HAL_UART_Init` 后先设 NVIC 优先级 2、使能 `USART1_IRQn`，再武装一次单字节 `HAL_UART_Receive_IT`；回调在每条路径末尾都重新武装一次，返回值未检查。主循环以 `HAL_Delay(10)` 轮询 `frame_ready`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉；接传感器 RX |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉；接传感器 TX |
+| 串口 | 传感器链路 | 9600 8N1，无流控，中断优先级 2 |
+| 帧 | 数据帧 | 10 字节：`AA C0 pm25_lo pm25_hi pm10_lo pm10_hi 00 00 checksum EB` |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 只使能 USART1 时钟。PA9/PA10 的 GPIO 配置、NVIC 使能与首次接收武装都在 `main.c` 的 `uart_init` 里。调试打印与传感器共用 USART1，同一对引脚、同一波特率 9600。`frame`、`frame_index`、`frame_ready` 为普通静态量，仅 `rx_byte` 带 `volatile`。
+
+### 关键参数与调优
+
+- 同步检查只在帧首：帧内丢字节后整帧错位，只能等下一帧的 `0xAA` 重新对齐。
+- 校验和在 `uint8_t` 内取模 256：`f[1..6]` 之和超过 255 时按模比较，扩帧长需同步改求和范围。
+- `f[8]` 不检查：保留字节非零的帧仍被接受，严格校验需补 `f[8] == 0`。
+- 每字节重装单字节接收：重装失败且返回值未检查时接收链会停住。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后，每收一帧打印 `pm25_x10=NNNNN` 与 `pm10_x10=NNNNN`（各 5 位加换行），校验或帧头不符时打印 `bad frame`。浓度读数除以 10 得 µg/m³。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 丢一个字节后连续多帧 `bad frame` | 帧内不重同步，错位帧只能等下一帧 `0xAA` | 确认帧内字节计数与帧长 10 一致 |
+| 校验和看似正确但帧仍被拒 | 求和在 `uint8_t` 内取模 256，手工按整型求和结果不同 | 按 `uint8_t` 累加复核 `f[1..6]` |
+| `f[8]` 非零仍被接受 | `process_frame` 未检查 `f[8]` | 补 `f[8] == 0` 检查 |
+| 收到几帧后永久无输出 | `HAL_UART_Receive_IT` 重装失败且返回值未检查 | 检查重装返回值，失败时重新武装 |
+| 只有 `sds011 ready` 无数据 | 固件只被动监听，传感器未上报 | 确认传感器处于上报状态与 PA9/PA10 交叉接线 |
+| 串口无输出 | 波特率不是 9600，或 TX 接错引脚 | 按引脚表核对 PA9 与 9600 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证帧首同步与取模校验和在真实 SDS011 链路上的硬件行为。

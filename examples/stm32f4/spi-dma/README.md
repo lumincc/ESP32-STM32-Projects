@@ -1640,3 +1640,44 @@ SPI 模式 0（`CLKPolarity` 低、`CLKPhase` 第一沿），预分频 16，8 �
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证配置结构体复用与只看首字节在真实 SPI 链路上的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲 DMA 句柄归属与片选时序。`dma_tx` 与 `dma_rx` 是 `stm32f4xx_hal_msp.c` 的文件作用域静态量，`HAL_SPI_MspInit` 在其中完成 `HAL_DMA_Init` 并把地址挂到 `hspi->hdmatx` 与 `hspi->hdmarx`，`main.c` 从不直接编程 DMA 寄存器。两个流均为通道 3、字节对齐、`DMA_NORMAL`、优先级 HIGH、FIFO 关闭，`FIFOThreshold` 虽填 `DMA_FIFO_THRESHOLD_FULL`，FIFO 关闭时该字段不参与传输；`PeriphInc` 关闭、`MemInc` 打开，`MemBurst`/`PeriphBurst` 均为 `DMA_MBURST_SINGLE`/`DMA_PBURST_SINGLE`。片选由软件 GPIO 控制：`spi_init` 初始拉高 PA4，`main` 在调用 `HAL_SPI_TransmitReceive_DMA` 之前拉低，`spi_done` 置位并轮询 `HAL_Delay(10)` 超时后才拉高。`SPI1_IRQHandler`、`DMA2_Stream3_IRQHandler`、`DMA2_Stream4_IRQHandler` 三个中断入口都只转发给 HAL，`HAL_SPI_TxRxCpltCallback` 检查 `Instance == SPI1` 后置 `spi_done`。`print_hex` 用 `char buf[3]` 输出两位大写十六进制加换行。`HAL_SPI_TransmitReceive_DMA` 与各 `HAL_SPI_Init` 的返回值均未检查。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，高速；初始高电平 |
+| DMA | 发送 / 接收 | DMA2 Stream3 / Stream4，通道 3，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+
+SPI 模式 0，预分频 16，8 位，MSB 先行，`NSS` 软件控制，CRC 关闭，`TIMode` 关闭。`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_SPI_MspInit` 使能 SPI1 时钟，NVIC 优先级均为 2、子优先级 0。`tx` 与 `rx` 是 `main` 的栈上数组，`tx` 固定为 `0xDE`、`0xAD`、`0xBE`、`0xEF`。
+
+### 关键参数与调优
+
+- DMA 句柄只在 MSP 层初始化：`main.c` 改 DMA 参数需回到 `HAL_SPI_MspInit`，不要在 `main` 里直接写寄存器。
+- 片选拉高只在 `spi_done` 置位之后：把拉高提前到传输调用后会截断帧。
+- FIFO 关闭时 `FIFOThreshold` 无效：要改用 FIFO 需同时打开 `FIFOMode` 并核对阈值与突发模式。
+- `HAL_SPI_TransmitReceive_DMA` 返回值未检查：启动失败时 `spi_done` 永久为 0，等待循环无超时。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0xXX` 一行，再打印 `spi-dma done`，之后进入 100 ms 空闲循环。MISO 与 MOSI 直接回环时 `rx[0]` 为 `0xDE`，片选在整个等待期间保持低电平。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 等待循环永久不退出 | DMA 启动失败而返回值未检查，`spi_done` 未置位 | 检查 `HAL_SPI_TransmitReceive_DMA` 返回值并加超时退出 |
+| 从设备只收到部分字节 | PA4 在传输完成前被拉高 | 按 `spi_done` 置位后再拉高复核片选时序 |
+| 改 DMA 参数后无效果 | 参数写在 `main.c` 而句柄在 MSP 层初始化 | 回到 `HAL_SPI_MspInit` 修改 `dma_tx`/`dma_rx` |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 句柄归属与片选时序在真实 SPI 链路上的硬件行为。
