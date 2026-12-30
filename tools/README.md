@@ -126,6 +126,7 @@
 | `elv1-log-check.py` | Python 3 + pyserial（校验 SML telegram 事件日志报告：时间戳、OBIS 与计数） |
 | `elv1-stats-check.py` | Python 3 + pyserial（校验 SML telegram 统计聚合报告：窗口、计数与 OBIS 值 min/max/sum） |
 | `elv1-avg-check.py` | Python 3 + pyserial（校验 SML telegram 滚动平均报告：窗口、样本计数与均值） |
+| `elv1-peak-check.py` | Python 3 + pyserial（校验 SML telegram 峰值报告：峰值、发生时间戳与 OBIS） |
 
 ## esp32-flash.sh
 
@@ -1721,6 +1722,27 @@ count 为 0 时 mean 与 sum 须为 0）与 OBIS 码（SML 六组
 一致）或缺字段都会使整轮 FAIL。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率
 / 时长）。
+
+## elv1-peak-check.py
+
+```sh
+python3 tools/elv1-peak-check.py --file peak-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-peak-check.py --file peak-log.txt
+python3 tools/elv1-peak-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 76 的 `elv1-peak` 验证用：解析 `ELV1-PEAK` / `PEAK`
+行。报告形式要求峰值 OBIS 值（有限数值，不小于 0）、
+峰值发生时间戳（有限数值，落在 `[0, 9223372036854775807]`
+即有符号 64 位范围内）与 OBIS 码（SML 六组形式
+`a-b:c.d.e*f` 各组 0..255，或 3..6 组点分形式），支持
+`peak=` / `timestamp=` / `obis=`（或 `peak_value=` /
+`value=`、`ts=` / `time=` / `uptime=` / `elapsed=` /
+`timestamp_us=` / `timestamp_ms=`、`code=`）形式与裸字段
+形式（`peak 400 timestamp 1700000000 obis 1.8.0`）。负峰值、
+时间戳越界、坏 OBIS 或缺字段都会使整轮 FAIL。退出码：`0`
+有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8
+文件与无效波特率 / 时长）。
 
 ## 边界
 
