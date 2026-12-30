@@ -3777,3 +3777,57 @@ bytes (204864); host harness HOST PASS (28 checks); upstream
 MPL-2.0 via gh api. No hardware was flashed or observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 76: elv1-peak SML telegram peak tracker
+
+New instance `examples/esp32s3/elv1-peak`: per-OBIS peak tracker
+from the ELV1 queue. Each `epk_entry_t` keeps the maximum signed
+value seen for an OBIS code, the first timestamp (microseconds,
+injected by the caller) at which that peak occurred, the sample
+count and the number of samples equal to the current peak. A
+strictly larger value replaces peak and timestamp; an equal value
+keeps the earliest timestamp and increments `peak_hits`; a smaller
+value only increments `samples`, so an all-negative code peaks at
+its largest negative value. Negative timestamps and all-zero OBIS
+codes are rejected (`rejected` / `bad_obis` counters), capacity 0
+is inert, and new codes beyond capacity count as `overflow`.
+`epk_scan_values` scans `0x02 0x06` octet strings with first group
+at most 4, tries skipping 2, 1 or 0 leading integer TLVs, then a
+length-3 list (scaler, unit, value) or a direct sign-extended
+big-endian integer of 1..8 bytes. `main.c` does UART1 glue only
+(same marker framing as `elv1-avg` / `elv1-stats`); both tasks
+guard the peak table with a FreeRTOS mutex. Report prints one
+`peak-report` line then one `peak` line per used OBIS with
+`peak`, `peak_timestamp_us`, `samples` and `peak_hits`. Boot
+self-test runs on local tables: scaler-list energy telegram
+(value 100, repeated so the earliest timestamp is kept), direct
+negative power value (-56), rising and falling direct samples,
+negative-only peak (-100 then -56), negative timestamp rejection,
+all-zero OBIS rejection, table overflow, capacity-0 inertness and
+scan checks. Upstream verified with `gh api repos/huirad/pysml`:
+MPL-2.0 (not MIT/Apache/BSD), pushed 2024-03-24T08:32:58Z,
+top-level contents LICENSE/README.md/ed300l.* and example.md
+only, shape reference only. Independent rewrite; no upstream
+code copied. Feature playbook used; throughput checkpoint:
+blocking gates were upstream verification and branch cut from
+origin/main; shared mutable state is the peak table, serialized
+by a mutex because uart_task writes and report_task snapshots;
+smallest safe decomposition is one owner for one code-coupled
+instance, implemented directly with no subagents (dispatch
+preamble, round 75 precedent), and no design was contested so
+interrogate was skipped. Host harness (`gcc -std=c11 -Wall
+-Wextra -Werror` over `peak.c`) HOST PASS: peak and timestamp,
+equal-value earliest timestamp, negative-only peak, negative
+timestamp, bad OBIS, overflow, inert capacity 0, capacity clamp
+and scan (26 checks). `idf.py fullclean && idf.py build` on
+ESP-IDF v5.5.6 exited 0 with 0 `warning:` occurrences and
+`elv1-peak.bin` is 0x31ed0 bytes (204496). Deslop: no comments
+in the C sources. README follows `docs/project-context/doc-standard.md`.
+Generated `build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-peak.bin` 0x31ed0
+bytes (204496); host harness HOST PASS (26 checks); upstream
+MPL-2.0 via gh api. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
