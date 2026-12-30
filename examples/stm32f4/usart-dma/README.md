@@ -1515,3 +1515,41 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 中断分工与武装时序在真实串口下的硬件行为、少于或多于 16 字节时的硬件行为、以及单发流程的硬件行为。
+
+## 深度文档（Round 71）
+
+### 原理
+
+本页讲轮询粒度与传输时间的量级差、双流共用通道与无 UART 中断处理函数。横幅 `usart-dma ready\n` 共 16 字节，115200 8N1 下每字节 10 位，线上耗时约 160 / 115200 = 1.39 ms。主循环以 `HAL_Delay(10)` 轮询 `tx_done`，完成标志到拉起检查之间最多多等 10 ms，轮询粒度约为传输时间的 7 倍。接收 16 字节同样约 1.39 ms，`rx_done` 的轮询余量与发送相同。发送与接收共用 DMA 通道 4：`HAL_UART_MspInit` 把 TX 配到 DMA2 Stream7、RX 配到 DMA2 Stream5，`DMA_NORMAL` 模式、优先级 HIGH、FIFO 关闭，逐字节搬运。本文件没有 `USART1_IRQHandler`，只有 `DMA2_Stream7_IRQHandler` 与 `DMA2_Stream5_IRQHandler` 两个中断处理函数，分别调用 `HAL_DMA_IRQHandler`。完成回调经 DMA 中断链到达，UART 自身的错误标志（溢出、帧错误）没有任何处理函数服务，`rx_done` 只表示 DMA 搬满 16 字节。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA | 发送 / 接收 | DMA2 Stream7 / Stream5，通道 4，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+| 串口 | 调试输出 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 使能 USART1 时钟并初始化两个 DMA 流。PA9/PA10 的 GPIO 配置在 `main.c` 的 `uart_init` 里。`rx_buffer[16]` 是文件作用域静态量，初值 0，`rx_done` 置位后才打印前两个字节。
+
+### 关键参数与调优
+
+- 轮询余量（最多 10 ms）大于传输时间（1.39 ms），时序测量需在回调里打时间戳而非靠轮询。
+- 两个流共用通道 4 是 USART1 的 DMA 请求映射，改实例时通道号随外设变化，流号需对照数据手册。
+- 无 `USART1_IRQHandler` 时 UART 错误不可见；要观测溢出与帧错误需补中断处理函数并服务错误标志。
+- 接收长度固定 16 字节，`DMA_NORMAL` 一次搬完即停；复用需重新调用 `HAL_UART_Receive_DMA` 武装。
+
+### 预期输出与故障排查
+
+预期输出：DMA 发送 `usart-dma ready` 后，阻塞打印 `rx arm`，终端发满 16 字节后打印 `rx[0]=0xXX`、`rx[1]=0xXX` 与 `usart-dma done`，随后进入 100 ms 空闲循环。两个完成等待的轮询余量各最多 10 ms。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 完成确认明显晚于传输 | 轮询粒度 10 ms 约为传输时间 7 倍 | 在回调里打时间戳，或缩短轮询间隔 |
+| 发送不足 16 字节后无反应 | `rx_done` 未置位且等待无超时 | 补齐 16 字节；生产实现需加超时退出 |
+| UART 错误无任何提示 | 无 `USART1_IRQHandler` 服务错误标志 | 补中断处理函数并处理溢出与帧错误 |
+| 串口无横幅 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证轮询粒度与无 UART 中断处理函数在真实串口下的硬件行为。

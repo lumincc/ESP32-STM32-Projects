@@ -1515,3 +1515,46 @@ SPI 与串口引脚都在 `main.c` 里配置，`stm32f4xx_hal_msp.c` 只使能�
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 流配置与单发完成回调在真实从设备下的硬件行为、悬空 MISO 的读数、以及传输出错时等待行为的硬件行为。
+
+## 深度文档（Round 71）
+
+### 原理
+
+本页讲回环自测与 GPIO 配置归属。`spi_init` 用软件片选：`spi_handle.Init.NSS = SPI_NSS_SOFT`，PA4 是普通推挽输出，初始置高。主循环先拉低 PA4，再调用 `HAL_SPI_TransmitReceive_DMA` 发 4 字节并同时接收 4 字节，轮询 `spi_done` 后拉高 PA4。DMA 完成到拉高之间最多多等一个 `HAL_Delay(10)` 周期，片选低电平时间是传输时间加轮询余量。没有真实从设备时可把 MISO（PA6）与 MOSI（PA7）用杜邦线短接做回环自测：主控制器发出的每个字节经回环回到接收端，`rx[0]` 应为 `0xDE`，`rx[1]` 至 `rx[3]` 应依次为 `0xAD`、`0xBE`、`0xEF`。本例只打印 `rx[0]`，其余 3 个字节已由 DMA 收进 `rx[]`，未显示。
+
+GPIO 配置归属与 `f429-chars` 相反：本例 `uart_init` 与 `spi_init` 在 `main.c` 里直接配置 PA2/PA3、PA7/PA6/PA5、PA4，`HAL_UART_MspInit` 与 `HAL_SPI_MspInit` 只使能时钟并初始化 DMA 流。复用本例代码时，引脚配置跟在 `main.c` 里，不在 MSP 文件里。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | 同上，AF5_SPI1；回环自测时接 PA7 |
+| PA5 | SPI1 SCK | 同上，AF5_SPI1 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，高速；初始高电平 |
+| DMA | 发送 / 接收 | DMA2 Stream3 / Stream4，通道 3，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+
+SPI 模式 0（`CLKPolarity` 低、`CLKPhase` 第一沿），预分频 16，8 位，MSB 先行，`NSS` 软件控制，CRC 关闭。
+
+### 关键参数与调优
+
+- 回环自测只验证主控制器与 DMA 路径，不验证从设备协议；要测从设备需接真实器件并核对模式与 SCK 上限。
+- 片选低电平包含轮询余量，时序敏感的从设备需在 DMA 完成回调里直接释放片选。
+- `rx[1]` 至 `rx[3]` 已接收未打印，扩充 `print_hex` 循环即可显示全部 4 字节。
+- GPIO 配置在 `main.c`，把引脚搬到 MSP 时需同步移动 `uart_init` 与 `spi_init` 的 `HAL_GPIO_Init` 调用。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0xXX` 一行，再打印 `spi-dma done`，之后进入 100 ms 空闲循环。回环自测时 `XX` 应为 `DE`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 回环时 `rx[0]` 不是 `DE` | PA6 与 PA7 未短接，或 SCK 极性相位不符 | 核对回环接线与模式 0 配置 |
+| 只看到 `rx[0]` | 代码只打印首字节 | 扩充打印循环显示 `rx[1]` 至 `rx[3]` |
+| 片选低电平偏长 | 轮询 `spi_done` 的 10 ms 粒度 | 在完成回调里释放片选 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证回环自测与软件片选时序在真实 SPI 链路上的硬件行为。

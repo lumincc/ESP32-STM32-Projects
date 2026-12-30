@@ -1573,3 +1573,42 @@ ROM 搜索把每个位用 `rom[...] |=` 累加进传入的缓冲。`main` 只在
 
 构建 VERIFIED（Round 37）。
 硬件行为 INCONCLUSIVE：未烧录、未验证时隙微秒数在复位默认时钟下的硬件行为、ROM 缓冲复用的硬件行为、以及多只 DS18B20 共线搜索的硬件行为。
+
+## 深度文档（Round 71）
+
+### 原理
+
+本页讲逐位 GPIO 重配置、固定位宽打印与搜索失败的不可区分性。`ow_read_bit` 与 `ow_write_bit` 每个时隙都要在输出与输入之间切换，`ow_set_input` 与 `ow_set_output` 每次都重新调用 `HAL_GPIO_Init` 配置 PA0。写时隙由拉低 10 µs、释放 60 µs、稳定 10 µs 组成，名义 80 µs；读时隙由拉低 10 µs、释放后 20 µs、切输入再 10 µs 采样、切回输出再 50 µs 组成，名义 90 µs。`HAL_GPIO_Init` 的执行开销落在这些微秒预算里，主频越低相对开销越大。打印全部用固定位宽：`print_u16` 恒发 5 位十进制加换行，所以 `dev=00000`、`devices=00002`、`temp_x10=00250` 都带前导零，负温度先发 `-` 再发 5 位绝对值。`ow_search` 返回 0 有两条路径：复位无 presence 应答，或某位两个器件都回 1。调用方只看返回值，无法区分总线空闲与器件故障。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | OneWire 总线 | 推挽输出带上拉 / 输入带上拉，高速；空闲高电平 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| TIM2 | 1 秒节拍 | 预分频 83，周期 999999，中断优先级 2 |
+| 器件 | DS18B20 | 1-Wire，复位 presence、SEARCH ROM、MATCH ROM、CONVERT T、READ SCRATCHPAD |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_TIM_Base_MspInit` 使能 TIM2 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟。PA0 与 PA2/PA3 的 GPIO 配置都在 `main.c` 里。`rom_table` 最多登记 4 只器件（`OW_MAX_DEVICES`），第 5 只起不再枚举。
+
+### 关键参数与调优
+
+- 每个时隙都重新 `HAL_GPIO_Init`，改用直接写 `GPIOA->MODER` 切换方向可省去重配置开销，但需自己维护上拉与输出电平。
+- 固定 5 位打印便于按列对齐解析；改成变长打印需同步改解析脚本的字段宽度假设。
+- 搜索失败不可区分：要定位总线故障需在 `ow_reset` 与 (1, 1) 分支分别打印不同原因。
+- 器件上限 4 只由 `OW_MAX_DEVICES` 与 `rom_table` 尺寸决定，扩容需同时改宏与数组。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，随后每只器件一行 `found rom=XXXXXXXX`（8 个字节各 2 位十六进制加空格），再打印 `devices=0000N`，有器件时进入 `ds18b20-it polling`，每轮打印 `dev=0000i`、`rom=...`、`temp_x10=00250` 形式的行。无器件时打印 `no device` 后仍进入轮询空转。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 字段带前导零与预期不符 | `print_u16` 固定 5 位 | 按 5 位字段解析，或改打印函数 |
+| 搜索失败分不清原因 | 无 presence 与 (1, 1) 都返回 0 | 在两条失败路径分别打印原因 |
+| 时隙抖动随主频变化 | 每位 `HAL_GPIO_Init` 开销落在时隙内 | 改为直接写 `MODER` 切换方向 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证逐位 GPIO 重配置与固定位宽打印在真实 1-Wire 总线上的硬件行为。
