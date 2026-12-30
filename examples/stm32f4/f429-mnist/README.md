@@ -175,3 +175,63 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 `conv_input` 的 `-128..127` 分布、乘数 `0x40000000` 与移位 `0` 的每通道
 量化尺度、激活钳位 `0..127` 下 `pattern=5` 与 `pattern=blank` 的预测与
 置信度的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲静态缓冲复用与主循环重绘。所有张量都是文件作用域静态量：
+`conv_input[784]`、`conv_output[2704]`、`pooled[676]`、
+`conv_weights[36]`、`conv_biases[4]`、`dense_weights[6760]`、
+`dense_biases[10]` 与 `int16_t conv_scratch[32]`。每次 `run_inference`
+都把 `conv_input` 的 784 项与 `pooled` 的 676 项全部重写，
+`report` 的 `scores[10]` 则是栈上局部量，只在一次报告内有效。
+权重只在启动时由 `init_weights` 生成一次，之后不再改动。
+
+`main` 先 `HAL_Init()`、`uart_init()`、`init_weights()`，打印
+`f429-mnist start` 后进入循环：先 `make_digit_five(img)` 绘图并报告，
+再 `make_blank(img)` 清图并报告，最后 `HAL_Delay(1000)`。
+`img` 是 `main` 的栈上数组，两种图案共用同一块内存，每轮都重绘，
+`make_digit_five` 与 `make_blank` 都先 `memset` 清零再写。
+`print_int` 对负数用 `-(value + 1) + 1U` 取绝对值，避免 `INT32_MIN`
+取负溢出；`print_uint` 用 `char buf[11]` 倒写。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- `IMG_W` / `IMG_H` 为 28，卷积输出 `26x26x4`，池化后 `13x13x4`；
+  `DENSE_IN` 由 `POOL_W * POOL_H * CONV_CHANNELS` 推导为 676。
+- `img` 每轮重绘。只绘一次会让 `pattern=blank` 报告仍用上轮的
+  数字 5 残图，两种图案的预测不再区分输入。
+- `conv_scratch[32]` 只是 `ctx.buf` 的临时工作区，`ctx.size` 由
+  `arm_convolve_s8_get_buffer_size` 决定；缩短数组会让卷积越界。
+- `report` 的 `latency_ms` 只包住 `run_inference`，绘图与打印
+  都在计时之外。主循环节拍为 `HAL_Delay(1000)`。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行
+`pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>` 与
+`pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两种图案预测完全相同 | `img` 未重绘，`make_blank` 未清零 | 保持每次报告前先绘图或清零 |
+| `predicted` 越出 0 至 9 | `best` 初始值或扫描范围被改 | 保持 `best = 0` 且扫描 `1` 至 9 |
+| 负 `confidence` 打印错误 | `print_int` 未用 `-(value + 1) + 1U` 取绝对值 | 恢复该写法，避免 `INT32_MIN` 溢出 |
+| 串口无任何输出 | PA2 / PA3 未配 AF7_USART2，或波特率不为 115200 | 核对 `HAL_UART_MspInit` 与 `uart_init` |
+| `latency_ms` 长期为 0 | 推理在同一毫秒节拍内完成 | 用更细的计时器复测，1 ms 粒度下属预期 |
+
+构建 VERIFIED（Round 57，本会话 cmake 配置与构建 exit 0，`arm_convolve_s8`
+在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证静态张量在
+连续两轮 `pattern=5` 与 `pattern=blank` 间被完整重写的硬件行为、
+`img` 栈上重绘与 `conv_scratch[32]` 工作区边界、以及两种图案预测的硬件行为。

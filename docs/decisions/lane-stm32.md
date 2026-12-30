@@ -1119,3 +1119,15 @@ Verdict. INCONCLUSIVE — hardware behavior remains unverified.
 
 Evidence. Verified with `gh api search/repositories -f q='AD9914'` and `gh api repos/mingqianghan/AD9914-STM32F4`: the only permissively licensed, STM32F4-appropriate candidate is `mingqianghan/AD9914-STM32F4` (MIT, last pushed 2025-05-09, 6 stars, CubeMX project `AD9914_test/` for STM32F407VGTX with `STM32F407VGTX_FLASH.ld`). The driver core is small and separable: `ad9914.c` / `ad9914.h` under `AD9914_test/AD9914/`, SPI1 on PA5/PA7 with PB0 IOUPDATE and PB1 RESET. The upstream target hardware is the AD9914 evaluation board, which needs dual 3.3V and 1.8V rails drawing about 1A, an external reference clock up to 3.5 GHz through SMA connector J104 (2.4 GHz in the upstream test), and EXTPDCTL/profile-pin strap settings. This lane has no evaluation board, no reference-clock source, and no spectrum analyzer or probing hardware, so a driver-core-only instance would compile and print reports but could not verify a single generated tone. Other AD9914 candidates found (afch, mechanart, Skalmstang, JQIamo, Benjamin-Green-UK) carry no license or target Arduino/Raspberry Pi/FPGA.
 Verdict. DEFER / QUEUE — do not implement this round. Revisit only after an AD9914 evaluation board, a high-frequency reference clock source, and an output measurement path are confirmed by the operator. Hardware INCONCLUSIVE.
+
+# Round 61 — documentation deepening batch (twenty-fourth pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r61` cut from `origin/main` `27c1b54` (Merge PR #168). This round is documentation only: a deep-doc page `## 深度文档（Round 61）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` and `stm32f4xx_hal_msp.c` implementations (startup order, default clock, and hand-written print helpers; static tensor buffer reuse and per-loop image regeneration; initialization split between main.c GPIO setup and MSP clock/DMA/NVIC setup; enumeration gating before late tim_init and the 84 MHz ow_delay_us assumption; capture armed in echo_init before the first trigger; HAL_UART_Init triggering MSP DMA binding; per-word unlock/program/lock windows and the untested sector_error path; re-arm discipline in HAL_UART_RxCpltCallback). The writes were delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the refactoring playbook; the parent reviewed the diff and confirmed exactly one Round 61 page per file (481 additions, zero deletions) and no code files touched. Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 61)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

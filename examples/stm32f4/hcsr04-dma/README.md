@@ -900,3 +900,64 @@ HAL 直接编程寄存器。`HAL_TIM_MspInit` 把 `DMA1_Stream2` 配成通道 5�
 `store_sample` 直接编程 `DMA1_Stream2` 寄存器搬运单个 `uint32_t` 的
 时序、`sample_ready` 由索引回绕而非 DMA 完成中断置位的硬件行为、
 以及 `DMA_CIRCULAR` 配置在逐次重编程下的实际效果。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲捕获启动顺序与触发清标志时序。`main` 先 `HAL_Init()`、
+`uart_init()`、`trigger_init()`、`echo_init()`，之后才打印
+`hcsr04-dma ready`。`echo_init` 在初始化里就调
+`HAL_TIM_IC_Start_IT(&tim_handle, TIM_CHANNEL_1)` 并使能
+`TIM2_IRQn` 优先级 2，捕获在第一次 `trigger_pulse()` 之前
+已经武装。`HAL_TIM_IC_CaptureCallback` 按 PA0 当前电平分类：
+高电平记 `rising_capture`，低电平记 `falling_capture` 并置
+`pulse_done = 1U`。
+
+`trigger_pulse` 的收尾顺序是关键：先拉高 PA1，`HAL_Delay(10)`
+等 10 毫秒，再拉低 PA1，然后才清 `pulse_done`、`rising_capture`
+与 `falling_capture`。触发高电平期间到达的边沿会被这次清零
+丢弃，主循环只认拉低之后捕获到的上升沿与下降沿。等待循环
+`while (!pulse_done && waited < 50U)` 每轮 `HAL_Delay(10)`，
+上限约 500 毫秒；超时或 `falling_capture <= rising_capture`
+时打印 `no echo`。`main.c` 里声明的 `dma_rx` 句柄从未使用，
+`HAL_TIM_MspInit` 里的 `dma_sample` 才是 MSP 侧的 DMA 句柄。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | `trigger_init` 配输出推挽，初始 `RESET` |
+| PA0 | HC-SR04 Echo | `echo_init` 配 AF1_TIM2，输入捕获，双边沿 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| TIM2 CH1 | 脉宽捕获 | `echo_init` 配预分频 `83U`、周期 `0xFFFFFFFFU`，中断优先级 2 |
+| DMA1 Stream2 | 样本搬运 | `HAL_TIM_MspInit` 配通道 5，字对齐，`DMA_CIRCULAR` |
+
+### 关键参数与调优
+
+- 捕获在 `echo_init` 里启动，早于 `hcsr04-dma ready` 打印。
+  把 `HAL_TIM_IC_Start_IT` 移到主循环里会让首次触发前无捕获。
+- `trigger_pulse` 先拉低 PA1 再清标志。清标志放在拉高之前会
+  让触发期间的边沿混入本次测量。
+- 预分频 `83U` 假设 TIM2 时钟为 84 MHz，计数单位为 1 us。
+  代码没有 `SystemClock_Config`，时钟改变时脉宽换算随之漂移。
+- 等待上限 `waited < 50U` 乘以 `HAL_Delay(10)` 约 500 毫秒，
+  循环末尾 `HAL_Delay(200)`，单轮周期至少约 210 毫秒。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印一次 `avg_mm=`
+与 `avg_us=`；无回波时打印 `no echo`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首次触发无任何捕获 | `HAL_TIM_IC_Start_IT` 在主循环里才执行 | 保持在 `echo_init` 里启动捕获 |
+| 触发期间的回波被计入 | 清标志放在拉低 PA1 之前 | 保持先拉低再清 `pulse_done` 与两个捕获值 |
+| 周期性 `no echo` | 等待上限 `waited < 50U` 太小，或回波晚于 500 毫秒 | 按传感器距离恢复 50 次 `HAL_Delay(10)` 的上限 |
+| 脉宽换算偏离 1 us | 预分频 `83U` 的 84 MHz 假设与实际时钟不符 | 按实际 TIM2 时钟重新换算预分频 |
+| `falling_capture` 小于 `rising_capture` | 计数回绕或边沿分类错位 | 检查 `Period` 为 `0xFFFFFFFFU` 的自由运行计数 |
+
+构建 VERIFIED（Round 38）。硬件行为 INCONCLUSIVE：未烧录、未验证
+`echo_init` 在首次触发前启动捕获的硬件行为、`trigger_pulse`
+拉低 PA1 后才清标志的丢弃时序、预分频 `83U` 的 1 us 计数
+假设在默认时钟下的实际脉宽、以及 `no echo` 上限的硬件行为。

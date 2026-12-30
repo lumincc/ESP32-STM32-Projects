@@ -851,3 +851,64 @@ DMA 写入覆盖情况、以及只打印`rx[0]` 时其余三个接收字节的�
 构建 VERIFIED（Round 34）。硬件行为 INCONCLUSIVE：未烧录、未验证
 `tx` 的 `DE AD BE EF` 经 DMA2 Stream3 发出、`rx` 的清零初值与 DMA 写入
 覆盖情况、`spi_done` 单次置位后进入空闲循环的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲初始化分工与时钟相对分频。`uart_init` 与 `spi_init` 都在
+`main.c` 里先配 GPIO，再调 `HAL_UART_Init` 或 `HAL_SPI_Init`；
+`stm32f4xx_hal_msp.c` 的 `HAL_UART_MspInit` 只使能 `USART2` 与
+`GPIOA` 时钟，不碰引脚。`HAL_SPI_MspInit` 则只使能 `SPI1` 时钟、
+初始化 DMA2 Stream3 与 Stream4 并绑定 `hdmatx` / `hdmarx`，
+再使能三个中断。`HAL_MspInit` 只使能 `GPIOA` 与 `DMA2` 时钟。
+
+代码里没有 `SystemClock_Config`，`SPI_BAUDRATEPRESCALER_16` 与
+115200 波特率都按 `HAL_Init` 留下的默认时钟换算。分频值只决定
+相对比例，绝对 SCK 与波特率取决于默认时钟，改分频会按比例
+改变 SCK，不会改变 `HAL_Delay(10)` 的 10 ms 等待粒度。
+`main` 先 `HAL_Init()`、`uart_init()`、`spi_init()`，打印
+`spi-dma start` 后才拉低 PA4 并启动 DMA 传输。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `spi_init` 配 AF5_SPI1，推挽，高速 |
+| PA6 | SPI1 MISO | 同上，AF5_SPI1 |
+| PA5 | SPI1 SCK | 同上，AF5_SPI1 |
+| PA4 | 软件 CS | `spi_init` 配输出推挽上拉，初始 `SET` |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | `HAL_SPI_MspInit` 配通道 3，内存到外设，优先级 2 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，优先级 2 |
+| SPI1 IRQ | SPI 中断 | `SPI1_IRQn`，优先级 2 |
+
+### 关键参数与调优
+
+- `spi_init` 在 `HAL_SPI_Init` 之前配好 PA5 至 PA7 与 PA4；
+  顺序颠倒会让初始化期间的引脚状态不确定。
+- SPI 为主模式双线、8 位、CPOL 低、CPHA 1 边沿、MSB 优先、
+  分频 `SPI_BAUDRATEPRESCALER_16`、软件 NSS。改分频只改 SCK 比例。
+- `HAL_SPI_MspInit` 里 DMA 优先级均为 2，与 `SPI1_IRQn` 相同；
+  `HAL_MspInit` 只开 `DMA2` 时钟，Stream 绑定在 `HAL_SPI_Init`
+  触发的 MSP 回调里完成。
+- `main` 只传 4 字节 `{0xDE, 0xAD, 0xBE, 0xEF}`，`rx` 初值全 0，
+  轮询步长 `HAL_Delay(10)`。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`，
+之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 串口无输出但 SPI 有波形 | `uart_init` 的 GPIO 配置放在 `HAL_UART_Init` 之后 | 保持先配 GPIO 再调 `HAL_UART_Init` |
+| SCK 频率与预期不符 | 无 `SystemClock_Config`，分频按默认时钟换算 | 确认默认时钟后再换算绝对 SCK |
+| 永久等待 `spi_done` | DMA 中断未分发到 `hdmatx` / `hdmarx` | 核对两个 DMA 中断入口与 MSP 绑定 |
+| `rx[0]=0x00` | `rx` 初值清零，DMA 未写入或从设备返回 0 | 补打 `rx[1]` 至 `rx[3]` 确认写入 |
+| CS 在传输前就拉低 | PA4 的 `RESET` 放在 `spi_init` 里而非 `main` | 保持传输前才 `RESET`、完成后 `SET` |
+
+构建 VERIFIED（Round 34）。硬件行为 INCONCLUSIVE：未烧录、未验证
+默认时钟下分频 `SPI_BAUDRATEPRESCALER_16` 的实际 SCK、
+`uart_init` 与 `spi_init` 先配 GPIO 再调 HAL 初始化的硬件行为、
+以及 `HAL_SPI_MspInit` 绑定 DMA 后单次传输的硬件行为。
