@@ -1,0 +1,38 @@
+menu "ELV1 OBIS Configuration"
+
+    config OBIS_UART_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 48
+        default 17
+        help
+            GPIO number for the UART transmit line.
+
+    config OBIS_UART_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 48
+        default 16
+        help
+            GPIO number for the UART receive line.
+
+    config OBIS_UART_BAUD
+        int "UART baud rate"
+        range 300 115200
+        default 9600
+        help
+            Baud rate of the serial link carrying OBIS text lines.
+
+    config OBIS_LINE_LEN
+        int "UART line buffer length in bytes"
+        range 32 256
+        default 128
+        help
+            Maximum length of one assembled OBIS text line. Longer lines are discarded.
+
+    config OBIS_REPORT_INTERVAL_S
+        int "Periodic report interval in seconds"
+        range 5 300
+        default 30
+        help
+            Interval at which the report task prints OBIS counters and latest values.
+
+endmenu
