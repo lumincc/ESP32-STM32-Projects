@@ -119,6 +119,7 @@
 | `elv1-sml-check.py` | Python 3 + pyserial（校验 SML 帧：起始/结束序列、CRC16 重算与 OBIS 六组码） |
 | `saturn-netlink-check.py` | Python 3 + pyserial（解析 Saturn NetLink 拨号 / 应答报告：拨号字符串、状态与 PPP 协商阶段） |
 | `elv1-tlv-check.py` | Python 3 + pyserial（重跑 SML TLV 记录遍历：记录类型、长度编码与 OBIS 组） |
+| `elv1-obis-check.py` | Python 3 + pyserial（校验 OBIS 寄存器报告：已知寄存器、名称 / 单位匹配与值范围） |
 
 ## esp32-flash.sh
 
@@ -1559,6 +1560,27 @@ Round 68 的 `elv1-tlv` 验证用：解析 `ELV1-TLV` / `TLV`
 断长度（扩展长度或载荷不足）、坏 OBIS 或无 OBIS 记录不
 计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误（含非 UTF-8 文件与无效波特率）。
+
+## elv1-obis-check.py
+
+```sh
+python3 tools/elv1-obis-check.py --file obis-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-obis-check.py --file obis-log.txt
+python3 tools/elv1-obis-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 69 的 `elv1-obis` 验证用：解析 `ELV1-OBIS` / `OBIS`
+行。报告形式要求 `obis=`（或 `code=`）、`name=`（或
+`register=` / `reg=`）、`unit=`、`value=` 四个字段，OBIS
+须命中已知寄存器表（功率 `1-0:1.7.0*255` / `1-0:2.7.0*255`、
+能量 `1-0:1.8.0*255` / `1-0:2.8.0*255`、电压 `32/52/72.7.0`、
+电流 `31/51/71.7.0`，接受规范 SML 形式、去掉 `*255` 的形式
+与三组点分形式），名称须为该寄存器的别名之一，单位须精确
+等于 Wh / W / V / A，值须为有限数且落在寄存器范围内
+（能量 0..9999999999 Wh、功率 0..100000 W、电压 0..300 V、
+电流 0..200 A）。未知寄存器、坏单位、名称不符、缺字段或
+越界值都会使整轮 FAIL。退出码：`0` 有（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率）。
 
 ## 边界
 

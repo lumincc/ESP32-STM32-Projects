@@ -2594,3 +2594,69 @@ Evidence. 未运行：本机无 Round 68 目标硬件
 实例固件；新脚本仅用合成文件。真实电表 TLV 记录遍历
 与 OBIS 输出未实测。
 Verdict. INCONCLUSIVE
+
+## Round 69 — OBIS 寄存器串口校验脚本
+
+分支 `lumin/lane-tools-r69`（从 `origin/main` `7963880`
+切出）。本轮按 poteto-mode Feature playbook 执行：先 Read
+SKILL.md 与 `playbooks/feature.md`，以现有
+`elv1-sml-check.py` / `elv1-tlv-check.py` 的报告语义命名
+数据形状 `(canonical_obis, name, unit, value)` 与注册表
+`_REGISTERS`（每个寄存器一条 `(OBIS, 名称别名, 单位, 下限,
+上限, 点分别名)`）后直接实现，单文件无 fan-out，故无
+subagent；父 chat 独立复跑全部 fixture；提交前走 deslop
+（脚本内无多余注释，行为未改）。本轮只新增串口解析脚本，
+未烧录、未对板子做写操作。
+
+### 240. OBIS 寄存器校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，仓库内
+尚无 `examples/esp32s3/elv1-obis` 实例（`origin/main`
+`7963880` 仅有 `elv1-decode` / `elv1-sml` / `elv1-tlv`），
+寄存器表取自仓库内既有 OBIS 惯例（`1-0:1.8.0*255` 等
+六组码）与标准 OBIS 功率 / 能量 / 电压 / 电流码位，独立
+重写，不复制任何外部代码。新增 `tools/elv1-obis-check.py`
+（默认 dry-run；判定 `ELV1-OBIS` / `OBIS` 行的
+`obis=`（或 `code=`）/ `name=`（或 `register=` / `reg=`）/
+`unit=` / `value=` 四字段：OBIS 须命中已知寄存器表
+（功率 `1-0:1.7.0*255` / `1-0:2.7.0*255`、能量
+`1-0:1.8.0*255` / `1-0:2.8.0*255`、电压 `32/52/72.7.0`、
+电流 `31/51/71.7.0`，接受规范 SML 形式、去掉 `*255` 的
+形式与三组点分形式），名称须为该寄存器别名之一，单位须
+精确等于 Wh / W / V / A，值须为有限数且在范围内
+（能量 0..9999999999 Wh、功率 0..100000 W、电压 0..300 V、
+电流 0..200 A）；任一候选行未知寄存器、坏单位、名称不符、
+缺字段、非数值或越界即整轮 FAIL，PASS 要求至少一条合法
+报告且无无效候选行）。`python3 -m py_compile` 通过；
+dry-run `exit:0`（无参数 / `--file` / `--port` 均然）；
+合成 PASS（12 条，含点分别名、无 `*255` 形式、
+`code=` / `register=` 别名、上界能量值）`exit:0`；未知
+寄存器（`1-0:99.7.0*255`）、坏单位（`Wh` 充当功率、
+小写 `w`）、越界（功率 100001、电压 -1）、名称不符、
+非数值 `abc`、缺 `unit`、一条合法 + 一条未知寄存器
+混合、无 token、空文件均 FAIL（exit 1）；缺失文件、非
+UTF-8 文件、无 `--port`/`--file`、`--baud -1` / `0`、
+不存在端口、未知参数 ERROR（exit 2）。脚本 8150 字节。
+`tools/README.md` 已补索引行与小节。
+Verdict. VERIFIED
+
+### 241. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+107 个 Python 脚本 dry-run：裸 `--dry-run` 仅
+`serial-echo-check.py` 失败（既有设计需 `--port`），以
+`--port /dev/ttyUSB0 --dry-run` 复核 `exit:0`，有效
+`fail=0`。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh`（`--port
+/dev/ttyUSB0`）/ `stm32-flash.sh`（`--elf
+build/firmware.elf`）/ `i2c-probe.sh --bus 0` /
+`wifi-scan.sh --iface wlo1` 均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 242. Round 69 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 69 目标硬件
+（`elv1-obis` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实 OBIS 寄存器提取
+与周期串口报告未实测。
+Verdict. INCONCLUSIVE
