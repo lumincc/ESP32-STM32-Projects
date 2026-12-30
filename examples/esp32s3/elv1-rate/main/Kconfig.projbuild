@@ -1,0 +1,52 @@
+menu "ELV1 Rate Configuration"
+
+    config RATE_UART_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 48
+        default 17
+        help
+            GPIO number for the UART transmit line.
+
+    config RATE_UART_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 48
+        default 16
+        help
+            GPIO number for the UART receive line.
+
+    config RATE_UART_BAUD
+        int "UART baud rate"
+        range 300 115200
+        default 9600
+        help
+            Baud rate of the serial link carrying SML telegrams.
+
+    config RATE_WINDOW_S
+        int "Sliding window length in seconds"
+        range 1 3600
+        default 10
+        help
+            Length of the sliding window over which arrivals are counted.
+
+    config RATE_MAX_PER_WINDOW
+        int "Maximum accepted arrivals per window"
+        range 1 1000
+        default 5
+        help
+            Arrivals beyond this count inside the window are dropped.
+
+    config RATE_HISTORY
+        int "Accepted timestamp history capacity"
+        range 8 1024
+        default 64
+        help
+            Maximum number of accepted arrival timestamps retained.
+
+    config RATE_REPORT_INTERVAL_S
+        int "Periodic report interval in seconds"
+        range 1 300
+        default 5
+        help
+            Interval at which the report task prints rate counters.
+
+endmenu
