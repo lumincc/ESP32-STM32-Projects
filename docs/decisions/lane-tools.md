@@ -2137,3 +2137,43 @@ Evidence. 未运行：本机无 Round 59 目标硬件（ghostlight
 未烧录任何实例固件；新脚本仅用合成文件。真实节点心跳与
 字符推理未实测。
 Verdict. INCONCLUSIVE
+
+## Round 60 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r60`（从 `origin/main` `ca4a1dd` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 60
+uac2-host check](30bd535a-95e5-4737-b96f-d0feb680055f)`），
+父 chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复
+核与补缺口，未烧录、未对板子做写操作。
+
+### 212. UAC2 host 枚举 / 描述符 / 流状态缺口已补
+
+Evidence. 复核发现 `tools/usb-audio-enumerate.py` 仅扫
+host sysfs 的 class 01 接口（Round 12），无 UAC2 host 枚
+举、描述符解析或流状态报告脚本。新增
+`tools/uac2-host-check.py`（默认 dry-run；判定
+`UAC2-HOST` / `UAC2` / `USB-AUDIO` 行的 USB 设备路径、
+描述符 ok/parsed/valid 与流状态 idle/running/stopped，支
+持 `device=`/`descriptor=`/`stream=` 与位置形式）。dry-run
+`exit:0`；合成日志 `PASS: 4 UAC2 host report(s)`（exit 0）；
+缺设备、描述符 bad/invalid、流状态 paused/unknown、设备
+`abc` 均 `FAIL`（exit 1）；缺失文件、无 `--port`/`--file`、
+不存在端口 `ERROR`（exit 2）。父 chat 独立复测全部路径
+与结果一致。
+Verdict. VERIFIED
+
+### 213. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 104 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 214. Round 60 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 60 目标硬件（UAC2 音频
+设备未确认），未烧录任何实例固件；新脚本仅用合成文件。
+真实 USB host 枚举与描述符解析未实测。
+Verdict. INCONCLUSIVE
