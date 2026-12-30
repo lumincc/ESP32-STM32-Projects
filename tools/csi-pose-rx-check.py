@@ -155,7 +155,7 @@ def main() -> int:
         try:
             with open(args.file, encoding="utf-8") as fh:
                 text = fh.read()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             print(f"ERROR: cannot read {args.file}: {exc}", file=sys.stderr)
             return 2
         return report(find_reports(text), args.file)
@@ -179,7 +179,7 @@ def main() -> int:
                 if chunk:
                     chunks.append(chunk.decode(errors="replace"))
         return report(find_reports("".join(chunks)), args.port)
-    except serial.SerialException as exc:
+    except (serial.SerialException, ValueError) as exc:
         print(f"ERROR: cannot use {args.port}: {exc}", file=sys.stderr)
         return 2
 
