@@ -1707,3 +1707,43 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证发送先行与接收长度在真实串口下的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲 DMA 独占传输与阻塞打印的混合方式。本例没有 `USART1_IRQHandler`，串口数据只走 DMA 中断：`DMA2_Stream7_IRQHandler` 服务发送流，`DMA2_Stream5_IRQHandler` 服务接收流，两个入口都在 `main.c`，`HAL_UART_MspInit` 只负责 DMA 句柄与 NVIC（优先级 2）。`HAL_UART_TxCpltCallback` 与 `HAL_UART_RxCpltCallback` 都先核对 `uart->Instance == USART1` 再置 `tx_done`/`rx_done`，两个标志都是 `volatile uint8_t`，主循环每 10 ms 轮询一次，`tx_done`/`rx_done` 全程不复位。横幅用 `HAL_UART_Transmit_DMA` 发出后才武装 16 字节接收，接收完成只打印 `rx_buffer[0]` 与 `rx_buffer[1]`，`rx_buffer` 是未初始化的 16 字节静态数组，其余 14 字节不输出。报告用的 `uart_write` 是阻塞的 `HAL_UART_Transmit`，与 DMA 传输共用同一串口句柄：横幅发完后才打印 `rx arm`，接收完成后才打印结果，阻塞打印与 DMA 传输不会重叠。`HAL_UART_Transmit_DMA` 与 `HAL_UART_Receive_DMA` 的返回值未检查，武装失败时主循环会停在对应的轮询里。`print_hex` 直接写 3 字节（两个十六进制字符加换行），不写 NUL 终止符。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld`（FLASH 1 MiB / RAM 128 KiB，栈 0x400） |
+| 串口 | 调试与数据 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 使能 USART1 时钟并配置 `dma_tx`（DMA2 Stream7，通道 4）与 `dma_rx`（DMA2 Stream5，通道 4），均为字节对齐、单突发、FIFO 关闭、普通模式、优先级高；UART 引脚在 `main.c` 的 `uart_init` 中配置。两个 DMA 流共用通道 4，这是 DMA2 对 USART1 的固定映射。`CMakeLists.txt` 链接 `stm32f4xx_hal_uart.c` 与 `stm32f4xx_hal_dma.c`。
+
+### 关键参数与调优
+
+- 无 UART 中断入口：溢出、帧错误等 UART 状态标志没有服务路径，异常时只能靠 `rx_done` 不置位来察觉，需要错误可见时补 `USART1_IRQHandler`。
+- 发送与接收标志不复位：本例只做一次收发，重复收发时先清零 `tx_done` 与 `rx_done` 再重新武装。
+- 轮询粒度 `HAL_Delay(10)`：完成后的反应最坏延迟约 10 ms，需要低延迟时改成事件等待或直接返回。
+- 接收长度 16 字节、只打印前 2 字节：协议帧超过 16 字节时接收会在帧中途完成，打印内容不完整；对端少发则 `rx_done` 永不置位。
+- 阻塞打印与 DMA 共用句柄：`uart_write` 只在 DMA 传输完成之后调用，调用顺序不可调换，否则打印会与 DMA 传输抢占串口。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `usart-dma ready`，随后打印 `rx arm`，对端发送 16 字节后打印 `rx[0]=0xNN`、`rx[1]=0xNN` 与 `usart-dma done`，之后每 100 ms 空转。接收只发生一次。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 停在 `rx arm` 之后 | 对端未发送满 16 字节 | 发送满 16 字节，或按协议改接收长度 |
+| 停在横幅之后 | 发送完成回调未触发 | 核对 DMA2 Stream7 中断使能与回调实例判断 |
+| 打印的字节与发送不符 | 对端发送长度不足 16 字节 | 补齐发送长度后再核对前两字节 |
+| 第二次发送无响应 | 完成标志不复位，程序已进入空闲循环 | 清零 `tx_done` 与 `rx_done` 后重新武装 |
+| 串口无横幅 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 独占传输与阻塞打印共用句柄在真实串口下的硬件行为。

@@ -991,3 +991,43 @@ y 范围为 -900 至 1000；
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证指数近似与三趟门控更新在真实 F429 上的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲计算成本、内存占用与结果打印。`run_gru` 每步做两趟门控（各 `HIDDEN_DIM × HIDDEN_DIM` = 10000 次乘加）加一趟候选（10000 次），合计约 30000 次乘加，30 步约 900000 次，再加末层 `26 × 100` 的分类乘加。激活函数调用约 9000 次（每步 200 次 sigmoid、100 次 tanh），全部走 `approx_exp`。内存几乎全在循环权重上：三个 `u_*` 矩阵各 `100 × 100 × 4` 字节共约 120000 字节，占 `bss` 136812 的绝大部分；三个 `w_*` 矩阵共 2400 字节，`dense_w` 10400 字节，偏置与 `hidden`/`gate_z`/`gate_r`/`candidate` 约 2600 字节。`report` 的 `latency_ms` 只量 `run_gru` 本身，`HAL_GetTick()` 在调用前取起点、返回后取终点，argmax 与打印都不计入。argmax 用严格大于比较，平局时保留先出现的索引；`second` 记录其余分数的最大者，`confidence` 是 top1 与 top2 之差，恒不为负。`print_float4` 先取整再按 `* 10000.0f + 0.5f` 四舍五入，`frac >= 10000` 时进位到整部；负数先打印 `-` 再取绝对值，`-0.0f` 不走负数分支。轨迹坐标除以 1000.0f 归一化，取值范围约 -0.8 到 1.0。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 器件 | STM32F429 | `STM32F429xx`，`startup_stm32f429xx.s`，`stm32f429.ld`（FLASH 2 MiB / RAM 256 KiB，栈 0x400） |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送，`HAL_MAX_DELAY` |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。工具链 `-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=softfp`，浮点走硬件 FPU。`CMakeLists.txt` 只链接 UART 与 DMA 驱动，`stm32f4xx_hal_dma.c` 虽链接但本例未用 DMA。`init_weights` 只在主循环前调用一次，种子固定 `0x12345678U`，抽取顺序即 `w_z, w_r, w_n, u_z, u_r, u_n, b_z, b_r, b_n, dense_w, dense_b`。
+
+### 关键参数与调优
+
+- `HIDDEN_DIM` 100 是内存与算力的主旋钮：`u_*` 占用与每步乘加数都随它平方增长，翻倍会把 `bss` 推过 480 KiB RAM 之外并把单轮延迟放大约 4 倍。
+- `latency_ms` 是毫秒级 `HAL_GetTick()` 差值：小于 1 ms 的变化不可见，比较优化前后时以多次平均为准。
+- `print_float4` 的四舍五入只作用于小数部分：`confidence` 为 0.99995 量级时会进位显示为 1.0000，这是显示口径，不是分数突变。
+- 权重抽取顺序不可调换：`fill_weights` 共享同一 `rng_state`，任意一处增删抽取都会让后续全部权重错位。
+- `NUM_STEPS` 30 与两条轨迹的 `_Static_assert` 绑定：改步数时轨迹表行数要同步，否则编译直接拒绝。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-chars start`，随后每轮打印 `pattern=A-like` 与 `pattern=B-like` 各三行（预测字母与索引、置信度四位小数、`latency_ms`），间隔约 1 秒。固定种子下两次上电的预测与置信度相同，`latency_ms` 会随负载波动。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `latency_ms` 恒为 0 | 推理不足 1 ms 或 SysTick 未按预期运行 | 以多次平均观察，必要时改用微秒级计时复核 |
+| 置信度显示 1.0000 但分数未变 | `print_float4` 小数部分进位 | 按四舍五入口径解读，必要时打印原始分数 |
+| 增大 `HIDDEN_DIM` 后链接失败 | `u_*` 矩阵占满 RAM | 先算 `3 × HIDDEN_DIM² × 4` 字节再改宏 |
+| 两次上电预测不同 | 权重抽取顺序被改动 | 恢复 `init_weights` 的抽取顺序与 `0x12345678U` 种子 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证约 900000 次乘加的实际延迟与四舍五入打印在真实 F429 上的硬件行为。

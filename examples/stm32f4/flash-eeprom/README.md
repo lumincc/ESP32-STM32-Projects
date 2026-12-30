@@ -1776,3 +1776,43 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证追加日志记录格式与满存储擦除在真实 Flash 上的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲 Flash 编程的解锁节奏与断电持久性。`flash_program_word` 每写一个 word 都单独走一遍解锁、编程、上锁，`HAL_FLASH_Program` 的返回值未检查；`flash_erase_sector` 用 `FLASH_VOLTAGE_RANGE_3`（2.7–3.6 V 供电范围）擦除整个 sector 11（128 KiB），`HAL_FLASHEx_Erase` 的返回值与 `sector_error` 都未检查。Flash 只能把位从 1 写成 0，未擦除的 word 无法重写：`eeprom_store` 依赖 `eeprom_find_next` 找到第一个擦除态 word（`0xFFFFFFFF`）才写入，满时才整体擦除。`eeprom_store` 先找空位、再读最后序号、然后写 `(seq + 1, value)` 两字；满时擦除并重写魔数后 `slot = 1`，此时读回的 `seq` 为 0，写入的序号从 1 重新开始。`flash_word` 用 `volatile uint32_t *` 直接读 `EEPROM_BASE_ADDR + index * 4`，地址天然 4 字节对齐。魔数 `0x45504552` 是字符串 "EEPR" 的字面值，只在 `eeprom_init` 时检查一次。`main` 只在上电时做一次 `eeprom_store(12345)`，所以持久性只能跨复位观察：首次上电 `last_seq` 与 `last_value` 为 0，写后为 1 与 12345；第二次上电 `last_seq` 读回 1、`last_value` 读回 12345，写后变为 2 与 12345。`print_u32` 固定输出 10 位零填充。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | STM32F407 内部 Flash | sector 11，基址 `0x080E0000`，128 KiB，本例用前 256 个 word（1 KiB） |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld`（FLASH 1 MiB / RAM 128 KiB，栈 0x400） |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟。链接脚本总 FLASH 为 1 MiB，sector 11 位于 `0x080E0000`，本例只用其前 1 KiB。`CMakeLists.txt` 链接 `stm32f4xx_hal_flash.c`、`stm32f4xx_hal_flash_ex.c` 与 `stm32f4xx_hal_flash_ramfunc.c`。
+
+### 关键参数与调优
+
+- 每个 word 单独解锁/编程/上锁：两字一条记录意味着每次存储两次解锁循环，批量写入时可把解锁合并到整条记录，但必须保证编程期间不被中断打断。
+- 擦除粒度是整个 sector：只用前 1 KiB，满时擦除仍要擦 128 KiB，擦除耗时与磨损都按整 sector 计算。
+- 记录容量 127 条：`EEPROM_WORD_COUNT` 256 减去魔数 word 再除以 2，扩容时同步改 `EEPROM_WORD_COUNT` 与 `eeprom_find_next` 的扫描上限。
+- 满时整体擦除：历史记录全部丢失，`seq` 从 1 重新开始，需要保留历史时改用环形结构。
+- 供电范围 `FLASH_VOLTAGE_RANGE_3` 假设 2.7–3.6 V：低于 2.7 V 时擦除与编程可能失败，而返回值未检查会让失败静默。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `flash-eeprom ready`，再打印 `last_seq=` 与 `last_value=`（首次为空存储时为 0），随后写入 12345 后打印 `after_store_seq=` 与 `after_store_value=`，最后打印 `flash-eeprom done`。复位后再烧录或直接复位，第二次上电的 `last_seq` 与 `last_value` 应显示上一次写入的结果。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 每次上电 `last_seq` 都回到 1 | sector 被擦除或魔数未写入 | 检查 `eeprom_init` 的魔数分支与擦除结果 |
+| 写入后读回值错位 | 记录配对扫描漏掉 `i++` | 按两 word 一条记录复核 `eeprom_last_value` |
+| 存储写满后数据丢失 | 满时整体擦除的预期行为 | 按 127 条容量规划写入次数或改环形结构 |
+| 擦除后读数仍是旧值 | `sector_error` 未检查，擦除失败仍继续写 | 检查 `HAL_FLASHEx_Erase` 返回值与 `sector_error` |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证逐字解锁/编程/上锁与跨复位持久性在真实 Flash 上的硬件行为。

@@ -1756,3 +1756,44 @@ PA9 上分接或与传感
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证浓度解码与帧处理节律在真实 SDS011 链路上的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲帧同步与中断/主循环的交接。`HAL_UART_RxCpltCallback` 只在 `frame_index == 0` 时检查字节是否为 `0xAA`：非 `0xAA` 的字节直接丢弃并重新武装，`0xAA` 之后收到的任何字节都无条件写入 `frame`，中间出现噪声也不会重新同步，要等攒满 10 个字节才处理。`frame_index` 达到 10 后回 0 并置 `frame_ready`，主循环每 10 ms 轮询消费，处理完再清 0，`process_frame` 在主循环里执行，不在中断里。`frame_index` 与 `frame_ready` 是普通 `uint8_t`，只在中断里写、在主循环里读，没有 `volatile`；`rx_byte` 是 `volatile uint8_t`。每次回调末尾都重新武装一次 1 字节接收，`HAL_UART_Receive_IT` 的返回值未检查，武装失败时接收就永久停摆。`frame_checksum_ok` 把 `f[1]` 到 `f[6]` 用 `uint8_t` 累加（自然模 256 回绕）与 `f[7]` 比较，`f[8]` 不参与校验；源文件注释把帧写成 `AA C0 pm25_lo pm25_hi pm10_lo pm10_hi 00 00 checksum EB`，校验和在注释里的位置与代码比较的 `f[7]` 不一致，核对真实抓包时先确认传感器实际发送的校验和字节。浓度解码是小端序 0.1 µg/m³，`process_frame` 打印 `pm25_x10` 与 `pm10_x10` 不除以 10，`print_u16` 固定输出 5 位零填充。PA9/PA10 都配置了，但代码只收不发，没有下发任何命令帧。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| 器件 | SDS011 | PM2.5 / PM10 传感器，数据帧 10 字节 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld`（FLASH 1 MiB / RAM 128 KiB，栈 0x400） |
+| 串口 | 传感器链路 | 9600 8N1，无流控，`USART1_IRQn` 优先级 2 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART1 时钟。`uart_init` 在 `main.c` 中配置 PA9/PA10、使能 USART1 中断并武装第一次 1 字节接收，`USART1_IRQHandler` 调用 `HAL_UART_IRQHandler`。10 字节帧在 9600 波特率下约 10.4 ms，与主循环 10 ms 轮询同量级。
+
+### 关键参数与调优
+
+- 同步只看帧首 `0xAA`：帧中间的噪声会被当作帧的一部分，要等下一帧的 `0xAA` 重新同步，`bad frame` 的出现率即反映同步丢失的程度。
+- 校验和索引与注释布局不一致：代码比较 `f[7]`，注释把校验和排在两个 0 之后，改校验逻辑前先用抓包确认传感器的实际字节位置。
+- `frame_ready`/`frame_index` 无 `volatile`：中断写主循环读的共享量依赖编译器不缓存，换编译器或优化等级时先复核。
+- 单字节重武装是接收的唯一续命路径：回调末尾的 `HAL_UART_Receive_IT` 漏掉一次，接收即停摆，检查重武装返回值能让故障可见。
+- 浓度单位 0.1 µg/m³：`pm25_x10` 除以 10 才是 µg/m³，报表换算时统一处理，`print_u16` 的 5 位上限覆盖 65535。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `sds011 ready`，每收到一帧有效数据打印 `pm25_x10=NNNNN` 与 `pm10_x10=NNNNN`，校验或帧头帧尾不符时打印 `bad frame`。传感器不上报时只有 `sds011 ready` 一行。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 收到几帧后永久无输出 | `HAL_UART_Receive_IT` 重装失败且返回值未检查 | 检查重装返回值，失败时重新武装 |
+| 频繁 `bad frame` | 校验和字节位置与代码比较的 `f[7]` 不符，或帧中间混入噪声 | 用抓包确认校验和字节位置，核对 10 字节帧格式 |
+| 只有 `sds011 ready` 无数据 | 固件只被动监听，传感器未上报 | 确认传感器处于上报状态与 PA9/PA10 交叉接线 |
+| 浓度值偏小 10 倍 | 把 `pm25_x10` 当作 µg/m³ 直接使用 | 打印或换算时除以 10 |
+| 串口无输出 | 波特率不是 9600，或 RX 接错引脚 | 按引脚表核对 PA10 与 9600 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证帧首同步与校验和索引在真实 SDS011 链路上的硬件行为。
