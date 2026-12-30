@@ -791,3 +791,63 @@ SPI 配置为 `SPI_FIRSTBIT_MSB`，8位数据，`SPI_POLARITY_LOW`，`SPI_PHASE_
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `tx` 的 `DE AD BE EF` 按 MSB优先经DMA2 Stream3 发出、`rx[4]`的清零初值与
 DMA 写入覆盖情况、以及只打印`rx[0]` 时其余三个接收字节的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲完成标志的单次性与未检查的返回值。`spi_done` 是文件作用域的
+`static volatile uint8_t`，初值 0，只在 `HAL_SPI_TxRxCpltCallback` 里当
+`spi->Instance == SPI1` 时置 `1U`。`main` 拉低 PA4 后调
+`HAL_SPI_TransmitReceive_DMA(&spi_handle, tx, rx, 4U)`，随后 `while (!spi_done)`
+每次 `HAL_Delay(10)` 轮询；置位后拉高 PA4，只打印 `rx[0]`，再打印
+`spi-dma done`，最后进入 `HAL_Delay(100)` 的空闲循环。标志从不复位，
+本例只传一次，代码里没有任何重新武装的路径。
+
+两个中断入口把硬件中断分发到 HAL：`SPI1_IRQHandler` 调
+`HAL_SPI_IRQHandler`，`DMA2_Stream3_IRQHandler` 调 `HAL_DMA_IRQHandler(spi_handle.hdmatx)`，
+`DMA2_Stream4_IRQHandler` 调 `HAL_DMA_IRQHandler(spi_handle.hdmarx)`。
+`HAL_SPI_TransmitReceive_DMA` 与 `HAL_SPI_Init` 的返回值都没有被检查，
+`HAL_SPI_TxRxCpltCallback` 也没有配套的错误回调。`spi_init` 先把 PA4
+配成输出推挽上拉并置 `SET`，`main` 传输前再 `RESET`、完成后 `SET`；
+`SPI_NSS_SOFT` 表示片选由 GPIO 手动控制，`SPI1` 本身不驱动 NSS。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | AF5_SPI1，推挽，高速 |
+| PA6 | SPI1 MISO | AF5_SPI1，推挽，高速 |
+| PA5 | SPI1 SCK | AF5_SPI1，推挽，高速 |
+| PA4 | 软件 CS | 输出推挽，上拉，初始 `SET`，传输前 `RESET` |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，字节对齐，优先级 2 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，字节对齐，优先级 2 |
+| SPI1 IRQ | SPI 完成 | `SPI1_IRQn`，优先级 2 |
+
+### 关键参数与调优
+
+- `tx` 为 `{0xDE, 0xAD, 0xBE, 0xEF}`，`rx` 初值全 0，长度 `4U`；TX 与 RX
+  的字节数由同一长度决定，`rx` 恰好收满。
+- SPI 主模式双线、8 位、CPOL 低、CPHA 1 边沿、MSB 优先、分频
+  `SPI_BAUDRATEPRESCALER_16`、CRC 关闭、软件 NSS。
+- 两路 DMA 均为 `DMA_NORMAL`、`DMA_MINC_ENABLE`、`DMA_PINC_DISABLE`、
+  字节对齐、`DMA_PRIORITY_HIGH`、`DMA_FIFOMODE_DISABLE`。
+- 轮询步长为 `HAL_Delay(10)`。4 字节传输的等待主要由这 10 ms 粒度决定，
+  `spi_done` 置位后仍要等到下一次轮询才退出。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 永久等待 `spi_done` | `DMA2_Stream3` / `Stream4` 中断未分发到 `hdmatx` / `hdmarx` | 核对两个 DMA 中断入口与 `HAL_SPI_MspInit` 的绑定 |
+| `rx[0]=0x00` 且其余未知 | `rx` 初值清零，DMA 未写入或从设备返回 0 | 补打 `rx[1]` 至 `rx[3]`，确认 DMA 是否写入 |
+| 只看到一个接收字节 | `main` 只打印 `rx[0]`，其余字节未打印 | 按 `i = 0` 至 `3` 循环打印全部 `rx` |
+| 传输后 CS 保持低电平 | 完成判定前拉高 PA4 的语句被改动 | 保持 `while (!spi_done)` 之后才 `SET` PA4 |
+| 字节顺序颠倒 | `SPI_FIRSTBIT_MSB` 被改成 LSB 优先 | 恢复 `SPI_FIRSTBIT_MSB` 再看位序 |
+
+构建 VERIFIED（Round 34）。硬件行为 INCONCLUSIVE：未烧录、未验证
+`tx` 的 `DE AD BE EF` 经 DMA2 Stream3 发出、`rx` 的清零初值与 DMA 写入
+覆盖情况、`spi_done` 单次置位后进入空闲循环的硬件行为。

@@ -63,3 +63,64 @@ Flashing is performed by the operator with their own probe; no flash step was ru
 ## Status
 
 Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero warnings; `run_gru`, `gru_sigmoid`, `gru_tanh`, and `approx_exp` present in the ELF symbol table). Hardware verification was not run: status is hardware INCONCLUSIVE. Accuracy on real handwriting data is unmeasured because the weights are synthetic.
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲门控函数的数值实现与两阶段更新顺序。轨迹点是 `int16_t` 千分比坐标，
+`run_gru` 每步把 `trajectory[step][0]` 与 `[1]` 除以 `1000.0f` 归一化到
+`[-1, 1]`，再分别算更新门 `gate_z` 与重置门 `gate_r`。两个门都走
+`gru_sigmoid`，它由 `approx_exp` 构成：`1.0f / (1.0f + approx_exp(-x))`。
+候选状态 `candidate` 用 `gru_tanh`，形式是 `1.0f - 2.0f / (approx_exp(2.0f * x) + 1.0f)`，
+与 `tanh(x) = (e^{2x} - 1) / (e^{2x} + 1)` 等价。
+
+`approx_exp` 先把输入钳到 `[-20, 20]`，再以 `ln(2)` 为基做区间约化：
+`k = (int32_t)(x * 1.4426950408889634f)`，余量 `r` 落回 `[-ln2/2, ln2/2]`
+后用 6 阶多项式求 `e^r`，最后按 `k` 的符号循环乘 `2.0f` 或 `0.5f`。
+钳位使门在极端输入下饱和，指数本身不溢出。
+
+更新分两个循环。第一循环只算 `gate_z` 与 `gate_r`，第二循环算 `candidate`，
+其中 `u_n` 的输入是 `gate_r[k] * hidden[k]`，读的是上一步的 `hidden`。
+第三循环才把 `hidden[j] = (1.0f - gate_z[j]) * candidate[j] + gate_z[j] * hidden[j]`
+写回。`run_gru` 开头 `memset(hidden, 0, sizeof(hidden))`，每次运行都从零状态
+开始。密集头在 30 步之后以 `dense_b[j]` 起算，累加 100 项 `dense_w * hidden`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | AF7_USART2，推挽，高速，115200 8N1 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH | 程序区 | `0x08000000`，2 MiB |
+| RAM | 数据区 | `0x20000000`，256 KiB |
+
+### 关键参数与调优
+
+- `INPUT_DIM` 为 2、`HIDDEN_DIM` 为 100、`NUM_STEPS` 为 30、`NUM_CLASSES` 为 26；
+  `_Static_assert` 校验两条轨迹各有 30 点，改步数时表与宏要同步。
+- 权重由 `init_weights` 以 `rng_state = 0x12345678U` 的 xorshift32 填充，
+  输入与偏置缩放 `0.1f`，循环矩阵缩放 `0.05f`；改种子或顺序会改变全部预测。
+- `approx_exp` 钳位为 `±20.0f`，多项式 6 阶；放宽钳位只会让饱和更晚，
+  循环乘 `2.0f` 的次数随 `|k|` 线性增长。
+- `report` 的 `confidence` 是 `scores[best] - scores[second]`，`second` 初值
+  为 `-1`；`latency_ms` 只包住 `run_gru`，不含打印。主循环每轮 `HAL_Delay(1000)`。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start`，随后每秒打印 `pattern=A-like` 与 `pattern=B-like`
+各一个块，每块含 `predicted='X' (index N) confidence=<值>` 与 `latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两条轨迹预测相同 | 合成权重对两种轨迹给出同一 argmax | 属于演示权重行为，另行评估精度 |
+| `confidence` 为 0 | 最高分与次高分并列，`best` 不在并列时更新 | 检查 `scores` 分布，确认并列 |
+| `latency_ms` 长期为 0 | 推理在同一毫秒节拍内完成 | 用更细的计时器复测，1 ms 粒度下属预期 |
+| 第二次运行结果受上次影响 | `hidden` 未清零，上一轮状态残留 | 保持 `run_gru` 开头的 `memset` |
+| 串口无任何输出 | PA2 / PA3 未配 AF7_USART2，或波特率不为 115200 | 核对 `HAL_UART_MspInit` 与 `uart_init` |
+
+构建 VERIFIED（Round 59，本会话干净构建，`run_gru`、`gru_sigmoid`、`gru_tanh`、
+`approx_exp` 均在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证
+`approx_exp` 钳位与区间约化在真实轨迹上的门值、两阶段更新的 `hidden` 序列、
+以及合成权重下 `pattern=A-like` 与 `pattern=B-like` 的预测与置信度的硬件行为。

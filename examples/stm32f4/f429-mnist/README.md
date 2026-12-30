@@ -112,3 +112,66 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `arm_convolve_s8` 在F429 上的实际`latency_ms`、合成权重下`pattern=5` 与
 `pattern=blank`的预测与置信度、以及 26x26x4 输出经 2x2 池化得到 13x13x4 的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲输入合成与量化尺度。`make_digit_five` 先 `memset` 清零 `28x28` 图像，
+再用 `fill_rect` 写五段矩形：顶横 `y=3..5, x=4..23`，左竖 `y=3..13, x=4..6`，
+中横 `y=12..14, x=4..23`，右下竖 `y=13..23, x=20..22`，底横 `y=22..24, x=4..23`。
+`fill_rect` 的 `y0..y1` 与 `x0..x1` 都是闭区间，写值为 `255U`。`make_blank`
+只清零，整幅图为 0。
+
+`run_inference` 先把像素中心化：`conv_input[i] = (int8_t)((int32_t)img[i] - 128)`。
+`img` 为 `uint8_t`，减 128 后范围是 `-128..127`，正好落在 `int8_t` 内，不截断。
+卷积用 `arm_convolve_s8`，每通道重量化参数固定为 `multipliers[i] = 0x40000000`、
+`shifts[i] = 0`：`0x40000000 / 2^31 = 0.5`，即每通道输出乘以 0.5 再移位 0。
+激活钳位 `min = 0`、`max = 127`，负值清零，输出只取非负半区。临时缓冲
+`ctx.buf` 指向 `int16_t conv_scratch[32]`，`ctx.size` 由
+`arm_convolve_s8_get_buffer_size` 按输入与滤波器 dims 计算。
+
+池化是手写 2x2 最大值，密集层无激活：每个输出 `o` 以 `dense_biases[o]` 起算，
+累加 676 项 `pooled[k] * dense_weights[o * DENSE_IN + k]`。`report` 先取
+`HAL_GetTick()`，推理后取差值，扫描 `scores` 维护 `best` 与 `second`，
+`confidence` 打印 `scores[best] - scores[second]`，`predicted` 打印 `best`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | AF7_USART2，推挽，高速，115200 8N1 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH | 程序区 | `0x08000000`，2 MiB |
+| RAM | 数据区 | `0x20000000`，256 KiB |
+
+### 关键参数与调优
+
+- `IMG_W`/`IMG_H` 为 28，卷积核 `3x3`，步长 1、填充 0，输出 `26x26x4`；
+  池化 `2x2` 得到 `13x13x4`，`DENSE_IN = 676`，`DENSE_OUT = 10`。
+- `fill_rect` 的闭区间决定笔画粗细，改 `y1` 或 `x1` 会多写一行或一列，
+  笔画重叠处仍是 `255U`，不叠加。
+- 中心化减 128 后空白图全部是 `-128`，数字 5 的笔画是 `127`；激活钳位
+  `min = 0` 会把空白区的卷积响应压向 0。
+- `print_int` 处理负数用 `-(value + 1) + 1U` 取绝对值，避免 `INT32_MIN`
+  取负溢出。`latency_ms` 只包住 `run_inference`，主循环每轮 `HAL_Delay(1000)`。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行 `pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>`
+与 `pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两种图案预测相同 | 合成权重对两种输入给出同一 argmax | 属于演示权重行为，另行评估精度 |
+| `confidence` 为 0 | 最高分与次高分并列，`best` 不在并列时更新 | 检查 `scores` 分布，确认并列 |
+| `latency_ms` 长期为 0 | 推理在同一毫秒节拍内完成 | 用更细的计时器复测，1 ms 粒度下属预期 |
+| `predicted` 越出 0 至 9 | `best` 初始值或扫描范围被改 | 保持 `best = 0` 且扫描 `1` 至 9 |
+| 串口无任何输出 | PA2 / PA3 未配 AF7_USART2，或波特率不为 115200 | 核对 `HAL_UART_MspInit` 与 `uart_init` |
+
+构建 VERIFIED（Round 57，本会话 cmake 配置与构建 exit 0，`arm_convolve_s8`
+在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证像素中心化后
+`conv_input` 的 `-128..127` 分布、乘数 `0x40000000` 与移位 `0` 的每通道
+量化尺度、激活钳位 `0..127` 下 `pattern=5` 与 `pattern=blank` 的预测与
+置信度的硬件行为。

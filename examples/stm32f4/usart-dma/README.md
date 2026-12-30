@@ -798,3 +798,63 @@ DMA2 Stream7 的中断经 `hdmatx` 分发，
 
 硬件行为 INCONCLUSIVE：未烧录、未验证横幅用 `sizeof(banner) - 1U` 经DMA2Stream7 发出后 `tx_done` 轮询、`rx arm`
 在接收武装前发出、以及收满16字节后只打印 `rx[0]` 与 `rx[1]` 的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲同一 `uart_handle` 上阻塞发送与 DMA 收发的交替。横幅用
+`HAL_UART_Transmit_DMA(&uart_handle, (uint8_t *)banner, (uint16_t)(sizeof(banner) - 1U))`
+经 DMA2 Stream7 发出，`while (!tx_done)` 每次 `HAL_Delay(10)` 轮询，
+`HAL_UART_TxCpltCallback` 在 `Instance == USART1` 时置 `tx_done = 1U`。
+横幅发完后，`uart_write("rx arm\n")` 改用阻塞 `HAL_UART_Transmit`，
+它内部等待发送完成，`rx arm` 打印完毕才调
+`HAL_UART_Receive_DMA(&uart_handle, rx_buffer, sizeof(rx_buffer))` 武装
+接收。接收完成由 `HAL_UART_RxCpltCallback` 置 `rx_done`，随后
+`print_hex(rx_buffer[0])` 与 `print_hex(rx_buffer[1])` 也走阻塞发送。
+
+两个标志 `tx_done` 与 `rx_done` 都是文件作用域的
+`static volatile uint8_t`，本例只用一次，从不复位。完成后进入
+`HAL_Delay(100)` 的空闲循环，没有第二次发送或接收的路径。两个 DMA
+中断入口分发到 HAL：`DMA2_Stream7_IRQHandler` 调
+`HAL_DMA_IRQHandler(uart_handle.hdmatx)`，`DMA2_Stream5_IRQHandler`
+调 `HAL_DMA_IRQHandler(uart_handle.hdmarx)`。`HAL_UART_MspInit` 把
+`hdmatx` 绑到 DMA2 Stream7 通道 4、`hdmarx` 绑到 DMA2 Stream5 通道 4，
+两路均为 `DMA_NORMAL`、字节对齐、`DMA_PRIORITY_HIGH`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | AF7_USART1，推挽，高速，115200 8N1 |
+| DMA2 Stream7 | USART1 TX | 通道 4，内存到外设，字节对齐，优先级 2 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，字节对齐，优先级 2 |
+
+### 关键参数与调优
+
+- 横幅长度用 `sizeof(banner) - 1U` 排除末尾 `'\0'`。直接用
+  `sizeof(banner)` 会多发一个不可见的 0 字节。
+- 接收长度固定为 `sizeof(rx_buffer)` 即 16。少发一字节时 `rx_done`
+  不置位，主循环持续轮询，打印不会提前发生。
+- `rx arm` 用阻塞发送放在 `HAL_UART_Receive_DMA` 之前。观察者据此
+  知道接收已武装；把顺序颠倒会让终端先发数据再看到提示。
+- 两个等待步长都是 `HAL_Delay(10)`。阻塞打印发生在 DMA 完成后，
+  此时 `hdmatx` 不再搬运，同一句柄可安全复用。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16 字节后打印
+`rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅后多一个不可见字符 | 发送长度用了 `sizeof(banner)`，把 `'\0'` 也发了 | 改为 `sizeof(banner) - 1U` |
+| 发 `rx arm` 后永久等待 | 终端发送不足 16 字节，`rx_done` 未置位 | 补齐 16 字节再判断接收 |
+| 只看到前两个接收字节 | 打印范围只覆盖 `rx_buffer[0]` 与 `rx_buffer[1]` | 按 `i = 0` 至 `15` 补打全部字节 |
+| 横幅发出后永久等待 `tx_done` | Stream7 中断未分发到 `hdmatx`，回调未触发 | 核对 `DMA2_Stream7_IRQHandler` 与 `USART1` 守卫 |
+| 复用接收后立即打印旧数据 | `rx_done` 未清零，等待循环直接通过 | 重新武装前先把 `rx_done` 置 0 |
+
+构建 VERIFIED（Round 35）。硬件行为 INCONCLUSIVE：未烧录、未验证
+横幅经 DMA2 Stream7 发出后阻塞 `rx arm` 与 DMA 接收在同一
+`uart_handle` 上的交替、`rx_done` 单次置位后进入空闲循环的硬件行为。
