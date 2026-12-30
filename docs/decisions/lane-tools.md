@@ -2258,3 +2258,47 @@ Evidence. 未运行：本机无 Round 62 目标硬件（Wi-Fi CSI
 翻转诊断的本地路由器 / 凭据未确认），未烧录任何实例固
 件；新脚本仅用合成文件。真实 CSI 采样与翻转率未实测。
 Verdict. INCONCLUSIVE
+
+## Round 63 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r63`（从 `origin/main` `cd5fc6f` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，独立复核草稿 `tools/csi-pose-rx-check.py`
+并委托 `pstack:poteto-agent`（`qwen4-35b-a3b-ninfer` xhigh）
+做只读独立复核，父 chat 独立验证全部 fixture；提交前走
+deslop。本轮只做复核与补缺口，未烧录、未对板子做写操作。
+
+### 221. 上游候选核查与单板 RX CSI 采集缺口已补
+
+Evidence. `gh api repos/sel00000/csi-pose` 确认 license
+MIT、pushed_at 2026-12-24T12:14:58Z，顶层含 firmware /
+host / train 等目录。lane-tools 只做独立重写的串口解析
+脚本，不复制上游代码。新增 `tools/csi-pose-rx-check.py`
+（默认 dry-run；判定 `CSI-POSE-RX` / `CSI-POSE` /
+`POSE-RX` 行的帧大小须为 130、子载波数 1..256、采样率
+0..10000 与波特率标准列表，支持
+`frame_size=`/`subcarriers=`/`sample_rate=`/`baud=` 与位置
+形式；不含 host 推理与 6 板阵列）。`python3 -m py_compile`
+通过；dry-run `exit:0`；合成日志 `PASS: 3 CSI pose RX
+report(s)`（exit 0）；帧大小 128、子载波数 0、波特率
+12345、子载波数 257 均 `FAIL`（exit 1）；缺失文件、无
+`--port`/`--file`、不存在端口 `ERROR`（exit 2）。`tools/README.md`
+已补索引行与 `csi-pose-rx-check.py` 小节。
+Verdict. VERIFIED
+
+### 222. 现有脚本回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+101 个 Python 脚本 dry-run：100 个 `exit:0`，`serial-echo-check.py`
+需 `--port`（既有设计）以 `--port /dev/ttyUSB0 --dry-run`
+复核仍 `exit:0`。5 个 `.sh` 脚本同样需 `--port`，以
+`--port /dev/ttyUSB0` 复核 dry-run `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 223. Round 63 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 63 目标硬件（单板 RX CSI
+采集的 ESP32-S3 实例未确认），未烧录任何实例固件；新
+脚本仅用合成文件。真实 ESP-NOW 信标接收、CSI 回调与
+130 字节帧输出未实测。
+Verdict. INCONCLUSIVE
