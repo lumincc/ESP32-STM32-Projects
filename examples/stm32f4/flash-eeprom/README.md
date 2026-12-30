@@ -1623,3 +1623,41 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证逐字解锁与字粒度编程在真实 Flash 上的硬件行为。
+
+## 深度文档（Round 72）
+
+### 原理
+
+本页讲序号由扫描推导与满区擦除。存储区没有持久的计数器变量：每次 `eeprom_store` 先调用 `eeprom_last_value(&seq)` 扫一遍记录取最后一条序号，再写 `seq + 1`；`eeprom_find_next` 独立地从 word 1 向上扫第一个 `0xFFFFFFFF` 空槽。两条扫描各自独立，写序号字与写值字是两次 `HAL_FLASH_Program`。记录按 `(序号, 值)` 成对存放：`eeprom_last_value` 从 word 1 开始，读一个序号字后 `i++` 再读值字，步长 2，所以第 k 条记录占 word `2k - 1` 与 `2k`。word 0 是魔数 `0x45504552`（"EEPR"），容量为 word 1 至 256 共 128 对记录，最后一条落在 word 255 与 256。`eeprom_find_next` 扫描上限是 `i < EEPROM_WORD_COUNT` 即 word 1 至 255，返回 0 表示满区；`eeprom_store` 随即擦除整个 Sector 11 并重写魔数，所有历史记录同时消失。存储只用扇区前 1024 字节，占 128 KiB 扇区的 0.78125%。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 存储 | Sector 11 | `0x080E0000`，128 KiB，`FLASH_BANK_1`，电压范围 3 |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟，PA2/PA3 的 GPIO 配置在 `main.c` 的 `uart_init` 里。Sector 11 是 1 MiB Flash 的最后一个 128 KiB 扇区，链接脚本 `stm32f407.ld` 的 FLASH 长度为 1 MiB，固件镜像本身必须短到不伸进该扇区。`flash_word` 用 `volatile` 指针直接读总线，`flash_program_word` 每写一个字走一遍解锁、编程、上锁。
+
+### 关键参数与调优
+
+- 序号由扫描推导而非计数器保存：改动记录布局后序号会随扫描结果变化，先核对步长 2 的配对再改容量。
+- 满区处理是整扇区擦除：128 条记录写满后全部历史丢失，没有轮转或磨损均衡，容量规划按 128 条为一轮。
+- 扫描上限到 word 255：最后一条记录的值字落在 word 256，扩容时先确认扫描上限与容量宏的一致性。
+- 扇区只用前 1 KiB：扩容到更多字时先确认固件镜像未占用扇区其余部分。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=0000000000`、`last_value=0000000000`（首启），再打印 `after_store_seq=0000000001`、`after_store_value=0000012345` 与 `flash-eeprom done`，进入 100 ms 空闲循环。复位后 `last_seq` 与 `last_value` 显示上一条记录。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 写满 128 条后读数归零 | 满区整扇区擦除，全部历史记录丢失 | 按 128 条为一轮规划容量，或改用轮转写入 |
+| 序号与写入顺序不符 | 序号由 `eeprom_last_value` 扫描推导 | 复核步长 2 的配对扫描，再核对序号字 |
+| 固件烧录后存储区被覆盖 | 镜像伸进了 Sector 11 | 检查 `arm-none-eabi-size` 的 text 是否远小于扇区边界 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证扫描推导序号与满区擦除在真实 Flash 上的硬件行为。
