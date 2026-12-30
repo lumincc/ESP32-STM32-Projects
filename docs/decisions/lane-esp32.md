@@ -3655,3 +3655,59 @@ upstream MPL-2.0 via gh api. No hardware was flashed or
 observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 74: elv1-stats (SML telegram statistics aggregator from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-stats/`. Per-OBIS statistics
+aggregator, complementing `elv1-frame`, `elv1-sml`, `elv1-tlv`,
+`elv1-obis`, `elv1-crc`, `elv1-log` and `elv1-rate`. Data shape named
+before code: `estats_obis_t` owns `obis[6]`, window `count`, `sum`,
+`min`, `max` and `has_value`; `estats_t` owns one fixed table capped
+at `ESTATS_MAX_OBIS` 32 plus window and cumulative telegram/byte/OBIS
+counters and `rejected` / `overflow` counters. `estats_init` clamps
+capacity; capacity 0 makes the aggregator inert. `estats_telegram`
+rejects negative timestamps and a NULL payload with nonzero length,
+counts the telegram, then observes each decoded OBIS-value pair; a
+new code on a full table counts `overflow` only. `estats_snapshot`
+is read-only and copies the table; `estats_reset_window` clears
+window counters and the table while keeping cumulative totals.
+`estats_scan_values` is a bounded heuristic, not a full decode: it
+finds octet headers `0x02 0x06` plus six code bytes with first group
+at most 4, then tries skipping 2, 1, 0 preceding integer TLVs and
+takes the first parse that leaves a value (a length-3 list reads
+scaler, unit, value; otherwise one sign-extended big-endian integer
+of 1..8 bytes). Host harness caught and fixed a first-draft flaw
+where a bare value was consumed as a skipped optional int; the
+skip-count fallback resolves it. `main/stats.c` is pure C11 with
+injected `now_us`; `main.c` does UART1 glue only (same marker
+framing as `elv1-log`), and both tasks guard the table with a
+FreeRTOS mutex. Report prints one `stats-report` line then one
+`stats` line per used OBIS, then resets the window. Boot self-test
+runs on a local capacity-2 aggregator: scaler-list energy telegram
+(value 100), direct negative power value (-56), totals, negative
+timestamp rejection, table overflow, window reset, inert capacity
+and scan checks. Upstream verified with `gh api repos/huirad/pysml`:
+MPL-2.0, pushed 2024-03-24T08:32:58Z, top-level contents
+LICENSE/README.md/ed300l.* only, shape reference only. Independent
+rewrite; no upstream code copied. Feature playbook used; throughput
+checkpoint: blocking gates were upstream verification and branch
+cut from origin/main; shared mutable state is the stats table,
+serialized by a mutex because uart_task writes and report_task
+snapshots/resets; smallest safe decomposition is one owner for one
+code-coupled instance, implemented directly with no subagents, and
+no design was contested so interrogate was skipped. Host harness
+(`gcc -std=c11 -Wall -Wextra -Werror` over `stats.c`) HOST PASS:
+aggregation, sign extension, window bytes, negative timestamp,
+overflow, reset preserving totals, inert, scan, capacity clamp.
+`idf.py fullclean && idf.py build` on ESP-IDF v5.5.6 exited 0 with
+0 `warning:` occurrences and `elv1-stats.bin` is 0x31DF0 bytes
+(204272). Deslop: no comments in the C sources. README follows
+`docs/project-context/doc-standard.md`. Generated `build/` and
+`sdkconfig` were removed before committing. No hardware was flashed
+or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-stats.bin` 0x31DF0
+bytes (204272); host harness HOST PASS (13 checks); upstream
+MPL-2.0 via gh api. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
