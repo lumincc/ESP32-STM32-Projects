@@ -112,6 +112,7 @@
 | `f429-chars-check.py` | Python 3 + pyserial（解析 STM32F429 手写字符 GRU 推理报告：字母、置信度与延迟） |
 | `uac2-host-check.py` | Python 3 + pyserial（解析 UAC2 host 报告：USB 设备枚举、描述符与流状态） |
 | `netlink-check.py` | Python 3 + pyserial（解析 NetLink 协议报告：帧有效性、拨号 / 应答状态与 PPP 协商阶段） |
+| `wifi-csi-flip-check.py` | Python 3 + pyserial（解析 Wi-Fi CSI 翻转诊断报告：样本数、翻转率与采集窗口） |
 
 ## esp32-flash.sh
 
@@ -1416,6 +1417,21 @@ established / failed），支持 `frame=`/`state=`/`ppp=` 形
 connected + established。坏帧、错误状态、截断协商不计入。
 退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件
 错误。
+
+## wifi-csi-flip-check.py
+
+```sh
+python3 tools/wifi-csi-flip-check.py --file csi-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/wifi-csi-flip-check.py --file csi-log.txt
+python3 tools/wifi-csi-flip-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 62 的 `wifi-csi-flip` 验证用：解析 `WIFI-CSI-FLIP`
+/ `CSI-FLIP` / `WIFI-CSI` 行的样本数（整数 1..100000）、
+翻转率（0..1）与采集窗口（0..3600 秒），支持
+`samples=`/`flip_rate=`/`window=` 形式与位置形式；样本
+数为 0、翻转率越界、缺窗口不计入。退出码：`0` 有
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
