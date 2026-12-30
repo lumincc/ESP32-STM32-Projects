@@ -2660,3 +2660,68 @@ Evidence. 未运行：本机无 Round 69 目标硬件
 实例固件；新脚本仅用合成文件。真实 OBIS 寄存器提取
 与周期串口报告未实测。
 Verdict. INCONCLUSIVE
+
+## Round 70 — CRC16-CCITT 串口校验脚本
+
+分支 `lumin/lane-tools-r70`（从 `origin/main` `8666f8f`
+切出）。本轮按 poteto-mode Feature playbook 执行：先 Read
+SKILL.md 与 `playbooks/feature.md`，以仓库内 `elv1-sml`
+的 CRC 定义（多项式 `0x1021`、初值 `0x0000`、非反射、无
+最终异或、尾部小端）命名数据形状
+`("report"|"hex", length, computed, expected)` 与
+`("summary", ok, fail)` 后直接实现，单文件无 fan-out，
+故无 subagent（父 chat 独立复跑全部 fixture）；提交前走
+deslop（脚本内无多余注释，行为未改）。本轮只新增串口
+解析脚本，未烧录、未对板子做写操作。
+
+### 243. CRC16-CCITT 校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，
+`origin/main` `8666f8f` 尚无 `examples/esp32s3/elv1-crc`
+实例，CRC 参数取自仓库内 `elv1-sml`（`sml.c` /
+README）既有定义，独立重写，不复制任何外部代码。新增
+`tools/elv1-crc-check.py`（默认 dry-run；判定
+`ELV1-CRC` / `CRC` 行三种形式：标注报告
+`length=`（或 `len=`）/ `computed=`（或 `calc=`）/
+`expected=`（或 `received=`）/ `result=`（或 `status=`），
+计算值与期望值须在 `0..0xFFFF` 且一致性与 ok/fail 结果
+相符；计数摘要 `ok=` / `fail=`（非负整数）；十六进制
+转储（空格分隔或连续字节，含 `data=` 前缀形式），对除
+尾部两字节外重算 CRC16-CCITT 并与尾部小端 CRC 比较，
+帧长须 `>= 3`）。长度 0、CRC 不匹配、结果不一致、坏
+十六进制、缺字段、坏计数均使整轮 FAIL，PASS 要求至少
+一条合法报告且无无效候选行。`python3 -m py_compile`
+通过；dry-run（无参数 / `--file` / `--port`）均 `exit:0`；
+合成 PASS（5 条：标注报告含十进制期望值、别名形式
+`calc=` / `trailing=` / `status=`，`data=` 转储、混合
+连续 + 字节转储、`ok=4 fail=0` 摘要）`exit:0`（校验值
+`123456789` -> `0x31C3`，与初值 `0x0000` 的 CRC16-CCITT
+一致）；CRC 不匹配、长度 0、坏十六进制（`GG`）、转储
+CRC 不匹配、结果不一致（`result=fail` 但 CRC 相等）、
+缺 `expected`、`data=` 空转储、帧长 2、负 `ok` 计数、
+空文件均 FAIL（exit 1）；缺失文件、非 UTF-8 文件、无
+`--port`/`--file`、`--baud 0`、不存在端口、未知参数
+ERROR（exit 2）。脚本 11137 字节。`tools/README.md`
+已补索引行与小节。
+Verdict. VERIFIED
+
+### 244. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+108 个 Python 脚本 dry-run：裸 `--dry-run` 仅
+`serial-echo-check.py` 失败（既有设计需 `--port`，与
+`origin/main` 无差异），以 `--port /dev/ttyUSB0 --dry-run`
+复核 `exit:0`，有效 `fail=0`。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh`（`--port
+/dev/ttyUSB0`）/ `stm32-flash.sh`（`--elf
+build/firmware.elf`）/ `i2c-probe.sh --bus 0` /
+`wifi-scan.sh --iface wlo1` 均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 245. Round 70 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 70 目标硬件
+（`elv1-crc` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实串口帧的 CRC
+计算、ok/fail 计数与周期报告未实测。
+Verdict. INCONCLUSIVE

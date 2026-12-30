@@ -120,6 +120,7 @@
 | `saturn-netlink-check.py` | Python 3 + pyserial（解析 Saturn NetLink 拨号 / 应答报告：拨号字符串、状态与 PPP 协商阶段） |
 | `elv1-tlv-check.py` | Python 3 + pyserial（重跑 SML TLV 记录遍历：记录类型、长度编码与 OBIS 组） |
 | `elv1-obis-check.py` | Python 3 + pyserial（校验 OBIS 寄存器报告：已知寄存器、名称 / 单位匹配与值范围） |
+| `elv1-crc-check.py` | Python 3 + pyserial（校验 CRC16-CCITT 报告：帧长、计算 / 期望 CRC 与 ok/fail 计数） |
 
 ## esp32-flash.sh
 
@@ -1580,6 +1581,25 @@ Round 69 的 `elv1-obis` 验证用：解析 `ELV1-OBIS` / `OBIS`
 （能量 0..9999999999 Wh、功率 0..100000 W、电压 0..300 V、
 电流 0..200 A）。未知寄存器、坏单位、名称不符、缺字段或
 越界值都会使整轮 FAIL。退出码：`0` 有（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率）。
+
+## elv1-crc-check.py
+
+```sh
+python3 tools/elv1-crc-check.py --file crc-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-crc-check.py --file crc-log.txt
+python3 tools/elv1-crc-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 70 的 `elv1-crc` 验证用：解析 `ELV1-CRC` / `CRC`
+行。三种形式：标注报告（`length=` / `len=`、`computed=` /
+`calc=`、`expected=` / `received=`、`result=` / `status=`，
+计算值与期望值须一致且与 ok/fail 结果相符）、计数摘要
+（`ok=` / `fail=`）、十六进制转储（空格分隔或连续字节，
+对除尾部两字节外重算 CRC16-CCITT：多项式 `0x1021`、初值
+`0x0000`、非反射、无最终异或，与尾部小端 CRC 比较）。
+长度为 0、CRC 不匹配、结果与 CRC 一致性不符、坏十六进制
+或缺字段都会使整轮 FAIL。退出码：`0` 有（PASS）、`1` 无
 （FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率）。
 
 ## 边界
