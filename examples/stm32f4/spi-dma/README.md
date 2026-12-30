@@ -1599,3 +1599,44 @@ SPI 模式 0（`CLKPolarity` 低、`CLKPhase` 第一沿），预分频 16，8 �
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证一次性传输生命周期与 SCK 推导在真实 SPI 链路上的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲配置结构体复用与只看首字节。`spi_init` 用同一个 `GPIO_InitTypeDef gpio` 依次配置 PA7、PA6、PA5 为 `GPIO_AF5_SPI1` 的推挽输出，接着把 PA4 改成推挽输出、带上拉；这时 `gpio.Alternate` 仍残留 `GPIO_AF5_SPI1`，输出模式下 `Alternate` 不参与引脚配置，所以片选行为不受残留字段影响。`uart_init` 同样复用 `gpio` 配置 PA2 与 PA3，两次都是 `GPIO_AF7_USART2`，残留字段与目标一致。传输本身只看首字节：`rx[4]` 初始化为全 0，`HAL_SPI_TransmitReceive_DMA` 同时收发 4 字节，`spi_done` 置位后只打印 `rx[0]`，`rx[1]` 至 `rx[3]` 已被 DMA 收到却不打印。发送数据是固定的 `0xDE`、`0xAD`、`0xBE`、`0xEF`，MSB 先行，所以回环接法下 `rx[0]` 应为 `0xDE`；从设备不驱动 MISO 时 `rx[0]` 保持初值 0，打印出的 `0x00` 反映的是初值而非收到的数据。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，高速；初始高电平 |
+| DMA | 发送 / 接收 | DMA2 Stream3 / Stream4，通道 3，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+
+SPI 模式 0（`CLKPolarity` 低、`CLKPhase` 第一沿），预分频 16，8 位，MSB 先行，`NSS` 软件控制，CRC 关闭。`HAL_SPI_MspInit` 使能 SPI1 与 DMA2 时钟，NVIC 优先级均为 2、子优先级 0：`DMA2_Stream3_IRQn`、`DMA2_Stream4_IRQn`、`SPI1_IRQn`。`tx` 与 `rx` 是 `main` 的栈上数组，`tx` 固定为 `0xDE`、`0xAD`、`0xBE`、`0xEF`。
+
+### 关键参数与调优
+
+- `GPIO_InitTypeDef` 复用时残留字段只在模式匹配时无害：给 PA4 换成输入模式时必须重新设置 `Alternate` 与 `Pull`，否则残留的 AF5 配置会被采用。
+- 只打印 `rx[0]`：要确认整帧需把打印循环扩到 4 个字节，`rx[1]` 至 `rx[3]` 的初值同样为 0。
+- 发送数据固定为 `0xDEADBEEF`：改发送数据后回环期望值随首字节变化，先记录首字节再改。
+- `spi_done` 不复位且传输只做一次：追加传输前需清零标志并重新拉低片选。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0xXX` 一行，再打印 `spi-dma done`，之后进入 100 ms 空闲循环，串口不再有新输出。MISO 与 MOSI 直接回环时 `rx[0]` 为 `0xDE`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `rx[0]` 恒为 `0x00` | 从设备未驱动 MISO，`rx` 保持零初值 | 检查 MISO 接线与从设备是否在片选有效期间输出 |
+| 只看到首字节，其余字节无从核对 | 代码只打印 `rx[0]` | 扩充打印循环显示 `rx[1]` 至 `rx[3]` |
+| PA4 改为输入后行为异常 | 复用的 `gpio` 残留 `Alternate` 为 AF5 | 换模式时重新设置 `Alternate`、`Mode` 与 `Pull` |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证配置结构体复用与只看首字节在真实 SPI 链路上的硬件行为。
