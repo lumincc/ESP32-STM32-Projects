@@ -117,6 +117,7 @@
 | `weather-station-check.py` | Python 3 + pyserial（解析 weather-station 串口日志：BME280 温湿度压与 ST7735 显示状态） |
 | `mtcnn-core-check.py` | Python 3 + pyserial（解析 MTCNN 级联核心报告：阶段、帧宽高、候选数与候选框坐标） |
 | `elv1-sml-check.py` | Python 3 + pyserial（校验 SML 帧：起始/结束序列、CRC16 重算与 OBIS 六组码） |
+| `saturn-netlink-check.py` | Python 3 + pyserial（解析 Saturn NetLink 拨号 / 应答报告：拨号字符串、状态与 PPP 协商阶段） |
 
 ## esp32-flash.sh
 
@@ -1513,6 +1514,27 @@ Round 66 的 `elv1-sml` 验证用：解析 `SML` / `ELV1-SML`
 序列或长度不符）或畸形 OBIS 不计入。退出码：`0` 有
 （PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非
 UTF-8 文件与无效波特率）。
+
+## saturn-netlink-check.py
+
+```sh
+python3 tools/saturn-netlink-check.py --file saturn-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/saturn-netlink-check.py --file saturn-log.txt
+python3 tools/saturn-netlink-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 67 的 `saturn-netlink` 验证用：解析 `SATURN-NETLINK`
+行，要求拨号字符串（`ATDT` / `ATDP` 加号码，或裸号码，
+至少 3 位数字）、拨号 / 应答状态（idle / dialing /
+answering / connected / disconnected / error）与 PPP 协商
+阶段（idle / negotiating / lcp / authentication / ipcp /
+established / failed），支持 `dial=`（或 `dial_string=`）/
+`state=`/`ppp=`（或 `stage=` / `negotiation=`）形式与位置
+形式 `SATURN-NETLINK ATDT0912345678 dialing negotiating`；
+PASS 要求至少一条合法报告且至少一条到达 connected +
+established。坏拨号字符串、错误状态或未知 PPP 阶段不计
+入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误（含非 UTF-8 文件与无效波特率）。
 
 ## 边界
 
