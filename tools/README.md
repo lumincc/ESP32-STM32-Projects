@@ -1439,7 +1439,7 @@ Round 62 的 `wifi-csi-flip` 验证用：解析 `WIFI-CSI-FLIP`
 ```sh
 python3 tools/csi-pose-rx-check.py --file csi-log.txt --dry-run   # 默认：打印检查意图
 python3 tools/csi-pose-rx-check.py --file csi-log.txt
-python3 tools/csi-pose-rx-check.py --port /dev/ttyUSB0 --duration 10
+python3 tools/csi-pose-rx-check.py --port /dev/ttyUSB0 --baud 921600 --duration 10
 ```
 
 Round 63 的 `csi-pose-rx` 验证用：解析 `CSI-POSE-RX` /

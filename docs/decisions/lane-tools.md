@@ -2302,3 +2302,19 @@ Evidence. 未运行：本机无 Round 63 目标硬件（单板 RX CSI
 脚本仅用合成文件。真实 ESP-NOW 信标接收、CSI 回调与
 130 字节帧输出未实测。
 Verdict. INCONCLUSIVE
+
+### 224. 独立复核发现的边界错误路径已修
+
+Evidence. 独立复核（`[Read-only independent review](a432c26b-74ec-4a6f-9812-0dc18e8446b0)`）
+确认核心解析全部 fixture 通过，但发现两处边界错误路径返回
+exit 1 带 traceback 而非 exit 2：非 UTF-8 `--file` 输入
+（`UnicodeDecodeError` 逃逸，仅捕获 `OSError`）与无效
+`--baud`（pyserial 抛 `ValueError`，仅捕获
+`serial.SerialException`）。已修：文件读取捕获
+`(OSError, UnicodeDecodeError)`、串口打开捕获
+`(serial.SerialException, ValueError)`，均返回 2。
+复测：badutf8 `exit:2`、`--baud -1` `exit:2`、`--baud 0`
+`exit:2`；原 PASS/FAIL/dry-run 不变。另把 README 的
+`--port` 示例补 `--baud 921600`，使示例与设备波特率一致
+（`--baud` CLI 默认仍 115200，报告字段仍接受标准列表）。
+Verdict. VERIFIED
