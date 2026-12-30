@@ -3402,3 +3402,43 @@ bytes (204064); host harness HOST PASS (7 cases); upstream
 MPL-2.0 via gh api. No hardware was flashed or observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 69: elv1-obis (OBIS register extractor from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-obis/`. Text-line OBIS
+extractor, complementing `elv1-decode` (binary SML), `elv1-sml`
+(frame/CRC) and `elv1-tlv` (binary TLV walk). `main/obis.c` is
+ESP-IDF-free and models the domain as a 12-entry static registry
+(`obis_register_t`: code, name, unit, min/max) over branching.
+`obis_parse_code` strictly parses `a-b:c.d.e*f` (each group
+0..255); `obis_parse_line` accepts an optional `OBIS ` prefix,
+validates code, decimal value, unknown register, unit and range
+in that order, and reports `OBIS_OK` / `OBIS_BAD_CODE` /
+`OBIS_UNKNOWN_REGISTER` / `OBIS_BAD_VALUE` / `OBIS_BAD_UNIT` /
+`OBIS_OUT_OF_RANGE`. Registers cover energy import/export (Wh),
+power and reactive power (W, var), three-phase voltage (V) and
+current (A). `main.c` assembles UART1 lines (CR ignored, empty
+lines skipped, over-long lines discarded), keeps a latest-value
+cache only in `main.c`, prints accept/reject lines, and a
+periodic report task prints counters plus one line per register.
+Boot self-test covers valid energy/power/voltage/current lines,
+unknown register, bad unit, out-of-range and bad code. Upstream
+verified with `gh api repos/huirad/pysml`: MPL-2.0, pushed
+2024-03-24T08:32:58Z, shape reference only. Independent rewrite;
+no upstream code copied. Parent re-verified independently:
+host harness (`gcc -std=c11 -Wall -Wextra -Werror` over
+`obis.c`) HOST PASS (30 checks, 0 failures) covering all 12
+registers, prefix, boundaries, unknown/bad unit/out-of-range/
+bad code/bad value; `idf.py fullclean && idf.py build` on
+ESP-IDF v5.5.6 exited 0 with 0 `warning:` occurrences and
+`elv1-obis.bin` is 0x33760 bytes (210784). README follows
+`docs/project-context/doc-standard.md`. Generated `build/` and
+`sdkconfig` were removed before committing. No hardware was
+flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-obis.bin` 0x33760
+bytes (210784); host harness HOST PASS (30 checks, 0 failures);
+upstream MPL-2.0 via gh api. No hardware was flashed or
+observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
