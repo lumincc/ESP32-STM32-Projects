@@ -114,6 +114,7 @@
 | `netlink-check.py` | Python 3 + pyserial（解析 NetLink 协议报告：帧有效性、拨号 / 应答状态与 PPP 协商阶段） |
 | `wifi-csi-flip-check.py` | Python 3 + pyserial（解析 Wi-Fi CSI 翻转诊断报告：样本数、翻转率与采集窗口） |
 | `csi-pose-rx-check.py` | Python 3 + pyserial（解析单板 RX CSI 采集报告：帧大小、子载波数、采样率与串口波特率） |
+| `weather-station-check.py` | Python 3 + pyserial（解析 weather-station 串口日志：BME280 温湿度压与 ST7735 显示状态） |
 
 ## esp32-flash.sh
 
@@ -1451,6 +1452,23 @@ Round 63 的 `csi-pose-rx` 验证用：解析 `CSI-POSE-RX` /
 帧大小不为 130、子载波数为 0、波特率不在标准列表内不
 计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误。
+
+## weather-station-check.py
+
+```sh
+python3 tools/weather-station-check.py --file ws-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/weather-station-check.py --file ws-log.txt
+python3 tools/weather-station-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 64 的 `weather-station` 验证用：解析 `WEATHER-STATION` /
+`WEATHER` / `BME280` / `ST7735` / `DISPLAY` 行，要求同一行
+同时给出温度（-40..85 °C）、湿度（0..100 %）与气压
+（300..1100 hPa），支持 `temp=`/`hum=`/`pres=` 形式（`Pa`
+自动换算为 hPa）与位置形式；同时要求至少一条显示状态
+（`on`/`ok`/`ready`/`updated`/`showing`/`init`/`displayed`）。
+缺压力、越界读数或缺显示状态不计入。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误。
 
 ## 边界
 
