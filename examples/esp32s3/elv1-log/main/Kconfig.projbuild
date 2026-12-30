@@ -1,0 +1,52 @@
+menu "ELV1 Log Configuration"
+
+    config LOG_UART_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 48
+        default 17
+        help
+            GPIO number for the UART transmit line.
+
+    config LOG_UART_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 48
+        default 16
+        help
+            GPIO number for the UART receive line.
+
+    config LOG_UART_BAUD
+        int "UART baud rate"
+        range 300 115200
+        default 9600
+        help
+            Baud rate of the serial link carrying SML telegrams.
+
+    config LOG_CAPACITY
+        int "Ring buffer capacity in entries"
+        range 1 256
+        default 32
+        help
+            Maximum number of telegram log entries retained. Older entries are overwritten.
+
+    config LOG_MAX_FRAME_LEN
+        int "Maximum telegram payload length in bytes"
+        range 16 4096
+        default 1024
+        help
+            Payloads longer than this are discarded instead of logged.
+
+    config LOG_REPORT_INTERVAL_S
+        int "Periodic report interval in seconds"
+        range 1 300
+        default 5
+        help
+            Interval at which the report task prints counts and latest entries.
+
+    config LOG_REPORT_LATEST
+        int "Latest entries printed per report"
+        range 1 16
+        default 5
+        help
+            Number of newest log entries printed after each count report.
+
+endmenu
