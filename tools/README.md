@@ -111,6 +111,7 @@
 | `ghostlight-check.py` | Python 3 + pyserial（解析 ghostlight 节点心跳 / RS485 帧 / W5500 链路报告） |
 | `f429-chars-check.py` | Python 3 + pyserial（解析 STM32F429 手写字符 GRU 推理报告：字母、置信度与延迟） |
 | `uac2-host-check.py` | Python 3 + pyserial（解析 UAC2 host 报告：USB 设备枚举、描述符与流状态） |
+| `netlink-check.py` | Python 3 + pyserial（解析 NetLink 协议报告：帧有效性、拨号 / 应答状态与 PPP 协商阶段） |
 
 ## esp32-flash.sh
 
@@ -1397,6 +1398,24 @@ UAC2 描述符状态（ok / parsed / valid）与流状态
 `stream=` 形式与位置形式；缺设备、坏描述符、无效流状态
 不计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口
 / 文件错误。
+
+## netlink-check.py
+
+```sh
+python3 tools/netlink-check.py --file netlink-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/netlink-check.py --file netlink-log.txt
+python3 tools/netlink-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 61 的 `netlink-core` 验证用：解析 `NETLINK` /
+`SATURN-MODEM` 行的帧有效性（ok / valid）、拨号 / 应答
+状态（idle / dialing / answering / connected /
+disconnected）与 PPP 协商阶段（idle / negotiating /
+established / failed），支持 `frame=`/`state=`/`ppp=` 形
+式与位置形式；PASS 要求至少一条合理报告且至少一条到达
+connected + established。坏帧、错误状态、截断协商不计入。
+退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件
+错误。
 
 ## 边界
 

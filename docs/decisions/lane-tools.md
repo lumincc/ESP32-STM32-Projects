@@ -2177,3 +2177,46 @@ Evidence. 未运行：本机无 Round 60 目标硬件（UAC2 音频
 设备未确认），未烧录任何实例固件；新脚本仅用合成文件。
 真实 USB host 枚举与描述符解析未实测。
 Verdict. INCONCLUSIVE
+
+## Round 61 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r61`（从 `origin/main` `27c1b54` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 61
+netlink check](479e3da4-fb49-4950-b84f-07142b5a17dd)`），
+父 chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复
+核与补缺口，未烧录、未对板子做写操作。
+
+### 215. NetLink 协议核心缺口已补
+
+Evidence. 复核发现 `tools/ppp-dial-check.py` 仅覆盖
+sim7670g-ppp 的 AT 拨号状态与 IP，无 NetLink 帧有效性、
+拨号 / 应答状态机或 PPP 协商阶段脚本。新增
+`tools/netlink-check.py`（默认 dry-run；判定
+`NETLINK` / `SATURN-MODEM` 行的帧 ok/valid、状态
+idle/dialing/answering/connected/disconnected 与 PPP
+idle/negotiating/established/failed，支持
+`frame=`/`state=`/`ppp=` 与位置形式；PASS 要求至少一条
+connected + established 报告）。dry-run `exit:0`；合成日
+志 `PASS: 4 NetLink report(s)`（exit 0）；坏帧、错误状
+态、缺 ppp、未知 PPP 阶段、无 connected/established 均
+`FAIL`（exit 1）；缺失文件、无 `--port`/`--file`、不存在
+端口 `ERROR`（exit 2）。父 chat 独立复测全部路径与结果
+一致。
+Verdict. VERIFIED
+
+### 216. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 105 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 217. Round 61 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 61 目标硬件（NetLink
+调制解调器 / 电话线硬件未确认），未烧录任何实例固件；
+新脚本仅用合成文件。真实 NetLink 帧解析与 PPP 协商未
+实测。
+Verdict. INCONCLUSIVE
