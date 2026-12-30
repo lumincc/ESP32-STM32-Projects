@@ -1585,3 +1585,41 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 39）。
 硬件行为 INCONCLUSIVE：未烧录、未验证记录跨度到 word 256 的硬件行为、两字编程非原子性的硬件行为、以及无读回校验时写失败的硬件行为。
+
+## 深度文档（Round 71）
+
+### 原理
+
+本页讲固定位宽打印、逐字解锁与字粒度编程。`print_u32` 恒发 10 位十进制加换行，所以 `last_seq=0000000000`、`last_value=0000012345`、`after_store_seq=0000000001` 都带前导零，字段宽度固定便于按列解析。`flash_program_word` 每写一个字就走一遍 `HAL_FLASH_Unlock`、`HAL_FLASH_Program`、`HAL_FLASH_Lock`，一条记录的序号字与值字是两次独立的解锁与上锁，不是同一事务。编程调用固定为 `HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, ...)`，字粒度写，不支持字节或半字编程；`flash_word` 用 `volatile` 指针每次直接读总线。存储区只用 Sector 11 的前 256 个字（1 KiB），整个扇区 128 KiB。`eeprom_init` 在第一行打印之前就校验魔数，首启擦除发生在 `flash-eeprom ready` 之前。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 存储 | Sector 11 | `0x080E0000`，128 KiB，`FLASH_BANK_1`，电压范围 3 |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟，PA2/PA3 的 GPIO 配置在 `main.c` 的 `uart_init` 里。链接脚本 `stm32f407.ld` 把 FLASH 长度限制为 1 MiB，Sector 11 留给本例。
+
+### 关键参数与调优
+
+- 逐字解锁与上锁把一条记录拆成两次独立操作；要原子性需在一次解锁内连续编程两字并在上锁前读回校验。
+- 字粒度编程决定记录最小单位是 4 字节；需要字节级存储时需自管字内打包。
+- 固定 10 位打印与 `print_u16` 的 5 位不同，跨实例解析脚本需按实例区分字段宽度。
+- 只用扇区前 1 KiB，擦除粒度仍是整个 128 KiB 扇区；扩容到更多字需先确认扇区内无固件代码。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=0000000000`、`last_value=0000000000`（首启），再打印 `after_store_seq=0000000001`、`after_store_value=0000012345` 与 `flash-eeprom done`，进入 100 ms 空闲循环。复位后 `last_seq` 与 `last_value` 显示上一条记录。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 字段带 10 位前导零 | `print_u32` 固定 10 位 | 按 10 位字段解析，或改打印函数 |
+| 序号字与值字之间断电 | 两次独立解锁与上锁，非原子 | 一次解锁内连续编程两字并读回校验 |
+| 字节级写入无效果 | 仅支持 `FLASH_TYPEPROGRAM_WORD` | 按字打包数据再编程 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证逐字解锁与字粒度编程在真实 Flash 上的硬件行为。

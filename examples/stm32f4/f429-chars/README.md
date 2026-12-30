@@ -790,3 +790,44 @@ y 范围为 -900 至 1000；
 
 构建 VERIFIED（Round 59）。
 硬件行为 INCONCLUSIVE：未烧录、未验证门控与 `approx_exp` 在真实 F429 上的硬件行为、以及权重缩放改动后的硬件行为。
+
+## 深度文档（Round 71）
+
+### 原理
+
+本页讲数值界限与随机数状态。`gru_sigmoid` 由 `approx_exp` 给出，`exp` 结果恒为有限正数，所以门值落在开区间 (0, 1) 内，永不取到 0 或 1。候选值 `gru_tanh` 落在 (-1, 1) 内。隐状态更新 `hidden = (1 - gate_z) * candidate + gate_z * hidden` 是凸组合，初值 0 也在 (-1, 1) 内，所以由归纳 `hidden` 在全部 30 步内恒在 (-1, 1) 内。密集层权重由 `fill_weights` 取 `((rng_next() % 2001) - 1000) / 1000.0f * 0.1f`，绝对值不超过 0.1，偏置绝对值不超过 0.1。100 项累加加偏置给出 `scores` 的绝对值小于 100 × 0.1 + 0.1 = 10.1。`confidence` 是最大值减次大值，恒不为负且小于 20.2。`print_float4` 因此只需处理个位到十位量级的整数部分，`frac >= 10000` 的进位路径仍是四舍五入必需的。
+
+`rng_next` 是 xorshift32，三次移位异或。零状态是该变换的不动点，一旦状态为 0 之后恒为 0。`init_weights` 以 `0x12345678U` 播种，非零种子保证序列不锁死。权重按 `w_z`、`w_r`、`w_n`、`u_z`、`u_r`、`u_n`、三个偏置、`dense_w`、`dense_b` 的固定顺序填充，顺序变化会改变每个矩阵取到的随机数。`print_uint` 用 11 字节缓冲区 `buf[11]`，从下标 10 的 `'\0'` 倒写，最多 10 位十进制加终止符，恰好容纳 `uint32_t` 最大值 4294967295。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 器件 | STM32F429 | `STM32F429xx`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB（`stm32f429.ld`） |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。GPIO 配置归 MSP 层，`uart_init` 只填 `UART_HandleTypeDef`。本例无定时器与 DMA 配置，`HAL_Delay` 走 SysTick，`latency_ms` 取 `HAL_GetTick` 差值。
+
+### 关键参数与调优
+
+- 数值界限来自权重缩放与门值开区间：把循环矩阵缩放从 0.05f 放大，隐状态仍被凸组合钳在 (-1, 1) 内，界限不变，饱和速度变化。
+- `confidence` 小于 20.2 是代码可推导的上界，不是训练指标；看到大于 20.2 的读数说明权重填充或密集层累加被改动过。
+- 种子改动只改变取样序列，界限与分布范围不变；种子置 0 会让全部权重为 0，`scores` 只剩偏置项。
+- `print_uint` 的 11 字节缓冲区按 `uint32_t` 满量程设计，改成打印 `uint64_t` 需同步放大缓冲区。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-chars start`，随后每轮打印 `pattern=A-like`、`predicted='X' (index N) confidence=D.DDDD`、`latency_ms=M`，再打印 `pattern=B-like` 的三行，间隔约 1 秒。`confidence` 恒为四位小数且不为负。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `confidence` 为负 | `best` 与 `second` 扫描顺序被改动 | 按 `report` 的严格大于比较复核次大值跟踪 |
+| `confidence` 大于 20.2 | 权重缩放或密集层累加被改动 | 对照数值界限复核 `fill_weights` 的 scale 与 `dense_w` 累加 |
+| 全部权重恒为 0 | 种子被置 0，xorshift 锁死 | 恢复非零种子 `0x12345678U` |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证数值界限与 xorshift 序列在真实 F429 上的硬件行为。
