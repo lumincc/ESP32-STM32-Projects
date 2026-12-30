@@ -1065,3 +1065,69 @@ word 0 保留给魔数`EEPROM_MAGIC` 即`0x45504552UL`，注释标注为`"EEPR"`
 
 构建 VERIFIED（Round 39）。
 硬件行为 INCONCLUSIVE：未烧录、未验证字地址 `i * 4U` 步进下 word 255 与 word 256 边界的硬件行为、word 1 至 254 最多 127 对完整记录的硬件行为、以及 Sector 11 单扇区擦除与字编程的硬件行为。
+
+## 深度文档（Round 64）
+
+### 原理
+
+本页讲追加日志的写入语义与序号推导。存储区是
+Sector 11 的前 256 个字，`EEPROM_BASE_ADDR` 为
+`0x080E0000UL`，word 0 存魔数 `EEPROM_MAGIC`
+`0x45504552UL`（`"EEPR"`）。`eeprom_find_next` 从
+word 1 找第一个仍为 `0xFFFFFFFFUL` 的已擦除槽，
+找不到返回 `0U` 表示写满。`eeprom_store` 先用
+`eeprom_last_value(&seq)` 取上一条记录的序号，
+再写 `slot` 处 `seq + 1U`、`slot + 1U` 处新值；
+没有历史记录时 `seq` 为 0，第一条序号写为 1。
+
+擦除只发生在两处：`eeprom_init` 发现 word 0 魔数
+不符时擦除整个扇区并重写魔数；`eeprom_store` 找
+不到空槽时擦除扇区、重写魔数并从 word 1 重新写入。
+`flash_program_word` 只用 `FLASH_TYPEPROGRAM_WORD`
+编程单个字，每次写都先 `HAL_FLASH_Unlock`、后
+`HAL_FLASH_Lock`。擦除用 `FLASH_TYPEERASE_SECTORS`、
+`FLASH_BANK_1`、`FLASH_SECTOR_11`、1 个扇区、
+`FLASH_VOLTAGE_RANGE_3`。`main` 以
+`eeprom_store(12345U)` 证明写入，再读回打印
+`after_store_seq` 与 `after_store_value`。`print_u32`
+固定输出 10 位零填充加换行。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `uart_init` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| FLASH | 存储区 | Sector 11，基址 `0x080E0000`，前 256 个字 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 记录是序号与值的一对字，word 1 至 254 最多容纳
+  127 对完整记录，word 255 余下一个孤字。
+- 序号始终取上次序号加 1，`eeprom_last_value` 在
+  读到 `0xFFFFFFFFUL` 时停止；写满后擦除会让序号
+  从 1 重新开始。
+- 只写字不写半字或字节，`flash_word` 用
+  `*(volatile uint32_t *)` 读回；`volatile` 阻止编译器
+  把读回缓存到寄存器，看到的是刚写入的值。
+- 擦除电压范围固定 `FLASH_VOLTAGE_RANGE_3`；`print_u32`
+  固定 10 位零填充，四个输出共用同一格式。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=` 与
+`last_value=`，写入 12345 后 `after_store_seq=` 递增 1、
+`after_store_value=12345`，最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 每次启动都从空存储开始 | 魔数被写坏，`eeprom_init` 每次擦除 | 保持 word 0 只写 `EEPROM_MAGIC` |
+| 序号不递增 | `seq + 1U` 被改成固定值 | 恢复取上次序号再加 1 |
+| 写入后读回旧值 | `flash_word` 的 `volatile` 读回被改 | 恢复 `*(volatile uint32_t *)` 读回 |
+| 满了以后写入覆盖旧记录 | 写满时未擦除而直接写 word 1 | 恢复找空槽返回 `0U` 时擦除重写 |
+| 数字不足 10 位 | `print_u32` 改成按位长输出 | 恢复固定 10 位零填充 |
+
+构建 VERIFIED（Round 39）。
+硬件行为 INCONCLUSIVE：未烧录、未验证追加日志的序号加 1 写入与魔数不符或写满时擦除重写的硬件行为、`FLASH_VOLTAGE_RANGE_3` 下字编程的硬件行为、以及 `store(12345)` 读回证明的硬件行为。

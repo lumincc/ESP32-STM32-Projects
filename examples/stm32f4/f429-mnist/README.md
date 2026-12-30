@@ -347,3 +347,69 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 
 构建 VERIFIED（Round 57）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `arm_convolve_s8` 在 `conv_scratch[32]` 工作区内的硬件行为、统一倍率 `0x40000000` 与 `shifts = 0` 下的卷积输出、以及返回值被丢弃时失败路径的硬件行为。
+
+## 深度文档（Round 64）
+
+### 原理
+
+本页讲合成权重的取值范围、密集层输入维度的推导与手工画图。
+`init_weights` 用四种取模填充：卷积权重 `rng_next() % 17U - 8`
+落在 `-8` 至 `8`，卷积偏置 `% 33U - 16` 落在 `-16` 至 `16`，
+密集权重 `% 9U - 4` 落在 `-4` 至 `4`，密集偏置 `% 65U - 32`
+落在 `-32` 至 `32`。条数分别是卷积 `4 * 3 * 3 = 36`、卷积
+偏置 `4`、密集 `10 * 676 = 6760`、密集偏置 `10`。
+
+`DENSE_IN` 由 `#define DENSE_IN (POOL_W * POOL_H * CONV_CHANNELS)`
+推导，`13 * 13 * 4 = 676`，与池化输出 `pooled[676]` 的大小
+一致。`make_digit_five` 先 `memset` 清零，再用五个
+`fill_rect` 画出数字 `5`：上横 `(3, 5, 4, 23)`、左竖
+`(3, 13, 4, 6)`、中横 `(12, 14, 4, 23)`、右下竖
+`(13, 23, 20, 22)`、下横 `(22, 24, 4, 23)`。`fill_rect` 的
+上下左右界都闭区间，写 `255U` 到 `img[y * IMG_W + x]`。
+密集层以 `dense_biases[o]` 起算，用 `int32_t` 累加 676 项
+`(int32_t)pooled[k] * (int32_t)dense_weights[...]`，无饱和处理。
+
+`print_int` 对负值先发 `-`，再用
+`print_uint((uint32_t)(-(value + 1)) + 1U)` 打印绝对值，
+先加 1 再取反，避免直接取 `INT32_MIN` 的相反数溢出。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- 四种范围的取模数与偏移成对出现：`17/8`、`33/16`、`9/4`、
+  `65/32`；只改其一会让范围偏向一侧而非对称。
+- `DENSE_IN` 必须等于 `POOL_W * POOL_H * CONV_CHANNELS`，
+  改池化尺寸时 `dense_weights` 的条数要同步，否则密集层
+  读到未初始化的权重。
+- `fill_rect` 的界是闭区间，`(3, 5, 4, 23)` 实际画 3 行
+  20 列；把 `y <= y1` 改成 `y < y1` 会让每条笔画少一行。
+- 密集累加用 `int32_t`，676 项最大绝对值约为
+  `676 * 127 * 4 = 343808` 加偏置 `32`，远离 `int32_t`
+  上限；权重范围放大后要重新核算这个余量。
+- 代码没有 `SystemClock_Config`，时钟沿用 `HAL_Init` 默认。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行
+`pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>` 与
+`pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 权重分布偏向正值 | 取模数改大而偏移未同步 | 恢复 `17/8`、`33/16`、`9/4`、`65/32` 配对 |
+| 数字 `5` 笔画缺行 | `fill_rect` 的界改成开区间 | 恢复 `y <= y1` 与 `x <= x1` |
+| 密集分值异常大 | `DENSE_IN` 与 `pooled` 大小不一致 | 保持 `13 * 13 * 4 = 676` 的推导 |
+| 负分打印错误 | `print_int` 改成直接取 `-value` | 恢复 `-(value + 1)` 加 1 的写法 |
+| 两次烧录预测不同 | 种子或填充顺序被改动 | 恢复固定种子与四段填充顺序 |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证四种合成权重范围下卷积与密集层输出的硬件行为、`make_digit_five` 五段矩形几何在真实卷积下的硬件行为、以及 `print_int` 对 `INT32_MIN` 边界的打印。

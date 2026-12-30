@@ -1028,3 +1028,64 @@ MSP 绑定之后才调 `HAL_UART_Transmit_DMA` 与
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream7 与 Stream5 共用通道 4 时方向绑定的硬件行为、两个 DMA 中断统一取优先级 `(2U, 0U)` 的硬件行为、以及 `USART1_IRQn` 未使能时收发完全靠 DMA 中断回调的硬件行为。
+
+## 深度文档（Round 64）
+
+### 原理
+
+本页讲接收缓冲长度、横幅长度计算与阻塞与 DMA 的混用。
+`rx_buffer` 是 16 字节静态数组，`HAL_UART_Receive_DMA`
+以 `sizeof(rx_buffer)` 为长度接收，终端发送满 16 字节
+后 `HAL_UART_RxCpltCallback` 置 `rx_done`。横幅
+`static const char banner[] = "usart-dma ready\n"` 以
+`sizeof(banner) - 1U` 发 DMA 发送，减 1 排除结尾的
+`'\0'`，只发可见字符与换行。
+
+两个完成等待都用 `while (!tx_done) HAL_Delay(10)` 与
+`while (!rx_done) HAL_Delay(10)`，粒度都是 10 毫秒。
+`uart_write` 与 `print_hex` 走阻塞 `HAL_UART_Transmit`，
+`HAL_MAX_DELAY` 等待发送完成。流程是先 DMA 发横幅，
+再阻塞打印 `rx arm`，DMA 接收 16 字节后阻塞打印
+`rx[0]` 与 `rx[1]`，其余 14 字节不输出，最后进入
+`for (;;) HAL_Delay(100)` 的空闲循环。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| `HAL_MspInit` | 时钟 | 使能 `GPIOA` 与 `DMA2` 时钟 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 接收长度固定 16 字节，`rx_done` 只在满 16 字节后
+  置位；少发一字节会一直停在等待循环。
+- 横幅长度用 `sizeof(banner) - 1U`，改字符串时长度
+  自动跟随；改成写死数值会让横幅截断或多发 `'\0'`。
+- 等待粒度 10 毫秒，`tx_done` 与 `rx_done` 只在
+  `HAL_UART_TxCpltCallback` 与 `HAL_UART_RxCpltCallback`
+  且实例为 `USART1` 时置 1。
+- 阻塞写与 DMA 混用：横幅与接收走 DMA，`rx arm` 与
+  结果打印走阻塞发送；阻塞写不等待 `tx_done`。
+- 只打印 `rx[0]` 与 `rx[1]`，`rx_buffer[2]` 至
+  `rx_buffer[15]` 收到后不输出，演示只校验首两字节。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满
+16 字节后打印 `rx[0]=0x..`、`rx[1]=0x..` 与
+`usart-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅末尾多一个空字节 | 长度改成 `sizeof(banner)` | 恢复减 1 排除 `'\0'` |
+| 终端少发字节后一直无输出 | 接收长度为 16，`rx_done` 未置位 | 补满 16 字节，等待粒度为 10 毫秒 |
+| 结果打印与接收互相等待 | 阻塞写被改成 DMA 而未等 `tx_done` | 保持 `rx arm` 与结果走阻塞发送 |
+| 只能看到前两个字节 | 只打印 `rx[0]` 与 `rx[1]` | 属于演示范围，需要时补打印其余字节 |
+| 波特率不匹配无横幅 | USART1 未配 115200 8N1 | 核对 `uart_init` 与 PA9 / PA10 的 AF7 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 16 字节接收长度与 `sizeof(banner) - 1U` 横幅长度的硬件行为、10 毫秒完成等待粒度下阻塞写与 DMA 混用的硬件行为、以及只打印 `rx[0]` 与 `rx[1]` 时其余字节的硬件行为。
