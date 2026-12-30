@@ -1026,3 +1026,64 @@ FIFO 禁用且阈值 `DMA_FIFO_THRESHOLD_FULL`、突发均为 `SINGLE`。
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream3 与 Stream4 共用通道 3 时方向绑定的硬件行为、三个中断统一取优先级 `(2U, 0U)` 的硬件行为、以及 FIFO 禁用下阈值 `FULL` 的实际影响。
+
+## 深度文档（Round 64）
+
+### 原理
+
+本页讲 SPI 时序配置、片选的软件控制与单次传输流程。
+`spi_init` 把 SPI1 配为 `SPI_MODE_MASTER`、`SPI_DIRECTION_2LINES`、
+`SPI_DATASIZE_8BIT`，极性 `SPI_POLARITY_LOW` 与相位
+`SPI_PHASE_1EDGE` 即空闲低电平、第一个边沿采样，数据
+`SPI_FIRSTBIT_MSB` 先发高位，`TIMode` 与 CRC 均关闭。
+时钟分频取 `SPI_BAUDRATEPRESCALER_16`，即 SPI 外设时钟
+除以 16；代码没有 `SystemClock_Config`，外设时钟沿用
+`HAL_Init` 默认，绝对时钟数值不在代码中给出。
+
+片选用软件方式：`SPI_NSS_SOFT` 关闭硬件 NSS，PA4 在
+`spi_init` 里配为推挽输出、上拉、初始置高。`main` 发起
+传输前把 PA4 拉低，`HAL_SPI_TransmitReceive_DMA` 发 4 字节
+后轮询 `spi_done`，完成回调置位后才把 PA4 拉高。发送
+数据固定为 `{0xDE, 0xAD, 0xBE, 0xEF}`，接收缓冲先清零，
+只打印 `rx[0]` 的十六进制，`rx[1]` 至 `rx[3]` 不输出。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA5 / PA6 / PA7 | SPI1 | `spi_init` 配 AF5_SPI1，推挽，高速 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，默认高电平 |
+| PA2 | USART2 TX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 分频 `SPI_BAUDRATEPRESCALER_16` 只给出除数 16，改分频
+  只影响速率与时序裕量，不改变 `DE AD BE EF` 的字节顺序。
+- 极性与相位成对出现：`SPI_POLARITY_LOW` 配
+  `SPI_PHASE_1EDGE`；改其中一个会让对端在错误边沿采样。
+- PA4 上拉且默认高电平，传输期间才拉低；去掉上拉后
+  空闲电平由外部电路决定，片选状态不再确定。
+- 完成等待用 `while (!spi_done) HAL_Delay(10)`，粒度
+  10 ms；`spi_done` 只在 `HAL_SPI_TxRxCpltCallback` 且
+  实例为 `SPI1` 时置 1。
+- `print_hex` 输出两位大写十六进制加换行，`rx[0]` 以外
+  的字节即使收到也不打印，调试时只能看到首字节。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`，
+之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 对端收到的数据位错位 | `SPI_FIRSTBIT_MSB` 被改成 LSB | 恢复先发高位，与对端对齐 |
+| 对端采样到错误电平 | `SPI_POLARITY_LOW` 或 `SPI_PHASE_1EDGE` 被改 | 恢复空闲低电平、第一边沿采样 |
+| 传输后对端仍认为未选中 | PA4 拉高被删除或上拉去掉 | 保持完成回调后拉高、上拉默认高 |
+| 只能看到首字节回显 | 只打印 `rx[0]`，其余字节不输出 | 属于演示范围，需要时补打印 `rx[1]` 至 `rx[3]` |
+| 等待时间明显超过传输 | `HAL_Delay(10)` 的 10 ms 轮询粒度 | 保持 10 ms 轮询，传输本身远短于粒度 |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证分频 16 下 SPI 时钟与对端采样边沿的硬件行为、PA4 软件片选拉低与拉高的时序、以及只打印 `rx[0]` 时其余字节的硬件行为。

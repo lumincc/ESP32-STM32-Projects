@@ -291,3 +291,67 @@ Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero w
 
 构建 VERIFIED（Round 59）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `fill_weights` 分布下 `u_*` 三张矩阵占 `33526` 次随机数消耗的硬件行为、两端点 `-scale` 与 `+scale` 实际取到与否、以及固定种子下两条轨迹预测的硬件行为。
+
+## 深度文档（Round 64）
+
+### 原理
+
+本页讲输入缩放、状态复位与单步计算量。轨迹点是 `int16_t` 千分比
+坐标，`run_gru` 每步把 `trajectory[step][0]` 与 `[1]` 各除以
+`1000.0f`，千分比 `1000` 映为 `1.0f`，步长为 `0.001f`。`run_gru`
+开头 `memset(hidden, 0, sizeof(hidden))`，`A-like` 与 `B-like` 各自
+从零状态开始，两次运行互不残留。单步内三个门各有一层
+`j` 循环配 `k` 循环：`gate_z`、`gate_r`、`candidate` 每门
+`100 * 100 = 10000` 次乘加，合计每步 `30000` 次，30 步共
+`900000` 次，密集头再加一次 `26 * 100 = 2600` 次。门函数每步
+共调 `approx_exp` 300 次：两个门各 100 次，`gru_tanh` 100 次。
+
+`approx_exp` 先把输入钳到 `[-20, 20]`，再以 `ln(2)` 约化：
+`k = (int32_t)(x * 1.4426950408889634f)`，余量 `r` 超过
+`0.34657359f`（`ln(2) / 2`）时 `k` 增减 1 并把 `r` 拉回
+`[-ln(2)/2, ln(2)/2]`，随后 6 阶多项式求 `e^r`，最后按 `k`
+的符号循环乘 `2.0f` 或 `0.5f`。`print_float4` 先发负号再取
+绝对值，整数部分截断，小数部分乘 `10000.0f` 加 `0.5f` 四舍
+五入，`frac >= 10000U` 时进位回 `whole` 并把 `frac` 减 10000。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- 输入缩放固定 `/1000.0f`，`INPUT_DIM` 为 2、`HIDDEN_DIM`
+  为 100、`NUM_STEPS` 为 30；两条轨迹各 30 点由
+  `_Static_assert` 用 `sizeof` 行数校验，少写一行即编译失败。
+- `hidden` 的清零在 `run_gru` 内，每次调用都执行；移到
+  `main` 只清一次会让 `B-like` 继承 `A-like` 的终态。
+- 每步 `30000` 次乘加与 300 次 `approx_exp` 是固定成本，
+  `latency_ms` 的量级由步数与隐藏维度的平方决定。
+- `approx_exp` 钳位 `±20.0f`、约化阈值 `0.34657359f`、
+  多项式最高 `r^6` 项系数 `0.0013888889f`；放宽钳位只推迟
+  饱和，循环乘 `2.0f` 的次数随 `|k|` 线性增长。
+- 代码没有 `SystemClock_Config`，时钟沿用 `HAL_Init` 默认；
+  `print_float4` 的进位只在小数部分接近 `0.99995` 时触发。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start`，随后每秒打印 `pattern=A-like` 与
+`pattern=B-like` 各一个块，每块含 `predicted='X' (index N) confidence=<值>`
+与 `latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `B-like` 预测受 `A-like` 影响 | `hidden` 清零被移到 `main` | 保持清零在 `run_gru` 开头 |
+| 输入门值整体偏小 | 缩放改成 `/100.0f` 或 `/10000.0f` | 恢复 `/1000.0f`，千分比映为 `[-1, 1]` |
+| 小数位出现 `10000` | 删除了 `frac >= 10000U` 进位判断 | 恢复进位回 `whole` 的分支 |
+| 编译报轨迹行数断言 | 某条轨迹少写或多写一行 | 补齐 30 行，`_Static_assert` 随之通过 |
+| 极端输入下门值溢出 | `approx_exp` 钳位被放宽 | 恢复 `±20.0f` 钳位 |
+
+构建 VERIFIED（Round 59）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `/1000.0f` 缩放与 `hidden` 每轮清零下两条轨迹独立性的硬件行为、`approx_exp` 钳位与区间约化在真实输入下的门值、以及 `print_float4` 进位边界的打印。

@@ -1155,3 +1155,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 64 — documentation deepening batch (twenty-seventh pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r64` cut from `origin/main` `fa07115` (Merge PR #178). This round is documentation only: a deep-doc page `## 深度文档（Round 64）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` and `stm32f4xx_hal_msp.c` implementations (input milli-unit scaling and per-pattern hidden reset; synthetic weight ranges and DENSE_IN derivation; SPI prescaler, CPOL/CPHA, and software CS; 1-Wire slot timing and the 42 cycles/us assumption; distance conversion 343/2000 and the 1 us tick; 16-byte receive and banner length; append-only seq+1 semantics; frame field offsets and uint8 checksum wrap). The writes were delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the refactoring playbook; the parent reviewed the diff (514 additions, zero deletions, exactly one Round 64 page per file, no code files touched) and spot-checked claims against the sources (approx_exp 300 calls per step and r^6 coefficient, 343808 dense bound, 1-Wire 80/90 us slots, 4295 s counter wrap), correcting the counter-wrap and volatile-cache claims before commit. Build-round citations (59, 57, 34, 37, 38, 35, 39, 41) were verified against `docs/decisions/lane-stm32.md` and each README header. Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 64)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
