@@ -595,3 +595,114 @@ Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero w
 
 构建 VERIFIED（Round 59）。
 硬件行为 INCONCLUSIVE：未烧录、未验证门控方程在真实轨迹输入下的硬件行为、填充顺序重排后预测变化的硬件行为、以及 MSP 独占引脚配置的硬件行为。
+## 深度文档（Round 68）
+
+### 原理
+
+本页讲 top-2 选优、轨迹
+数据范围与耗时测量的
+口径。`report` 用单趟
+扫描维护 `best` 与
+`second`：严格大于才
+替换 `best`，等值时
+不替换；`second` 在
+`second < 0` 或分数
+严格大于当前次优时
+更新。`confidence` 是
+`scores[best] - scores[second]`
+的差值，等于两分相等
+时差值为 0。预测字母
+为 `'A' + best`，`best`
+范围 0 至 25。`print_float4`
+只在差值非负时被调用，
+负号分支在本例中不触发。
+
+两条轨迹各 30 点，
+`_Static_assert` 校验
+行数。`trajectory_a` 的
+x 范围为 -800 至 850，
+y 范围为 -900 至 1000；
+`trajectory_b` 的 x 范围
+为 -600 至 450，y 范围
+为 -850 至 850。输入除
+以 `1000.0f` 后落在
+[-1, 1] 内，端点值
+如 1000 与 -900 仍在
+范围内。权重与轨迹
+都只初始化一次，循环
+中不重填；`run_gru` 每
+次开头清零 `hidden`，
+两条轨迹的推理互相
+独立。
+
+`latency_ms` 的口径是
+`HAL_GetTick` 在 `run_gru`
+前后各取一次，含 30 步
+门控计算与密集头，不
+含打印与轨迹取用。
+主循环顺序为先报 A、
+再报 B、再 `HAL_Delay(1000)`，
+所以两块之间的间隔
+约为 1000 ms 加两次
+`latency_ms` 与打印耗时。
+静态权重共 33526 个
+`float`，占 134104 字节；
+加上 `hidden`、`gate_z`、
+`gate_r`、`candidate` 共
+300 个 `float`，静态
+浮点数据约 135304 字节，
+在 F429 的 256 KiB RAM
+内。PA3 只配置未使用，
+本实例只发送。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上；只配置，未使用 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 时钟 | 系统时钟 | 无 `SystemClock_Config`，`HAL_Init` 默认时钟 |
+
+### 关键参数与调优
+
+- `confidence` 是最高分
+  与次高分的差，不是
+  概率；差值为 0 表示
+  并列最高分，`best`
+  保留先出现的下标。
+- `latency_ms` 只覆盖
+  `run_gru`；比较不同
+  构建时固定同一口径，
+  打印耗时不在内。
+- 轨迹坐标按千分单位
+  填写，`_Static_assert`
+  只校验行数，不校验
+  范围；改坐标时确认
+  除以 1000 后仍在
+  [-1, 1] 内。
+- 权重随机流种子固定
+  为 `0x12345678U`，输出
+  每次复位应一致；不一致
+  先查填充顺序。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start` 后
+每约 1 秒两个块，`pattern=A-like`
+或 `pattern=B-like`，随后
+`predicted='X' (index N) confidence=<四位小数>`
+与 `latency_ms=<整数毫秒>`。
+`confidence` 为 0 时表示
+最高分并列。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `confidence=0.0000` | 两分并列最高，`best` 取先出现者 | 以并列为正常结果，检查分数是否确有相等 |
+| 两次复位输出不同 | 权重填充顺序或种子被改动 | 恢复 `0x12345678U` 种子与填充顺序 |
+| `latency_ms` 忽大忽小 | 含门控计算但不含打印，HAL tick 粒度为 1 ms | 多次取样看分布，勿用单次值比较 |
+| 改轨迹后无新输出 | 行数改动触发 `_Static_assert` 或输入超出 [-1, 1] | 恢复 30 行并确认坐标范围 |
+
+构建 VERIFIED（Round 59）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 top-2 并列时的硬件行为、静态浮点占用在真实 F429 上的硬件行为、以及耗时口径在真实 tick 下的硬件行为。
