@@ -1669,3 +1669,41 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 唯一中断链与无超时轮询标志在真实串口下的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲发送与接收的顺序与等待粒度。`main` 先用 `HAL_UART_Transmit_DMA` 发静态横幅 `usart-dma ready\n`，以 `HAL_Delay(10)` 轮询 `tx_done`，发送完成后才打印 `rx arm` 并用 `HAL_UART_Receive_DMA` 武装 16 字节接收，同样轮询 `rx_done`。接收完成后只打印 `rx[0]` 与 `rx[1]`，`rx_buffer` 的其余 14 字节不输出。横幅长度用 `sizeof(banner) - 1U` 排除结尾 NUL。两个等待都没有超时：对端不发数据时程序停在 `rx_done` 轮询，发送中断丢失时停在 `tx_done` 轮询。`print_hex` 把两个十六进制字符加换行直接发走。`tx_done` 与 `rx_done` 都由对应的完成回调置位，回调先核对 `uart->Instance == USART1`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld` |
+| 串口 | 调试与数据 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 使能 USART1 时钟并把 `dma_tx`（DMA2 Stream7，通道 4）与 `dma_rx`（DMA2 Stream5，通道 4）挂到 `uart->hdmatx`/`hdmarx`，均为字节对齐、FIFO 关闭、优先级高、普通模式，NVIC 优先级 2。`DMA2_Stream7_IRQHandler` 与 `DMA2_Stream5_IRQHandler` 在 `main.c` 中，无 `USART1_IRQHandler`。
+
+### 关键参数与调优
+
+- 发送先于接收武装：横幅先发完再接收，避免接收缓冲在发送期间被对端数据占用。
+- 接收长度 16 字节、只打印前 2 字节：协议帧超过 16 字节时接收会在帧中途完成，打印内容不完整。
+- 轮询粒度 `HAL_Delay(10)`：最坏延迟约 10 ms，需要低延迟时改成事件等待或直接返回。
+- 等待无超时：需要故障可见时给两个轮询加计数上限，超时后打印状态并重新武装。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `usart-dma ready`，随后打印 `rx arm`，对端发送 16 字节后打印 `rx[0]=0xNN`、`rx[1]=0xNN` 与 `usart-dma done`，之后每 100 ms 空转。接收只发生一次。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 停在 `rx arm` 之后 | 对端未发送满 16 字节 | 发送满 16 字节，或按协议改接收长度 |
+| 停在横幅之后 | 发送完成回调未触发 | 核对 DMA2 Stream7 中断使能与回调实例判断 |
+| 打印的字节与发送不符 | 对端发送长度不足 16 字节 | 补齐发送长度后再核对前两字节 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证发送先行与接收长度在真实串口下的硬件行为。

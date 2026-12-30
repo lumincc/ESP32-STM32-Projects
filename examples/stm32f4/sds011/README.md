@@ -1717,3 +1717,42 @@ PA9 上分接或与传感
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证帧首同步与取模校验和在真实 SDS011 链路上的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲浓度解码与帧处理节律。数据帧共 10 字节：`AA C0 pm25_lo pm25_hi pm10_lo pm10_hi 00 00 checksum EB`，浓度是小端序、单位 0.1 µg/m³ 的整数，`process_frame` 用 `(uint16_t)frame[3] << 8 | frame[2]` 与 `(uint16_t)frame[5] << 8 | frame[4]` 解出 `pm25_x10` 与 `pm10_x10`，打印时不除以 10。帧中的两个保留字节 `frame[6]` 与 `frame[8]` 不参与校验，`process_frame` 只检查帧头 `0xAA`、命令 `0xC0`、帧尾 `0xEB` 与校验和。接收以单字节中断方式进行：`HAL_UART_RxCpltCallback` 每收到一字节就重新武装一次 1 字节接收，`frame_index` 满 10 后回 0 并置 `frame_ready`。主循环以 `HAL_Delay(10)` 轮询消费 `frame_ready`，处理完再清 0，所以处理与接收并行。串口为 9600 8N1，10 字节帧的传输时间约 10.4 ms，与主循环 10 ms 轮询同量级。`print_u16` 固定输出 5 位零填充数字。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| 器件 | SDS011 | PM2.5 / PM10 传感器，数据帧 10 字节 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld` |
+| 串口 | 传感器链路 | 9600 8N1，无流控，`USART1_IRQn` 优先级 2 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART1 时钟。`uart_init` 在 `main.c` 中配置 PA9/PA10 并使能 USART1 中断，`USART1_IRQHandler` 调用 `HAL_UART_IRQHandler`。`frame`、`frame_index`、`frame_ready` 都是文件作用域静态量。
+
+### 关键参数与调优
+
+- 浓度单位 0.1 µg/m³：`pm25_x10` 除以 10 才是 µg/m³，报表换算时统一处理。
+- 保留字节不校验：`frame[6]` 与 `frame[8]` 的值不影响通过，协议扩展时先确认厂商定义。
+- 单字节接收重武装：回调末尾必须重新调用 `HAL_UART_Receive_IT`，漏掉一次接收即停摆。
+- 主循环轮询 10 ms：帧处理延迟上限约一个轮询周期，高速上报时处理时间要小于帧间隔。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `sds011 ready`，每收到一帧有效数据打印 `pm25_x10=NNNNN` 与 `pm10_x10=NNNNN`，校验或帧头帧尾不符时打印 `bad frame`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 浓度值偏小 10 倍 | 把 `pm25_x10` 当作 µg/m³ 直接使用 | 打印或换算时除以 10 |
+| 收到帧却打印 `bad frame` | 帧头、命令、帧尾或校验和不符 | 按帧格式逐字节核对 10 字节内容 |
+| 接收在某处停摆 | 回调末尾未重新武装 1 字节接收 | 核对 `HAL_UART_RxCpltCallback` 的重武装调用 |
+| 串口无输出 | 波特率不是 9600，或 RX 接错引脚 | 按引脚表核对 PA10 与 9600 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证浓度解码与帧处理节律在真实 SDS011 链路上的硬件行为。

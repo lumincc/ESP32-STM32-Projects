@@ -1738,3 +1738,41 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证每字解锁/编程/上锁与 word 256 边界读在真实 Flash 上的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲追加日志的记录格式与序号语义。存储区从 word 1 开始，每条记录占两个 word：先写序号 `seq + 1`，再写数据值。`eeprom_last_value` 从 word 1 逐对扫描，遇到 `0xFFFFFFFF`（擦除态）即停止，循环体内 `i++` 跳过数据 word，所以只读序号 word 与数据 word 的配对。`eeprom_find_next` 从 word 1 找第一个擦除态 word 作为下一条记录的位置，返回 0 表示存储已满。`eeprom_store` 满时先擦除整个 sector 11、重写 word 0 的魔数 `0x45504552`，再从 word 1 重新写入。`eeprom_init` 只在 word 0 不是魔数时才擦除并写魔数，正常启动不擦除。`EEPROM_WORD_COUNT` 为 256，word 0 占魔数，剩余 255 个 word 最多容纳 127 条配对记录；最后一条记录占用 word 254 与 255 时，`flash_word(256)` 的读越过 `EEPROM_WORD_COUNT` 范围。`print_u32` 固定输出 10 位零填充数字。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | STM32F407 内部 Flash | sector 11，基址 `0x080E0000`，128 KiB，本例用前 256 个 word |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld` |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟。`flash_erase_sector` 用 `FLASH_SECTOR_11`、`FLASH_BANK_1`、单 sector、`FLASH_VOLTAGE_RANGE_3`。链接脚本总 FLASH 为 1 MiB，sector 11 位于 `0x080E0000`，本例只用其前 1 KiB。
+
+### 关键参数与调优
+
+- 记录容量 127 条：`EEPROM_WORD_COUNT` 256 减去魔数 word 再除以 2，扩容时同步改 `EEPROM_WORD_COUNT` 与 `eeprom_find_next` 的扫描上限。
+- 满时整体擦除：擦除后历史记录全部丢失，`seq` 从 1 重新开始，需要保留历史时改用环形结构。
+- `seq` 单调递增：`eeprom_store` 先读最后序号再加 1，读回的 `last_seq` 与写入顺序一致。
+- 魔数只在初始化时检查：sector 被外部擦除后重上电会重新初始化，运行中不重查魔数。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `flash-eeprom ready`，再打印 `last_seq=` 与 `last_value=`（首次为空存储时为 0），随后写入 12345 后打印 `after_store_seq=` 与 `after_store_value=`，最后打印 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 每次上电 `last_seq` 都回到 1 | sector 被擦除或魔数未写入 | 检查 `eeprom_init` 的魔数分支与擦除结果 |
+| 写入后读回值错位 | 记录配对扫描漏掉 `i++` | 按两 word 一条记录复核 `eeprom_last_value` |
+| 存储写满后数据丢失 | 满时整体擦除的预期行为 | 按 127 条容量规划写入次数或改环形结构 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证追加日志记录格式与满存储擦除在真实 Flash 上的硬件行为。

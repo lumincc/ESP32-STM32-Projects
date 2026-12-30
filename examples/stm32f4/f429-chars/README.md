@@ -952,3 +952,42 @@ y 范围为 -900 至 1000；
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 argmax 平局处理与四位小数进位打印在真实 F429 上的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲指数近似与门控更新顺序。`approx_exp` 先把输入钳到 ±20，`k = (int32_t)(x * 1.4426950408889634f)` 按向零截断取整数部分，`r = x - k * ln2`，再把 `r` 折回 ±ln2/2 内（`0.34657359f`），用六次项 Horner 多项式求 `exp(r)`，最后按 `k` 的符号循环乘 2.0f 或 0.5f 恢复 `2^k`。`gru_sigmoid` 是 `1 / (1 + approx_exp(-x))`，`gru_tanh` 用恒等式 `1 - 2 / (exp(2x) + 1)`，两个激活函数都只依赖这一个近似。`rng_next` 是 xorshift32（移位 13、17、5），`fill_weights` 用 `rng_next() % 2001U - 1000` 除以 1000 再乘 `scale`，权重落在 `[-scale, scale]` 内。`run_gru` 每步先算全部 `gate_z` 与 `gate_r`，再算 `candidate`（其中用 `gate_r[k] * hidden[k]`），最后才更新 `hidden`，三趟循环的顺序保证候选计算读到的 `hidden` 仍是上一步的值。输入坐标先除以 1000.0f 归一化到 [-1, 1]，`hidden` 在每次 `run_gru` 开头 `memset` 清零。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 器件 | STM32F429 | `STM32F429xx`，`startup_stm32f429xx.s`，`stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。工具链用 `-mfpu=fpv4-sp-d16 -mfloat-abi=softfp`，浮点运算走硬件 FPU。`init_weights` 只在主循环前调用一次，种子固定为 `0x12345678U`，权重序列每次上电相同。
+
+### 关键参数与调优
+
+- `approx_exp` 的钳制边界 ±20：输入超出时指数被饱和，门控值趋于 0 或 1，检查异常门控前先看 `z_pre`/`r_pre` 量级。
+- `k` 向零截断而非向下取整：负 `x` 时 `r` 可能接近 +ln2，折回分支处理该情形，改取整方式时两条折回分支要同步复核。
+- 门控三趟循环不可合并：把 `candidate` 并进第一趟会让 `gate_r` 未算完就被使用，`hidden` 更新提前则候选读到新值。
+- 权重范围由 `scale` 决定：输入权重 0.1f、 recurrent 权重 0.05f，改 `scale` 会同时改变全部同组权重分布。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-chars start`，随后每轮打印 `pattern=A-like` 与 `pattern=B-like` 各三行（预测、置信度、`latency_ms`），间隔约 1 秒。两轮结果在固定种子下每次上电相同。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 门控值恒为 0 或 1 | `approx_exp` 钳制生效或 `r` 折回分支丢失 | 检查输入量级与 `k` 截断后的 `r` 是否落在 ±ln2/2 内 |
+| 两次上电预测不同 | `rng_state` 种子被改动或抽取顺序改变 | 恢复 `0x12345678U` 并按 `init_weights` 原顺序抽取 |
+| 候选值与手算不符 | 三趟循环顺序被合并 | 恢复先门控、后候选、最后更新 `hidden` 的顺序 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证指数近似与三趟门控更新在真实 F429 上的硬件行为。
