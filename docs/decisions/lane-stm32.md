@@ -1215,3 +1215,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 69 — documentation deepening batch (thirty-second pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r69` cut from `origin/main` `7963880` (Merge PR #194). This round is documentation only: a deep-doc page `## 深度文档（Round 69）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c`, `stm32f4xx_hal_msp.c`, and `CMakeLists.txt` implementations with operator-facing angles distinct from the Round 65, Round 66, Round 67, and Round 68 pages: data shape, deterministic synthetic weights, and 1 ms tick resolution in f429-chars; digit-5 union pixel count, shared per-channel quantization parameters, and the CMSIS-NN link set in f429-mnist; SPI mode 0, prescaler table, and slave-side CS lifetime in spi-dma; bus wiring, MATCH ROM / CONVERT T / READ SCRATCHPAD sequence, and unvalidated ROM CRC in ds18b20-it; trigger/window physics, 500 ms window bound, and `uint16_t` range wrap in hcsr04-dma; host-side 16-byte procedure and single-shot flags in usart-dma; first-boot versus later-boot sequence traces and 128-pair capacity in flash-eeprom; crossed TX/RX wiring, passive listening, and frame field table in sds011. Work was done by the lane owner directly under the poteto-mode Feature playbook (docs-only adaptation: no `how`/`architect` fan-out, single owner because the eight appends are disjoint and share one verification pass); no subagents were used. `git diff --stat` shows 345 insertions, zero deletions, exactly one Round 69 page with four subsections per file, and `git diff --name-only` lists only the eight README.md files plus this decision record. Spot checks against the sources and arithmetic: digit-5 union pixel count 219 and weight draws 6810 (mnist), chars weight floats 33526, hcsr04 500 ms window bound 85750 mm and `uint16_t` wrap at 382134 µs, flash 128 pairs with the last pair at words 255/256, sds011 checksum over `f[1..6]` with `f[6]`/`f[8]` unchecked. `grep` confirmed no `SystemClock_Config` in any of the eight `main.c` or `stm32f4xx_hal_msp.c` files, so pages state the `HAL_Init` reset-default clock rather than an assumed 84 MHz. No build was run this round; no code file was touched, so prior build verdicts stand unchanged. Build-round citations (59, 57, 34, 37, 38, 35, 39, 41) were carried over from the Round 68 pages. Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 69)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

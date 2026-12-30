@@ -706,3 +706,45 @@ y 范围为 -900 至 1000；
 
 构建 VERIFIED（Round 59）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 top-2 并列时的硬件行为、静态浮点占用在真实 F429 上的硬件行为、以及耗时口径在真实 tick 下的硬件行为。
+
+## 深度文档（Round 69）
+
+### 原理
+
+本页讲数据的形状、读数的含义与构建目标。输入是两条编译进固件的轨迹，每条 30 个点，每个点是两个 `int16_t` 毫单位坐标，范围 -1000 至 1000。`run_gru` 把每个坐标除以 `1000.0f` 后送入 GRU，隐状态 `hidden[100]` 在每次推理开头清零，两条轨迹互不影响。权重在 `init_weights` 中用固定种子 `0x12345678U` 的 xorshift32 生成一次，循环中不重填，所以同一固件每次复位都给出同一组权重与同一组预测。
+
+输出的 `predicted` 是 26 个分数中最大的那个，字母为 `'A' + best`；`confidence` 是最高分与次高分的差，只表示两个分数的间隔，不表示概率，也不是准确率。权重是合成值而非训练值，预测对真实手写笔迹的意义未验证。`latency_ms` 用 `HAL_GetTick` 在 `run_gru` 前后各取一次，单位是毫秒，是整数 tick 差；打印与轨迹取用不在计时内。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 器件 | STM32F429 | `STM32F429xx`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB（`stm32f429.ld`） |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+引脚配置全部在 `stm32f4xx_hal_msp.c` 的 `HAL_UART_MspInit` 中完成，`main.c` 只负责串口参数与发送。八个实例中没有 `SystemClock_Config`，时钟取 `HAL_Init` 的复位默认值，`latency_ms` 的分辨率就是 1 ms tick。
+
+### 关键参数与调优
+
+- `NUM_STEPS`、`INPUT_DIM`、`HIDDEN_DIM`、`NUM_CLASSES` 决定轨迹长度、每点维度、隐层宽度与类别数；改动后要同步 `_Static_assert`、权重数组尺寸与 `dense_w` 尺寸，权重总数按 `3*HIDDEN_DIM*INPUT_DIM + 3*HIDDEN_DIM*HIDDEN_DIM + 3*HIDDEN_DIM + NUM_CLASSES*HIDDEN_DIM + NUM_CLASSES` 计算，当前为 33526 个 `float`。
+- 权重缩放分两档：输入、偏置与密集层用 `0.1f`，循环矩阵用 `0.05f`；放大幅度会让门控更接近饱和，`approx_exp` 把参数钳在 [-20, 20]，门控趋向 0 或 1。
+- `HAL_Delay(1000)` 决定两轮报告之间的间隔；`latency_ms` 本身不受此间隔影响。
+- 新增轨迹时把点数保持为 `NUM_STEPS` 并补上 `_Static_assert`，坐标保持在 -1000 至 1000 以内。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-chars start`，随后每轮打印 `pattern=A-like`、`predicted='X' (index N) confidence=D.DDDD`、`latency_ms=M`，再打印同一格式的 `pattern=B-like` 三行，间隔约 1 秒。`confidence` 恒为四位小数，`latency_ms` 为非负整数。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两轮预测每次复位都相同 | 权重由固定种子生成，轨迹写死在固件里 | 属预期行为；要变化需改种子或轨迹 |
+| `confidence=0.0000` | 最高分与次高分相等或差小于 0.00005 | 属并列或近并列，`best` 取先遇到的 |
+| `latency_ms=0` | 推理耗时小于 1 ms tick 分辨率 | 以 1 ms 为分辨率理解，勿当作零耗时 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+| 预测字母与轨迹形状不符 | 合成权重未训练 | 属预期限制，本例只演示推理流程 |
+
+构建 VERIFIED（Round 59）。
+硬件行为 INCONCLUSIVE：未烧录、未验证合成权重预测在真实 F429 上的硬件行为、1 ms tick 分辨率下耗时读数的硬件行为、以及轨迹与维度改动后的硬件行为。

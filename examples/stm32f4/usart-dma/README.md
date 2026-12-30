@@ -1429,3 +1429,46 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 16 字节空中时间与轮询粒度的硬件行为、未打印字节的硬件行为、以及无错误回调时的硬件行为。
+
+## 深度文档（Round 69）
+
+### 原理
+
+本页讲主机侧的操作流程。USART1 用 DMA 发送横幅 `usart-dma ready\n`，共 16 字节，发送完成回调置 `tx_done`。随后固件打印 `rx arm` 并武装一次 16 字节的 DMA 接收，接收完成回调置 `rx_done`。主机需要在这一刻之后从同一串口发送恰好 16 个字节，固件收到后只打印 `rx[0]` 与 `rx[1]` 的十六进制值，再打印 `usart-dma done`，然后进入空闲循环。`rx_buffer[2]` 至 `rx_buffer[15]` 收到后不打印。
+
+这是单发流程：`tx_done` 与 `rx_done` 只置 1 不复位，`HAL_UART_Transmit_DMA` 与 `HAL_UART_Receive_DMA` 的返回值不检查，代码没有错误回调。少于 16 个字节时接收不会完成，多于 16 个字节时超出的字节不进入缓冲，完成后也不再接收。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA | TX / RX | DMA2 Stream7 / Stream5，通道 4，`DMA_NORMAL`，优先级 HIGH，NVIC 优先级 `(2U, 0U)` |
+| 串口 | 收发 | 115200 8N1，无流控 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+注意本例用的是 USART1（PA9/PA10），与 USART2（PA2/PA3）的其他实例不同。DMA 流绑定在 `stm32f4xx_hal_msp.c` 的 `HAL_UART_MspInit` 中完成，`USART1_IRQn` 未使能，接收靠 DMA 中断与回调。八个实例中没有 `SystemClock_Config`。
+
+### 关键参数与调优
+
+- 接收长度由 `sizeof(rx_buffer)` 决定，当前为 16 字节；横幅长度也是 16 字节，二者是巧合。改缓冲尺寸时发送长度与打印范围要分开核对。
+- 115200 8N1 下每字节 10 位，16 字节在空中约 1.39 ms；轮询用 `HAL_Delay(10)`，观测等待由 10 ms 粒度决定。
+- 两个 DMA 流均为 `DMA_NORMAL` 单发模式，`FIFOMode` 为关闭，`FIFOThreshold` 的 `FULL` 设置不参与传输。
+- 打印用阻塞发送 `HAL_UART_Transmit`，与 DMA 发送共用同一串口，但只在 DMA 流程完成后执行。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`。主机发送 16 个字节后，固件打印 `rx[0]=0x` 加两位大写十六进制、`rx[1]=0x` 加两位大写十六进制，最后 `usart-dma done`，此后不再有输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 停在 `rx arm` 不动 | 主机发送少于 16 个字节，接收未完成 | 发送恰好 16 个字节后再观察 |
+| 发了 16 个字节仍无 `done` | 发送到了 USART2 引脚而非 USART1 | 按引脚表核对 PA9/PA10 |
+| `rx[0]` 与 `rx[1]` 以外无输出 | 代码只打印前两个字节 | 需要整帧时补打印其余字节 |
+| 第二次发送无反应 | 接收已完成并进入空闲循环 | 本例为单发流程，复位后重新开始 |
+| 串口无横幅 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 16 字节 DMA 接收在真实串口下的硬件行为、少于或多于 16 字节时的硬件行为、以及单发流程的硬件行为。
