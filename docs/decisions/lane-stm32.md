@@ -1089,3 +1089,16 @@ Verdict. INCONCLUSIVE — hardware behavior remains unverified.
 
 Evidence. Verified with `gh api search/repositories -f q='SCT-013'`: `codetiger/PowerConsumptionMonitor-ESP32` is Apache-2.0 (last pushed 2022-01-04, 8 stars, top-level `PowerConsumptionMonitor/`, README, Grafana dashboard); `sharandac/powermeter` (51 stars, last pushed 2023-10-29) is GPL-3.0 and excluded by the brief's license rule; `pahowart/ampread` is MIT but Raspberry Pi Python/ADS1015, off-lane. No STM32F4 HAL SCT-013 candidate surfaced. An SCT-013 front end needs an ADC input plus a burden resistor; this lane has no provisioned current sensor, burden resistor, or probing hardware.
 Verdict. DEFER / QUEUE — do not implement this round. Revisit only after a permissively licensed, STM32F4-appropriate source and confirmed sensor/burden hardware. Hardware INCONCLUSIVE.
+
+# Round 59 — f429-chars GRU core
+
+## f429-chars (new instance)
+
+Evidence. Branch `lumin/lane-stm32-r59` cut from `origin/main` `48cbf78` (Merge PR #162). Blocking verification before delegation: `gh api repos/dizcza/stm32f429-chars` confirmed MIT, last pushed 2022-10-30, CubeMX + X-CUBE-AI project with `models/` and `Middlewares/`; no upstream code, models, or weights were copied. Design (independent rewrite, smallest achievable): 30-point `int16_t` X/Y trajectory in milli-units, plain-C float GRU (input 2, hidden 100, 30 timesteps, dense head 100->26), deterministic xorshift32 synthetic weights (seed `0x12345678U`), two hand-authored demo trajectories, predicted letter + confidence margin + latency over USART2 PA2/PA3 at 115200. No X-CUBE-AI runtime, no trained weights, no Discovery touchscreen input; the clock is left at the `HAL_Init` default, matching `f429-mnist`. The implementation was delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the feature playbook; the parent reviewed the diff (GRU candidate computed for all units before any `h` update, reset gate applied elementwise) and independently rebuilt. `expf` does not link in this toolchain (undefined without `-lm`; with `-lm` it pulls in libc requiring `_close`), so `gru_sigmoid`/`gru_tanh` are built on a range-reduced polynomial `approx_exp` clamped to [-20, 20]; no `-lm` is linked.
+Evidence. Parent independently rebuilt after delegation: `cmake -S examples/stm32f4/f429-chars -B build/f429-chars -DCMAKE_TOOLCHAIN_FILE="$(pwd)/examples/stm32f4/cmake/arm-none-eabi-toolchain.cmake" -DSTM32_HAL_PATH="$HOME/stm32-hal/STM32CubeF4" && cmake --build build/f429-chars` exited 0 with 0 warnings and 0 errors; `arm-none-eabi-size` reported text 28544, data 9, bss 136812, dec 165365 (the bss is the float weight tables, within the 256 KiB RAM of `stm32f429.ld`); `arm-none-eabi-nm` confirmed `run_gru`, `gru_sigmoid`, `gru_tanh`, `approx_exp`, `init_weights`, `trajectory_a`, `trajectory_b`, and `main`. Build artifacts were removed after verification.
+Verdict. VERIFIED (build only). Hardware INCONCLUSIVE — no F429 board was flashed or probed; accuracy on real handwriting input is unmeasured (synthetic weights).
+
+## Flashing and reset (Round 59)
+
+Evidence. No flash or reset command was run. No F429 board or serial terminal was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
