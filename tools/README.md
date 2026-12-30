@@ -123,6 +123,7 @@
 | `elv1-crc-check.py` | Python 3 + pyserial（校验 CRC16-CCITT 报告：帧长、计算 / 期望 CRC 与 ok/fail 计数） |
 | `elv1-frame-check.py` | Python 3 + pyserial（校验 SML 帧边界报告：起始 / 结束标记与帧长） |
 | `elv1-rate-check.py` | Python 3 + pyserial（校验 SML telegram 速率限制报告：滑动窗口、telegram 数、速率与丢弃数） |
+| `elv1-log-check.py` | Python 3 + pyserial（校验 SML telegram 事件日志报告：时间戳、OBIS 与计数） |
 
 ## esp32-flash.sh
 
@@ -1647,6 +1648,27 @@ Round 72 的 `elv1-rate` 验证用：解析 `ELV1-RATE` / `RATE`
 或为负）或缺字段都会使整轮 FAIL。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与
 无效波特率 / 时长）。
+
+## elv1-log-check.py
+
+```sh
+python3 tools/elv1-log-check.py --file log-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-log-check.py --file log-log.txt
+python3 tools/elv1-log-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 73 的 `elv1-log` 验证用：解析 `ELV1-LOG` / `LOG`
+行。报告形式要求到达时间戳（有限数值，且大于等于 0）、
+OBIS 码（SML 六组形式 `a-b:c.d.e*f` 各组 0..255，或
+3..6 组点分形式，可带 `(unit)` 后缀）与已记录计数
+（整数，范围 0..100000），支持 `timestamp=` / `obis=` /
+`count=`（或 `ts=` / `time=` / `uptime=` / `elapsed=`、
+`code=`、`entries=` / `total=` / `n=` / `event_count=`）
+形式与裸字段形式（`timestamp 12345 obis 1.8.0 count 3`）。
+负时间戳、坏 OBIS、计数越界（小于 0 或大于 100000）或缺
+字段都会使整轮 FAIL。退出码：`0` 有（PASS）、`1` 无
+（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率
+/ 时长）。
 
 ## 边界
 

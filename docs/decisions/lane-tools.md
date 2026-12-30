@@ -2871,3 +2871,79 @@ Evidence. 未运行：本机无 Round 72 目标硬件
 实例固件；新脚本仅用合成文件。真实串口速率报告、
 滑动窗口计数与丢弃计数未实测。
 Verdict. INCONCLUSIVE
+
+## Round 73 — SML telegram 事件日志串口校验脚本
+
+分支 `lumin/lane-tools-r73`（从 `origin/main` `88bcf5e`
+切出）。本轮按 poteto-mode Feature playbook 执行：先 Read
+SKILL.md 与 `playbooks/feature.md`，命名数据形状
+`("entry", timestamp, obis, count)`（timestamp 为有限
+数值且大于等于 0、obis 为 SML 六组码或 3..6 组点分码、
+count 为 0..100000 的整数）后直接实现。Throughput
+checkpoint：Blocking first steps 为读 playbook 与既有
+`elv1-rate-check.py` / `elv1-obis-check.py` /
+`elv1-sml-check.py` 并确认 `origin/main` 尚无
+`elv1-log-check.py` 与 `examples/esp32s3/elv1-log`；
+Independent workstreams 为 n/a（单文件脚本 + README +
+决策记录串行）；Shared mutable state 为 n/a（只改独占
+路径，无共享写入）；Smallest safe decomposition 为单
+owner 直接实现，单文件无 fan-out，故无 subagent（父
+chat 独立复跑全部 fixture）；提交前走 deslop（脚本内
+无多余注释，行为未改）。本轮只新增串口解析脚本，未
+烧录、未对板子做写操作。
+
+### 252. 事件日志校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，
+`origin/main` `88bcf5e` 尚无 `examples/esp32s3/elv1-log`
+实例，字段定义取自 brief（时间戳、OBIS、计数），独立
+重写，不复制任何外部代码。新增
+`tools/elv1-log-check.py`（默认 dry-run；判定
+`ELV1-LOG` / `LOG` 行：标注报告要求时间戳
+（`timestamp=` / `ts=` / `time=` / `uptime=` /
+`elapsed=`）、OBIS（`obis=` / `code=`）与计数
+（`count=` / `entries=` / `total=` / `n=` /
+`event_count=`），或裸字段形式（`timestamp 12345
+obis 1.8.0 count 3`）；时间戳须为有限数值且大于等于
+0，OBIS 须为 SML 六组形式 `a-b:c.d.e*f`（各组
+0..255）或 3..6 组点分形式（可带 `(unit)` 后缀），
+计数须为 0..100000 的整数）。负时间戳、坏 OBIS
+（`1.8` 两组、`999.8.0` 超组范围）、计数越界
+（-1 / 100001 / `4.5`）、坏数值或缺字段均使整轮
+FAIL，PASS 要求至少一条合法报告且无无效候选行。
+`python3 -m py_compile` 通过；dry-run（无参数 /
+`--file` / `--port`）均 `exit:0`；合成 PASS（4 条：
+标注形式、别名 `ts=`/`code=`/`entries=` 与 SML
+六组码、裸字段形式与 `(kW)` 后缀、时间戳 `0` 与
+计数 `0`、时间戳 `999ms` 与别名 `time=`/`total=`，
+报告 timestamps 12345.0/12.5/0.0/999.0、counts
+3/100000/0/42）`exit:0`；负时间戳 -1、坏 OBIS
+`1.8` / `999.8.0`、计数 100001 / -1 / `4.5`、缺
+字段、时间戳 `abc`、一条合法 + 一条负时间戳混合、
+空文件、无 token 均 FAIL（exit 1）；缺失文件、非
+UTF-8 文件、无 `--port`/`--file`、`--baud 0`、
+`--duration 0`、不存在端口、未知参数 ERROR
+（exit 2）。脚本 8170 字节。`tools/README.md`
+已补索引行与小节。
+Verdict. VERIFIED
+
+### 253. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。
+全部 111 个 Python 脚本 dry-run：`serial-echo-check.py`
+以 `--port /dev/ttyUSB0 --dry-run` 复核 `exit:0`，
+其余裸 `--dry-run` 均 `exit:0`，有效 `fail=0`。5 个
+`.sh` 脚本同样需参数：`esp32-flash.sh` /
+`esp32-monitor.sh`（`--port /dev/ttyUSB0`）/
+`stm32-flash.sh`（`--elf build/firmware.elf`）/
+`i2c-probe.sh --bus 0` / `wifi-scan.sh --iface wlo1`
+均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 254. Round 73 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 73 目标硬件
+（`elv1-log` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实串口事件日志报
+告、环形缓冲计数与最新条目未实测。
+Verdict. INCONCLUSIVE
