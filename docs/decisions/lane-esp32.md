@@ -3497,3 +3497,53 @@ cases); delegate host harness HOST PASS (10 cases); upstream
 MPL-2.0 via gh api. No hardware was flashed or observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 71: elv1-frame (SML frame boundary detector from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-frame/`. Boundary-only
+detector, complementing `elv1-sml` (full frame/CRC decode),
+`elv1-tlv` (TLV walk), `elv1-obis` (register extractor) and
+`elv1-crc` (CRC16 verifier). `main/frame_detect.c` is
+ESP-IDF-free and models the domain as a two-state machine
+(`FRAME_WAIT_START` -> `FRAME_IN_FRAME`) over one
+`frame_detect_t`, with `frame_detect_stats_t` counters
+(frames_ok, frames_bad, missing_end, empty_frames, overlong,
+garbage_bytes, bytes_seen). Start marker `0x1B` x4 + `0x01`,
+end marker `0x1B` x4 + `0x1A`; `length` counts payload bytes
+between markers and `ok` requires an end marker with
+length > 0. A `0x1B` run of length >= 4 followed by `0x01`
+inside a frame counts `missing_end` and resynchronises on the
+new start; a run followed by any other byte counts as payload,
+so embedded `0x1B` runs do not end a frame early. Payload
+above `CONFIG_FRAME_MAX_FRAME_LEN` counts `overlong` and
+drops the frame. `main.c` does UART1 glue only: per-frame
+`frame len=... OK/FAIL` lines and a periodic counter report.
+Boot self-test runs on a separate local detector (report
+counters untouched): garbage then valid frame, empty frame,
+missing end, embedded `0x1B` run, overlong (max 4), stray end
+marker then valid frame. Upstream verified with `gh api
+repos/huirad/pysml`: MPL-2.0, pushed 2024-03-24T08:32:58Z,
+top-level contents LICENSE/README.md/ed300l.* only, shape
+reference only. Independent rewrite; no upstream code copied.
+Feature playbook used; single-owner implementation, no
+subagents (one code-coupled instance, disjoint from other
+lanes). Host harness (`gcc -std=c11 -Wall -Wextra -Werror`
+over `frame_detect.c`) HOST PASS, 6 cases including a run of
+5 x `0x1B` before `0x01` still starting a frame. One test
+correction during development: a payload ending in a lone
+`0x1B` merges into the end-marker run and is not separately
+countable, so the embedded-run case terminates the run with
+`0x42`. `idf.py fullclean && idf.py build` on ESP-IDF v5.5.6
+exited 0 with 0 `warning:` occurrences and `elv1-frame.bin`
+is 0x2e130 bytes (188720). Deslop: no comments in the C
+sources, no defensive extras. README follows
+`docs/project-context/doc-standard.md`. Generated `build/`
+and `sdkconfig` were removed before committing. No hardware
+was flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-frame.bin`
+0x2e130 bytes (188720); host harness HOST PASS (6 cases);
+upstream MPL-2.0 via gh api. No hardware was flashed or
+observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
