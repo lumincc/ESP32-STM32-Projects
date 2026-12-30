@@ -3442,3 +3442,58 @@ upstream MPL-2.0 via gh api. No hardware was flashed or
 observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 70: elv1-crc (SML CRC16-CCITT checksum verifier from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-crc/`. CRC-only verifier,
+complementing `elv1-sml` (full frame/CRC decode) and `elv1-tlv`
+(TLV walk). `main/crc_check.c` is ESP-IDF-free and models the
+frame as a state machine (`CRC_WAIT_START` -> `CRC_LENGTH` ->
+`CRC_PAYLOAD` -> `CRC_FIELD` -> `CRC_END_SEQ`) over one
+`crc_check_t`, with `crc_check_stats_t` counters (frames_ok,
+frames_bad, crc_fail, bad_length, bad_framing). CRC16-CCITT
+parameters: poly 0x1021, init 0x0000, MSB-first, no reflection,
+no final xor; coverage runs from the first 0x1B through the
+0x0A inclusive, excluding the CRC field and end sequence.
+WAIT_START holds through a run of 0x1B and enters LENGTH on
+the first non-0x1B byte once the run reaches 4, seeding the
+CRC with exactly four 0x1B so a stray 0x1B glued to a frame
+start still aligns. PAYLOAD validates divisor 0x01 0x01,
+start byte 0x76 and end byte 0x0A; declared_len < 6 or above
+max_len + 6 counts bad_length, other structural violations
+count bad_framing; each failure resets to WAIT_START once.
+Completed frames deliver `crc_frame_result_t` (declared_len,
+computed, expected, ok) via callback; mismatch counts
+crc_fail. `main.c` does UART1 glue only: per-frame
+`frame len=... computed=0x... expected=0x... OK/FAIL` lines
+and a periodic counter report. Boot self-test runs on a
+separate local checker (report counters untouched): known
+answer, valid frame, corrupted CRC. One correction to the
+round brief: the brief paired init 0x0000 with check 0x29B1;
+those are mutually exclusive for poly 0x1021 MSB-first.
+Parent verified numerically (python3) that init 0x0000 gives
+0x31C3 and 0x29B1 requires init 0xFFFF. Init 0x0000 was kept,
+matching `elv1-sml` and real SML frames. Upstream verified
+with `gh api repos/huirad/pysml`: MPL-2.0, pushed
+2024-03-24T08:32:58Z, shape reference only. Independent
+rewrite; no upstream code copied. Implementation delegated
+to a `pstack:poteto-agent` subagent under the Feature
+playbook (feature model qwen4-35b-a3b-ninfer); parent
+reviewed the diff, ran its own host harness
+(`gcc -std=c11 -Wall -Wextra -Werror`, HOST PASS, 6 cases:
+known-answer one-shot and incremental, valid frame, CRC
+mismatch, declared_len 0, resync after garbage) and
+`idf.py fullclean && idf.py build` on ESP-IDF v5.5.6: exit
+0, 0 `warning:` occurrences, `elv1-crc.bin` 0x2e200 bytes
+(188928). Deslop: no comments in the C sources, no
+defensive extras. README follows
+`docs/project-context/doc-standard.md`. Generated `build/`
+and `sdkconfig` were removed before committing. No hardware
+was flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-crc.bin`
+0x2e200 bytes (188928); parent host harness HOST PASS (6
+cases); delegate host harness HOST PASS (10 cases); upstream
+MPL-2.0 via gh api. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
