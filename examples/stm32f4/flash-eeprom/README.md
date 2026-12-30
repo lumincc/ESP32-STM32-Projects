@@ -1699,3 +1699,42 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `slot` 与 `seq` 独立推导的半条记录自愈在真实 Flash 上的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲每字编程的解锁/上锁与窗口边界读。`flash_program_word` 每写一个字走一遍 `HAL_FLASH_Unlock`、`HAL_FLASH_Program`、`HAL_FLASH_Lock`，`HAL_FLASH_Program` 的返回值未检查，写后也不回读校验。`flash_word` 用 `volatile uint32_t` 指针直接读总线地址 `EEPROM_BASE_ADDR + index * 4U`。`eeprom_last_value` 的循环用体内 `i++` 加循环头 `i++` 实现步长 2，每次读序号字 `flash_word(i)` 再读值字 `flash_word(i + 1U)`；循环条件是 `i < EEPROM_WORD_COUNT`（256），最大 `i = 255` 时会读到 word 256——恰是第 128 对记录的值字，该地址仍在 Sector 11 的 128 KiB 内，但已超出 `EEPROM_WORD_COUNT` 声明的窗口。`eeprom_find_next` 只扫描 `i = 1` 至 `255`，全部非擦除态时返回 0 表示满区。`eeprom_init` 只检查 word 0 的魔数 `0x45504552`（`"EEPR"`），魔数正确时不擦除、不修复其余内容。`print_u32` 用 `char buf[11]` 恒发 10 位十进制加换行。`eeprom_store` 先由 `eeprom_last_value` 推出序号再写 `seq + 1U`，写序号字与写值字是两次独立编程。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 存储 | Sector 11 | `0x080E0000`，128 KiB，`FLASH_BANK_1`，电压范围 3 |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟，PA2/PA3 的 GPIO 配置在 `main.c` 的 `uart_init` 里。Sector 11 是 1 MiB Flash 的最后一个 128 KiB 扇区，链接脚本 `stm32f407.ld` 的 FLASH 长度为 1 MiB，固件镜像本身必须短到不伸进该扇区。`flash_erase_sector` 把 `sector_error` 传给 `HAL_FLASHEx_Erase` 但从不检查返回值。
+
+### 关键参数与调优
+
+- 每字单独解锁/编程/上锁：批量写时锁开销随字数线性增加，合并写需先确认编程粒度与擦除约束。
+- 写后无回读校验：`HAL_FLASH_Program` 失败时序号与值字仍按已写入处理，下一次扫描会读到未写完的配对。
+- word 256 是第 128 对的值字：扩容或改 `EEPROM_WORD_COUNT` 时先确认 `find_next` 的扫描上界与 `last_value` 的 `i + 1` 读法。
+- 魔数正确即跳过初始化：擦除后残留的旧记录不会被清理，除非魔数本身被破坏。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=0000000000`、`last_value=0000000000`（首启），再打印 `after_store_seq=0000000001`、`after_store_value=0000012345` 与 `flash-eeprom done`，进入 100 ms 空闲循环。复位后 `last_seq` 与 `last_value` 显示上一条记录。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 写后读回仍是 `0xFFFFFFFF` | `HAL_FLASH_Program` 失败而返回值未检查 | 检查编程返回值并回读校验 |
+| 第 128 条记录读不到值 | `find_next` 只扫到 word 255，值字落在 word 256 | 按步长 2 的配对复核扫描上界与 `i + 1` 读法 |
+| 魔数正确但内容错乱 | `eeprom_init` 只验魔数不修复其余内容 | 损坏时先擦除扇区再重写魔数 |
+| 擦除后读数仍是旧值 | `sector_error` 未检查，擦除失败仍继续写 | 检查 `HAL_FLASHEx_Erase` 返回值与 `sector_error` |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证每字解锁/编程/上锁与 word 256 边界读在真实 Flash 上的硬件行为。

@@ -1690,3 +1690,42 @@ ROM 搜索把每个位用 `rom[...] |=` 累加进传入的缓冲。`main` 只在
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 scratchpad 只读前两字节与固定 1000 ms 转换等待在真实 1-Wire 总线上的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲 ROM 搜索的静态状态与时序预算。`ow_search` 的 `last_discrepancy` 与 `last_family` 是函数作用域静态量，跨调用保留上一次搜索的分支位置；`rom` 缓冲由 `main` 在枚举循环前只清零一次，`ow_search` 每位用 `rom[...] |= search_direction << ...` 累加，不在单次搜索内清零。`ow_write_byte` 与 `ow_read_byte` 均按 LSB 先行：写位槽为拉低 10 µs、可选释放、等待 60 µs、拉高 10 µs，共约 80 µs；读位槽为拉低 10 µs、释放后 20 µs 再采样、切输入、再 10 µs 采样，收尾 `ow_set_output` 后等 50 µs，共约 90 µs。`ow_reset` 拉低 500 µs、释放 70 µs、切输入后 60 µs 采样 presence。`HAL_TIM_PeriodElapsedCallback` 只做 `poll_count++` 与 `poll_pending = 1U`，`poll_count` 全程无人读取；轮询期间新到的节拍只把 `poll_pending` 保持为 1，一轮读完后合并成一次触发。TIM2 预分频 83、周期 999999，注释按 84 MHz 写成 1 MHz 节拍、1 s 周期，复位默认时钟下实际节拍为 5.25 s。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | OneWire 总线 | 推挽输出带上拉 / 输入带上拉，高速；空闲高电平 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| TIM2 | 轮询节拍 | 预分频 83，周期 999999，中断优先级 2 |
+| 器件 | DS18B20 | 1-Wire，复位 presence、SEARCH ROM、MATCH ROM、CONVERT T、READ SCRATCHPAD |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_TIM_Base_MspInit` 使能 TIM2 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟。PA0 与 PA2/PA3 的 GPIO 配置都在 `main.c` 里。`ow_delay_us` 按 84 MHz 估算每 `__NOP` 约 2 个周期（`us * 42U`）。`rom_table` 最多登记 4 只器件（`OW_MAX_DEVICES`）。
+
+### 关键参数与调优
+
+- `last_discrepancy`/`last_family` 跨调用保留：枚举中途复位或热插拔后需重新初始化，否则搜索从旧分支继续。
+- `rom` 只在循环前清零一次：要让每次搜索从干净缓冲开始，需在每次 `ow_search` 调用前重写 8 个字节。
+- `poll_pending` 合并节拍：轮询耗时超过节拍时触发次数会少于节拍次数，`poll_count` 读不到也不影响行为。
+- 位槽时序按 84 MHz 估算：复位默认时钟下每个 `__NOP` 循环的实际时长同比例拉长。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，随后每只器件一行 `found rom=XXXXXXXX`，再打印 `devices=0000N` 与 `ds18b20-it polling`，之后每轮打印 `dev=0000i`、`rom=...`、`temp_x10=00250` 形式的行。无器件时打印 `no device` 后仍进入轮询循环，循环内不打印任何温度行。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 枚举到重复或错误的 ROM | `rom` 缓冲跨搜索累加且未按位清零 | 在每次搜索前重写 `rom` 的 8 个字节 |
+| 轮询间隔明显大于 1 秒 | TIM2 预分频按 84 MHz 设计，复位时钟下节拍为 5.25 秒 | 把预分频改为 15，或配置系统时钟到 84 MHz |
+| 温度读数出现时序错误 | 位槽延时按 84 MHz 估算，实际时钟不同 | 按实际主频复核 `ow_delay_us` 的 42 倍系数 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 ROM 搜索静态状态与位槽时序预算在真实 1-Wire 总线上的硬件行为。

@@ -912,3 +912,43 @@ y 范围为 -900 至 1000；
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证静态存储布局与固定种子复现的确定性在真实 F429 上的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲 argmax 扫描与手动数值打印。`report` 在 `run_gru` 返回后才做 argmax，`latency_ms` 的 `start`/`elapsed` 包住的只有 `run_gru`，扫描与打印都不计入。扫描用严格大于：`scores[i] > scores[best]` 时把旧 `best` 记入 `second` 再更新 `best`，否则 `second < 0 || scores[i] > scores[second]` 时更新 `second`。平局时先出现的下标保留 `best`，`confidence` 是 `scores[best] - scores[second]` 的差值，不是概率。`print_float4` 先处理符号，再取整数部分，分数部分按 `* 10000.0f + 0.5f` 四舍五入，`frac >= 10000U` 时进位到整数部分，末尾恒补 4 位小数。`print_uint` 用 `char buf[11]` 从下标 10 倒填，`value == 0U` 时单独写一个 `0`。两条轨迹都由 `_Static_assert` 保证恰好 30 行，编译期拦截行数漂移；A 的 x 范围 -800 至 850、y 范围 -900 至 1000，B 的 x 范围 -600 至 450、y 范围 -850 至 850，归一化后都在 [-1, 1] 内。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 器件 | STM32F429 | `STM32F429xx`，`startup_stm32f429xx.s`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3，`uart_init` 只填 `UART_HandleTypeDef`。无 `SystemClock_Config`，时钟停在 `HAL_Init` 默认值。`CMakeLists.txt` 链接 `hal_dma.c`，但本例不使用 DMA，UART 的 DMA 引用由该源文件满足。
+
+### 关键参数与调优
+
+- `latency_ms` 只含 `run_gru`：argmax 与打印在计时之后，要测端到端时延需把 `start` 提前并重新定义口径。
+- `confidence` 是 top1 与 top2 的分数差：分数整体缩放会同比例改变它，比较置信度前先确认权重缩放未变。
+- `print_float4` 的进位只在 `frac >= 10000U` 时发生：改小数位数时同步改 `buf[5]` 与循环次数。
+- `_Static_assert` 只查行数：新增轨迹点仍需人工核对坐标范围在 -1000 至 1000 内。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-chars start`，随后每轮打印 `pattern=A-like`、`predicted='X' (index N) confidence=D.DDDD`、`latency_ms=M`，再打印 `pattern=B-like` 的三行，间隔约 1 秒。`confidence` 恒为非负四位小数。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `confidence` 出现负号 | `best` 与 `second` 的更新条件被改成非严格比较 | 恢复严格大于并复核 `second` 的初始化为 -1 |
+| 末位小数偶发进位错误 | `frac >= 10000U` 的进位分支被删 | 按 `print_float4` 的进位逻辑复核 |
+| 编译失败提示行数不符 | 轨迹表增删了行 | 按 `_Static_assert` 补回或删到 30 行 |
+| `latency_ms` 包含扫描与打印 | `elapsed` 被移到 argmax 之后 | 把 `elapsed` 恢复到 `run_gru` 紧后 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 argmax 平局处理与四位小数进位打印在真实 F429 上的硬件行为。

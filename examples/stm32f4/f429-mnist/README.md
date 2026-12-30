@@ -970,3 +970,43 @@ dense_weights[o * DENSE_IN + k]`，
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证权重只初始化一次的受控对照在真实 CMSIS-NN 卷积下的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲通道末布局与输入偏移。卷积输出按通道末排列：元素下标为 `((y * CONV_OUT_W) + x) * CONV_CHANNELS + ch`，`conv_output` 与 `pooled` 共用同一布局。输入先做 `conv_input[i] = (int8_t)((int32_t)img[i] - 128)`，白色 255 变成 127、黑色 0 变成 -128，偏移不对称，`int8_t` 的 -128 与 127 正好是可表示两端。池化是 2×2 窗口、步长 2、无重叠：输出 `oy`/`ox` 读源窗口 `(2*oy, 2*ox)` 至 `(2*oy+1, 2*ox+1)`，`best` 先取左上角元素，再扫 `dy`/`dx` 的 4 个位置（含左上角本身一次重复比较）。卷积量化参数统一为 `multipliers[i] = 0x40000000`、`shifts[i] = 0`，`ctx.buf` 指向文件作用域的 `conv_scratch[32]`，`ctx.size` 由 `arm_convolve_s8_get_buffer_size` 现算。密集层用 `int32_t` 累加 `pooled[k] * dense_weights[o * DENSE_IN + k]`，`DENSE_IN` 为 `13 * 13 * 4 = 676`。`print_int` 对负数用 `-(value + 1)` 再加 1 的写法，避免 `INT32_MIN` 取负溢出。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 器件 | STM32F429 | `STM32F429xx`，`startup_stm32f429xx.s`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。`img` 是 `main` 的栈上 `uint8_t[784]`，`scores` 是 `report` 的栈上 `int32_t[10]`；`conv_input`、`conv_output`、`pooled` 与权重均为文件作用域静态量。链接含 `arm_convolve_s8.c`、`arm_nn_mat_mult_kernel_s8_s16.c` 与 `arm_q7_to_q15_with_offset.c` 三个 CMSIS-NN 源文件。
+
+### 关键参数与调优
+
+- 通道末下标先乘 `CONV_CHANNELS` 再加 `ch`：改成通道首布局需同时改池化与密集层的索引。
+- 输入偏移 -128 让黑白两端落在 -128 与 127：改偏移后激活钳位 `min = 0`、`max = 127` 的语义随之变化。
+- 池化步长 2 无重叠：26×26 正好落成 13×13，改步长或窗口需同步 `POOL_W`/`POOL_H` 与 `DENSE_IN`。
+- `conv_scratch` 固定 32 个 `int16_t`：`ctx.size` 变化时先确认它仍够用。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-mnist start`，随后每轮打印 `pattern=5 predicted=N confidence=C latency_ms=M` 与 `pattern=blank predicted=N confidence=C latency_ms=M`，间隔约 1 秒。`latency_ms` 只含 `run_inference`，argmax 在计时之后。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 池化结果整体偏移 | 通道末下标的乘法顺序被改 | 按 `((y * 26) + x) * 4 + ch` 复核池化索引 |
+| 黑色像素被钳成与白色相同 | 输入偏移从 -128 改成 0 | 恢复 `img[i] - 128` 的偏移 |
+| `print_int` 对最小值打印错误 | 负数分支改回直接取负 | 恢复 `-(value + 1) + 1U` 的写法 |
+| 卷积输出错位 | `conv_scratch` 容量小于 `ctx.size` | 按 `arm_convolve_s8_get_buffer_size` 的返回值核对缓冲 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证通道末布局与 -128 输入偏移在真实 CMSIS-NN 卷积下的硬件行为。

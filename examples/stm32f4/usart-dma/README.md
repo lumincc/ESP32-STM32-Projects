@@ -1630,3 +1630,42 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `sizeof - 1` 横幅长度与完成回调后切换阻塞发送在真实串口下的硬件行为。
+
+## 深度文档（Round 74）
+
+### 原理
+
+本页讲 DMA 唯一中断链与轮询标志。文件里没有 `USART1_IRQHandler`，只有 `DMA2_Stream7_IRQHandler`（发送）与 `DMA2_Stream5_IRQHandler`（接收），两者都只转发给 `HAL_DMA_IRQHandler`，完成回调经 DMA 中断链到达。`dma_tx` 与 `dma_rx` 是 `stm32f4xx_hal_msp.c` 的文件作用域静态量，均为通道 4、字节对齐、`DMA_NORMAL`、优先级 HIGH、FIFO 关闭，`HAL_UART_MspInit` 完成 `HAL_DMA_Init` 并挂到 `uart->hdmatx`/`uart->hdmarx`，NVIC 优先级均为 2。主循环靠两个 `volatile uint8_t` 标志轮询：`while (!tx_done) HAL_Delay(10)` 与 `while (!rx_done) HAL_Delay(10)`，无超时退出。横幅 `static const char banner[]` 定义在 `main` 内部，发送长度 `sizeof(banner) - 1U` 为 16 字节。`rx_buffer` 是文件作用域静态量，初值全 0。`HAL_UART_Transmit_DMA` 与 `HAL_UART_Receive_DMA` 的返回值均未检查，`print_hex` 用 `char buf[3]` 输出两位大写十六进制加换行。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| DMA | 发送 / 接收 | DMA2 Stream7 / Stream5，通道 4，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+| 串口 | 调试输出 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 使能 USART1 时钟并初始化两个 DMA 流。PA9/PA10 的 GPIO 配置在 `main.c` 的 `uart_init` 里。`tx_done` 与 `rx_done` 只置位、从不清零，程序只做一笔事务。
+
+### 关键参数与调优
+
+- 完成通知只经 DMA 中断：新增 `USART1_IRQHandler` 前先确认 HAL 的 DMA 链已覆盖发送与接收完成。
+- 等待循环无超时：主机发不满 16 字节时程序永久停在 `while (!rx_done)`，生产实现需加超时。
+- 两个 DMA 流共用通道 4：发送与接收分属不同 Stream，改流号时同步改中断入口与 `hdmatx`/`hdmarx`。
+- `HAL_UART_Receive_DMA` 返回值未检查：武装失败时 `rx_done` 不会置位，等待循环无从区分。
+
+### 预期输出与故障排查
+
+预期输出：DMA 发送 `usart-dma ready` 后，阻塞打印 `rx arm`；终端发满 16 字节后打印 `rx[0]=0xXX`、`rx[1]=0xXX` 与 `usart-dma done`，随后进入 100 ms 空闲循环。横幅共 16 字节，末尾无 `0x00`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发不满 16 字节后永久无反应 | 等待循环无超时，`rx_done` 未置位 | 补齐 16 字节；生产实现需加超时退出 |
+| DMA 完成回调不触发 | 只配了 USART 中断而 DMA 流中断未使能 | 按 MSP 的 Stream5/Stream7 NVIC 配置复核 |
+| 横幅末尾多出一个不可见字节 | 发送长度误用 `sizeof(banner)` 未减 1 | 恢复 `sizeof(banner) - 1U` |
+| 第二次发送无响应 | 完成标志不复位，程序已进入空闲循环 | 清零 `tx_done` 与 `rx_done` 后重新武装 |
+| 串口无横幅 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 唯一中断链与无超时轮询标志在真实串口下的硬件行为。
