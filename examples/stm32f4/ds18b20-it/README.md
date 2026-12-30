@@ -933,3 +933,57 @@ ROM 发现结果先落在`main` 内的局部`uint8_t rom[8]`，由`ow_search` �
 枚举全部结束后才启动 TIM2 的硬件行为、无器件时主循环空转
 的节拍、`ow_delay_us` 的 84 MHz 假设在默认时钟下的实际微秒
 时序、以及 `found rom=` 枚举顺序的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲位槽时序与低位优先的字节组装。写位 `ow_write_bit` 先拉低 PA0
+延时 10 us，若写 1 则拉高，随后延时 60 us 再拉高并延时 10 us；
+写 0 时拉低保持整个槽。读位 `ow_read_bit` 先拉低 10 us 再拉高，
+延时 20 us 后切到输入并延时 10 us 采样，随后切回输出并延时 50 us
+恢复。`ow_set_input` 与 `ow_set_output` 每次都重新初始化 PA0 的
+GPIO 模式，读与写之间切换方向而上拉保持。字节层低位优先：
+`ow_write_byte` 按 `i` 0 至 7 写 `(value >> i) & 1U`，`ow_read_byte`
+按 `value |= ow_read_bit() << i` 组装，第一个读到的位是最低位。
+`ow_search` 的 `last_discrepancy` 与 `last_family` 是函数内静态量，
+在 `main` 的枚举循环各次调用间保留；`rom` 字节用 `|=` 累积
+`search_direction << ((i - 1U) % 8U)`，依赖 `main` 在循环前把
+`rom[8]` 清零一次。两个读位同为 1 表示总线空，`ow_search` 返回 0；
+复位失败时清 `last_discrepancy` 后返回 0。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据 | `ow_gpio_init` 配输出推挽上拉，初始高电平；读时切输入上拉 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | `tim_init` 配预分频 `83U`、周期 `999999U`，中断优先级 2 |
+| 器件 | DS18B20 | 最多 `OW_MAX_DEVICES` 4 只，ROM 表 `rom_table[4][8]` |
+
+### 关键参数与调优
+
+- 写槽为 10 us 拉低、60 us 槽体、10 us 恢复；读槽为 10 us 拉低、
+  20 us 释放、10 us 采样、50 us 恢复，采样点在释放后约 30 us。
+- 复位脉冲 500 us，释放后延时 70 us 再切输入采样 60 us 后判定
+  `presence`；`ow_delay_us` 按 `us * 42U` 次 `__NOP` 换算，假设 84 MHz。
+- 搜索遍历 64 位，`rom` 用 `|=` 累积而非赋值，第二次搜索依赖
+  `last_discrepancy` 决定分支；`rom[8]` 只在枚举循环前清零一次。
+- `OW_MAX_DEVICES` 为 4，枚举循环在 `ow_search` 返回 0 或达到上限时结束。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，每只器件一行 `found rom=` 加 8 个
+十六进制字节，随后 `devices=N` 与 `ds18b20-it polling`；每秒每只
+器件打印 `dev=`、`rom=`、`temp_x10=` 三行。无器件时打印 `no device`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| ROM 字节位序颠倒 | 写或读改成高位优先 | 恢复 `i` 0 至 7 的低位优先顺序 |
+| 读位恒为 1 或恒为 0 | 采样点延时被改动，输入切换时机错位 | 保持释放 20 us 后切输入再延时 10 us 采样 |
+| 只找到第一只器件 | `last_discrepancy` 在每次搜索后被清零 | 保持函数内静态量跨调用保留 |
+| 复位后无 presence 判定 | 释放后 70 us 与 60 us 延时被改动 | 保持释放、切输入、采样三段延时顺序 |
+
+构建 VERIFIED（Round 37）。硬件行为 INCONCLUSIVE：未烧录、未验证
+写槽与读槽的微秒时序在默认时钟下的实际宽度、低位优先字节组装
+的硬件行为、以及 `last_discrepancy` 跨调用保留时的多器件枚举顺序。

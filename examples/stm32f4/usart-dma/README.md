@@ -917,3 +917,58 @@ DMA2 Stream7 与 Stream5 并绑定 `uart->hdmatx` 与 `uart->hdmarx`，
 `HAL_UART_Init` 触发 MSP 绑定 DMA 句柄的时序、横幅经 DMA2
 Stream7 发出后 `rx_buffer` 的静态零初始化与满 16 字节接收的
 硬件行为、以及 `tx_done` 与 `rx_done` 单次置位后进入空闲循环的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲无超时的轮询等待与标志单次性。`tx_done` 与 `rx_done` 都是
+文件作用域的 `static volatile uint8_t`，只在 `HAL_UART_TxCpltCallback`
+与 `HAL_UART_RxCpltCallback` 且 `Instance == USART1` 时置 1，从不复位。
+横幅经 DMA 发出后 `while (!tx_done)` 每轮 `HAL_Delay(10)` 轮询，
+接收武装后 `while (!rx_done)` 同样每轮 `HAL_Delay(10)` 轮询；两个
+循环都没有超时计数，也没有 `HAL_UART_ErrorCallback`，DMA 错误或
+终端少发一字节都会让程序停在同一循环里。`uart_write` 的阻塞打印
+（`rx arm`、结果标签）与 DMA 传输交替使用同一 `uart_handle`，
+阻塞发送内部等待完成，`print_hex` 用 `char buf[3]` 存放两半字节
+与 `'\n'` 并直接 `HAL_UART_Transmit` 发 3 字节。接收完成后只打印
+`rx_buffer[0]` 与 `rx_buffer[1]`，`rx_buffer[2]` 至 `rx_buffer[15]`
+已收到但从不打印；之后进入 `HAL_Delay(100)` 的空闲循环。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA2 Stream7 | USART1 TX | `HAL_UART_MspInit` 配通道 4，内存到外设，优先级 2 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，优先级 2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 与 `DMA2` 时钟 |
+
+### 关键参数与调优
+
+- 接收长度固定为 `sizeof(rx_buffer)` 即 16 字节；`rx_done` 只在
+  收满 16 字节后置位，少发一字节等待即无限期。
+- 横幅长度用 `sizeof(banner) - 1U` 排除末尾 `'\0'`；`banner` 是
+  `main` 内的 `static const` 数组，`rx_buffer` 是文件作用域静态量。
+- 两个等待步长都是 `HAL_Delay(10)`，空闲循环 `HAL_Delay(100)`；
+  轮询粒度决定完成后的最长额外等待约 10 ms。
+- `tx_done` 与 `rx_done` 不复位，当前单次收发流程不可重复执行；
+  重新武装前不先清零，等待循环会立即通过。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16 字节后
+打印 `rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发 `rx arm` 后永久等待 | 终端发送不足 16 字节，`rx_done` 未置位且无超时 | 补齐 16 字节；确认等待循环没有超时退出 |
+| 横幅后永久等待 `tx_done` | DMA 错误无错误回调，等待循环无超时 | 核对 Stream7 中断分发与回调守卫 |
+| 只看到前两个接收字节 | 打印只覆盖 `rx_buffer[0]` 与 `rx_buffer[1]` | 按 `i = 0` 至 `15` 补打全部字节 |
+| 第二次收发立即打印旧数据 | `rx_done` 未复位，等待循环直接通过 | 重新武装前先把 `rx_done` 置 0 |
+
+构建 VERIFIED（Round 35）。硬件行为 INCONCLUSIVE：未烧录、未验证
+无超时 `while (!tx_done)` 与 `while (!rx_done)` 轮询在 DMA 错误或
+短发送下的实际停滞表现、标志不复位时流程不可重复的硬件行为、
+以及 `rx_buffer[2]` 至 `rx_buffer[15]` 收到后不打印的硬件行为。

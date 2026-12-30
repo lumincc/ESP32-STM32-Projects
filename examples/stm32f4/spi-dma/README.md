@@ -912,3 +912,59 @@ DMA 写入覆盖情况、以及只打印`rx[0]` 时其余三个接收字节的�
 默认时钟下分频 `SPI_BAUDRATEPRESCALER_16` 的实际 SCK、
 `uart_init` 与 `spi_init` 先配 GPIO 再调 HAL 初始化的硬件行为、
 以及 `HAL_SPI_MspInit` 绑定 DMA 后单次传输的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲软件片选的生命周期与单字节十六进制打印。`spi_init` 把 PA4 配成
+输出推挽上拉并置 `SET`，`main` 传输前才 `RESET`，启动
+`HAL_SPI_TransmitReceive_DMA(&spi_handle, tx, rx, 4U)`，随后
+`while (!spi_done)` 每轮 `HAL_Delay(10)` 轮询；只有轮询退出后才把
+PA4 置回 `SET`。CS 低电平覆盖整个等待期，`spi_done` 永不置位时
+CS 保持低电平且没有超时退出路径。`print_hex` 用 `char buf[3]` 存放
+`hex[(v >> 4) & 0xFU]`、`hex[v & 0xFU]` 与 `'\n'`，直接调
+`HAL_UART_Transmit` 发 3 字节，不走 `uart_write`。`main` 先以
+`uart_write` 发 `rx[0]=0x`，再以 `print_hex(rx[0])` 发值与换行。
+`tx` 是 `main` 局部数组 `{0xDE, 0xAD, 0xBE, 0xEF}`，`rx` 是局部零初始化
+数组，两个数组的生命周期只到 `for (;;)` 空闲循环之前。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `spi_init` 配 AF5_SPI1，推挽，高速 |
+| PA6 | SPI1 MISO | 同上，AF5_SPI1 |
+| PA5 | SPI1 SCK | 同上，AF5_SPI1 |
+| PA4 | 软件 CS | `spi_init` 配输出推挽上拉，初始 `SET`；传输前后由 `main` 切换 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，字节对齐，优先级 2 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，字节对齐，优先级 2 |
+| SPI1 IRQ | SPI 中断 | `SPI1_IRQn`，优先级 2 |
+
+### 关键参数与调优
+
+- 传输长度固定 `4U`，TX 与 RX 共用同一长度；`rx` 只有 `rx[0]` 被打印，
+  `rx[1]` 至 `rx[3]` 收到后不可见。
+- 轮询步长 `HAL_Delay(10)`，空闲循环 `HAL_Delay(100)`；等待粒度由
+  10 ms 决定，与分频 `SPI_BAUDRATEPRESCALER_16` 无关。
+- `print_hex` 的掩码 `(v >> 4) & 0xFU` 与 `v & 0xFU` 决定高低半字节顺序；
+  交换两处会让每个字节打印为半字节颠倒的十六进制。
+- `spi_done` 只置 1 不复位，本例只有一次传输与一次打印。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`，
+之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| CS 保持低电平且无输出 | `spi_done` 未置位，轮询无超时，拉高 PA4 的语句不可达 | 核对完成回调与 DMA 中断分发，再考虑加超时 |
+| `rx[0]=0x00` | `rx` 局部零初始化，DMA 未写入时打印仍为 0 | 补打 `rx[1]` 至 `rx[3]`，确认 DMA 是否写入 |
+| 十六进制半字节颠倒 | `print_hex` 高低半字节取位顺序被改动 | 恢复高半字节先发、低半字节后发 |
+| 只看到一个接收字节 | `main` 只调一次 `print_hex(rx[0])` | 按 `i = 0` 至 `3` 循环打印全部 `rx` |
+
+构建 VERIFIED（Round 34）。硬件行为 INCONCLUSIVE：未烧录、未验证
+PA4 低电平覆盖整个 `while (!spi_done)` 等待期的硬件行为、
+`print_hex` 直接发送 3 字节的打印时序、以及 `rx` 其余三字节
+在 DMA 写入后的硬件行为。

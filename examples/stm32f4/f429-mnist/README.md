@@ -235,3 +235,61 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证静态张量在
 连续两轮 `pattern=5` 与 `pattern=blank` 间被完整重写的硬件行为、
 `img` 栈上重绘与 `conv_scratch[32]` 工作区边界、以及两种图案预测的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲手写池化的下标算术与密集层累加范围。池化三重循环遍历
+`oy` 0 至 12、`ox` 0 至 12、`ch` 0 至 3，先把左上角元素
+`((2 * oy) * CONV_OUT_W + 2 * ox) * CONV_CHANNELS + ch` 记为 `best`，
+再遍历 `dy`、`dx` 0 至 1，比较一律是严格 `>`，首个最大值胜出，
+并列时保留先扫到的元素。写入位置是
+`(oy * POOL_W + ox) * CONV_CHANNELS + ch`，即 2x2 窗口以步长 2 滑过
+`26x26` 卷积输出，得到 `13x13x4` 的 `pooled`。密集层每个输出以
+`dense_biases[o]` 起算，累加 676 项 `pooled[k] * dense_weights[o * DENSE_IN + k]`。
+池化输入受激活钳位限制在 `0` 至 `127`，密集权重取 `-4` 至 `4`，
+单项最大绝对值 508，676 项全取极值时总和约 343408，`int32_t` 累加器
+有充足余量；偏置取 `-32` 至 `32`，不改变这个量级。`report` 的
+`predicted` 直接打印 `best` 的整数值，`confidence` 打印
+`scores[best] - scores[second]`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- 池化窗口 `2x2`、步长 2：`CONV_OUT_W` 为 26，`POOL_W` 为 13，
+  `DENSE_IN = 13 * 13 * 4 = 676`，`DENSE_OUT` 为 10。
+- `init_weights` 的取值范围：卷积权重 `-8` 至 `8`，卷积偏置 `-16` 至 `16`，
+  密集权重 `-4` 至 `4`，密集偏置 `-32` 至 `32`；扩大密集权重范围会先
+  影响累加量级而非结构。
+- 池化比较用严格 `>`，`best` 初值取窗口左上角元素而非 0；改成 0 会让
+  全零窗口仍可工作，但负值输入下语义会变。
+- `scores` 是 `report` 栈上的 `int32_t[10]`，每次报告重新计算，
+  不跨报告保留。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行
+`pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>` 与
+`pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 相邻池化单元读到重叠窗口 | 步长写成 `oy` 而非 `2 * oy` | 恢复 `2 * oy` 与 `2 * ox` 的窗口起点 |
+| 并列最大值取到最后一个 | 池化比较改成 `>=` | 恢复严格 `>`，保留先扫到的元素 |
+| `pooled` 出现负值 | `best` 初值改成 0 而输入含负值 | 保持以窗口左上角元素为初值 |
+| `confidence` 溢出或符号异常 | 密集权重范围被放大超出 `int32_t` 累加余量 | 核对 `-4` 至 `4` 的权重范围与 676 项累加 |
+
+构建 VERIFIED（Round 57，本会话 cmake 配置与构建 exit 0，`arm_convolve_s8`
+在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证 2x2 池化步长 2
+的窗口覆盖、严格 `>` 下并列最大值选取、以及密集层 676 项 `int32_t`
+累加在真实卷积输出下的硬件行为。

@@ -1131,3 +1131,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 62 — documentation deepening batch (twenty-fifth pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r62` cut from `origin/main` `74ffe57` (Merge PR #171). This round is documentation only: a deep-doc page `## 深度文档（Round 62）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` and `stm32f4xx_hal_msp.c` implementations (report argmax scan and strict-> tie handling; hand-written 2x2 pooling index arithmetic and dense int32 accumulation bounds; software CS lifetime across the unbounded while (!spi_done) wait; write/read bit-slot timing and ow_search static last_discrepancy persistence; edge classification by live PA0 level and the falling_capture > rising_capture wraparound guard; timeout-free polling with never-cleared flags; eeprom_last_value pair stepping and half-record read; actual frame field layout and checksum scope f[1..6] vs f[7]). The writes were delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the refactoring playbook; the parent reviewed the diff and confirmed exactly one Round 62 page per file (440 additions, zero deletions) and no code files touched. Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 62)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

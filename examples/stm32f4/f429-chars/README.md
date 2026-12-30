@@ -184,3 +184,56 @@ Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero w
 默认时钟下 SysTick 的 1 ms 节拍与 `HAL_Delay(1000)` 的实际间隔、
 `print_float4` 在 `frac >= 10000U` 边界的进位打印、以及启动顺序下
 两条轨迹首次预测的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲 `report` 的 argmax 扫描与置信度定义。`report` 先打印
+`pattern=` 与名称，再取 `start = HAL_GetTick()`，`run_gru` 之后取差值
+`elapsed`，计时只包住推理。扫描从 `i = 1` 到 `NUM_CLASSES - 1`，比较
+一律是严格 `>`：`scores[i] > scores[best]` 时把旧 `best` 记为
+`second` 并更新 `best`，否则当 `second < 0` 或 `scores[i] > scores[second]`
+时更新 `second`。首个最大值胜出，并列时 `best` 不变，`second` 取并列值，
+`confidence = scores[best] - scores[second]` 为 0。按构造 `second` 恒为
+非最优分中最大者，置信度不为负。`best` 映射为字母 `'A' + best`，
+同时打印 `index` 与 `confidence`。`scores[26]` 是 `report` 的栈上局部量，
+两条轨迹的扫描互不影响；主循环顺序固定为 `A-like`、`B-like`，
+`HAL_Delay(1000)` 在两块打印之后才执行。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- `NUM_CLASSES` 为 26，扫描范围 `1` 至 `25`；`best` 初值 0，`second` 初值 `-1`，
+  第一次迭代后 `second` 必被赋值。
+- 扫描用严格 `>`，改成 `>=` 会让最后一个并列分夺走 `best`，字母随之改变。
+- `confidence` 是两个 `float` 的差，打印走 `print_float4` 四位小数。
+- `latency_ms` 只含 `run_gru`，不含 `pattern=` 打印与结果打印；两块报告
+  之间的间隔主要由 `HAL_Delay(1000)` 决定。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start`，随后每秒打印 `pattern=A-like` 与
+`pattern=B-like` 各一个块，每块含 `predicted='X' (index N) confidence=<值>`
+与 `latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `confidence` 为 0 | 最高分与次高分并列，严格 `>` 保留首个最大值 | 检查 `scores` 分布，确认并列而非计算错误 |
+| 字母与 index 不一致 | 字母映射 `'A' + best` 被改动 | 保持字母与 `index` 共用同一个 `best` |
+| `second` 停在 `-1` | 扫描范围或 `second < 0` 分支被改动 | 保持 `i` 从 1 扫到 25，`second` 初值为 `-1` |
+| `latency_ms` 包含打印时间 | `start` 被移到 `pattern=` 打印之前 | 保持先打印名称再取 `HAL_GetTick()` |
+
+构建 VERIFIED（Round 59，本会话干净构建，`run_gru`、`gru_sigmoid`、`gru_tanh`、
+`approx_exp` 均在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证
+严格 `>` 扫描下并列分数的 `best` 与 `second` 选取、置信度差值在
+真实权重下的硬件行为、以及两块报告间 `HAL_Delay(1000)` 的实际间隔。
