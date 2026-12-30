@@ -1089,3 +1089,70 @@ MSP 绑定之后才调 `HAL_UART_Transmit_DMA` 与
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 16 字节接收长度与 `sizeof(banner) - 1U` 横幅长度的硬件行为、10 毫秒完成等待粒度下阻塞写与 DMA 混用的硬件行为、以及只打印 `rx[0]` 与 `rx[1]` 时其余字节的硬件行为。
+
+## 深度文档（Round 65）
+
+### 原理
+
+本页讲 MSP 中的 DMA 对称配置与单发标志语义。
+`HAL_MspInit` 使能 `GPIOA` 与 `DMA2` 时钟；
+`HAL_UART_MspInit` 只使能 USART1 与 `GPIOA`
+时钟，引脚配置在 `main.c` 的 `uart_init` 中。
+DMA 配置在 MSP：TX 用 DMA2 Stream7、RX 用
+DMA2 Stream5，两者都用通道 4，字节对齐，
+`PeriphInc` 关闭、`MemInc` 打开，模式
+`DMA_NORMAL`，优先级 `DMA_PRIORITY_HIGH`，
+FIFO 关闭，突发均为 `SINGLE`。两个流的 NVIC
+优先级都是 `(2U, 0U)`，句柄链接为 `uart->hdmatx`
+与 `uart->hdmarx`。
+
+`tx_done` 与 `rx_done` 都是静态 `volatile`，初值
+0，只在各自回调且实例为 `USART1` 时置 1，代码
+从不复位。流程为单发：DMA 发 16 字节横幅
+`usart-dma ready\n`，等待 `tx_done`；阻塞打印
+`rx arm`；DMA 接收 16 字节，等待 `rx_done`；
+阻塞打印 `rx[0]` 与 `rx[1]`；进入
+`for (;;) HAL_Delay(100)` 的空闲循环。横幅长度
+用 `sizeof(banner) - 1U`，减去结尾的 `'\0'`。
+`rx_buffer` 是 16 字节静态数组，`HAL_UART_Receive_DMA`
+以 `sizeof(rx_buffer)` 为长度。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA2 Stream7 / Stream5 | USART1 TX / RX | 通道 4，字节对齐，优先级 `(2U, 0U)` |
+| `HAL_MspInit` | 时钟 | 使能 `GPIOA` 与 `DMA2` 时钟 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+
+### 关键参数与调优
+
+- DMA 配置只在 MSP 的 `HAL_UART_MspInit` 中完成；
+  改流或通道时要同时改 `DMA2_Stream7_IRQHandler`
+  与 `DMA2_Stream5_IRQHandler` 的分发。
+- `tx_done` 与 `rx_done` 不复位使本例为单发；
+  再次收发前要先复位标志，否则等待循环立即
+  通过并打印未更新的缓冲。
+- 阻塞写与 DMA 交替使用：横幅与接收走 DMA，
+  `rx arm` 与结果打印走阻塞 `HAL_UART_Transmit`。
+- 接收长度固定 16 字节，`rx_done` 只在满 16
+  字节后置位。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满
+16 字节后打印 `rx[0]=0x..`、`rx[1]=0x..` 与
+`usart-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发送少于 16 字节后无输出 | `rx_done` 只在满 16 字节后置位 | 补满 16 字节 |
+| 再次收发时立即打印旧数据 | `tx_done` 与 `rx_done` 从未复位 | 收发前复位两个标志 |
+| DMA 中断不进入回调 | 流或通道改动后分发未同步 | 核对 Stream7 与 Stream5 的 IRQ 分发 |
+| 横幅末尾多一个空字节 | 长度改成 `sizeof(banner)` | 恢复减 1 排除 `'\0'` |
+| 只能看到前两个字节 | 只打印 `rx[0]` 与 `rx[1]` | 属于演示范围，需要时补打印其余字节 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream7 与 Stream5 通道 4 配置下横幅发送与 16 字节接收的硬件行为、单发 `tx_done` 与 `rx_done` 标志在真实中断下的硬件行为、以及只打印前两字节时其余字节的硬件行为。

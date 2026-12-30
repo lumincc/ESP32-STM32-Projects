@@ -1105,3 +1105,73 @@ GPIO 模式，读与写之间切换方向而上拉保持。字节层低位优先
 
 构建 VERIFIED（Round 37）。
 硬件行为 INCONCLUSIVE：未烧录、未验证复位与读写槽时序在真实总线上的硬件行为、`ow_delay_us` 的 42 循环每微秒在默认时钟下的硬件行为、以及 `temp_x16` 向 `temp_x10` 整数截断换算的硬件行为。
+
+## 深度文档（Round 65）
+
+### 原理
+
+本页讲 ROM 搜索的状态机、字节的位序与轮询节拍的
+合并。`ow_search` 的 `last_discrepancy` 与
+`last_family` 是静态变量，跨调用保留。每个位读
+两次：`id_bit` 与 `cmp_id_bit`。两者都为 1 表示
+总线无器件，返回 0；两者不同则取 `id_bit`；两者
+相同且 `i < last_discrepancy` 或 `last_family != 0`
+时取上一轮 `rom` 中的同位；否则取 0。写出的方向
+与 `id_bit` 不同时记录 `last_discrepancy = i`；
+整轮没有分歧时把 `last_discrepancy` 复位为 0，
+`last_family` 取 `rom[0]`。`rom` 按位用 `|=` 累积，
+`main` 在循环外只清零一次，后续轮次靠上一轮的
+`rom` 决定分支。字节按 LSB 先行：写用 `value >> i`，
+读用 `ow_read_bit() << i`。
+
+`read_device_temp` 只读前两个字节拼 `temp_x16`，
+不读分辨率与 CRC 字节。`CONVERT T` 后固定
+`HAL_Delay(1000)`，每只器件约 1 秒；多只器件时
+一轮轮询超过 1 秒。`poll_pending` 是标志而非计数：
+TIM2 每秒置位一次，转换期间多次中断只合并成
+下一次一轮。`poll_count` 在回调中自增，但代码
+从不打印它。第二个 `ow_reset` 失败时
+`read_device_temp` 静默返回，该器件本轮无输出。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据 | 输出推挽或输入，上拉，高速；默认高电平 |
+| PA2 | USART2 TX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| TIM2 | 轮询节拍 | MSP 只使能 TIM2 与 `GPIOA` 时钟 |
+| DMA / NVIC | 无 | TIM2 中断优先级 `(2U, 0U)`，在 `tim_init` 中设置 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+
+### 关键参数与调优
+
+- `last_discrepancy` 与 `last_family` 的静态性
+  是搜索遍历的前提；改成局部变量会让每轮都
+  从同一分支开始。
+- `HAL_Delay(1000)` 是每只器件的固定转换等待，
+  与器件数量无关；器件越多，一轮耗时越长。
+- `OW_MAX_DEVICES` 为 `4U`，与 `rom_table[4][8]`
+  和搜索循环上限一致。
+- `print_hex_byte` 发两位十六进制加空格，行尾
+  由 `uart_write("\n")` 补上。
+- `temp_x10` 的负值用 `-temp_x10` 打印，代码
+  只读前两字节，未做 CRC 校验。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，随后每只器件一行
+`found rom=` 加 8 个十六进制字节，随后 `devices=N`
+与 `ds18b20-it polling`；每秒每只器件打印 `dev=`、
+`rom=`、`temp_x10=` 三行。无器件时打印 `no device`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 只找到第一只器件 | `last_discrepancy` 被复位或改成局部变量 | 保持静态变量与分歧记录逻辑 |
+| 多只器件时轮询明显慢于 1 秒 | 每只器件固定等待 1000 毫秒 | 知晓节拍是标志合并，一轮耗时随器件数增长 |
+| 某轮某只器件无温度行 | 第二次 `ow_reset` 失败后静默返回 | 检查总线连接与复位时序 |
+| ROM 字节顺序颠倒 | 字节读写改成 MSB 先行 | 恢复 `>> i` 写、`<< i` 读的 LSB 先行 |
+| 损坏的划痕区仍被接受 | 只读前两字节，无 CRC 校验 | 属于演示范围，需要时补读 CRC 字节 |
+
+构建 VERIFIED（Round 37）。
+硬件行为 INCONCLUSIVE：未烧录、未验证静态 `last_discrepancy` 与 `last_family` 遍历多只器件的硬件行为、`poll_pending` 标志合并下多器件轮询节拍的硬件行为、以及只读前两字节无 CRC 校验的硬件行为。

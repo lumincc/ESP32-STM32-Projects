@@ -1138,3 +1138,71 @@ TIM2 周期为 `0xFFFFFFFFU` 自由运行，回波跨越计数回绕时
 
 构建 VERIFIED（Round 38）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `(avg_us * 343U) / 2000U` 换算在真实回波脉宽下的硬件行为、触发 10 毫秒高电平与 50 次等待上限的硬件行为、以及预分频 `83U` 的 1 微秒计数假设。
+
+## 深度文档（Round 65）
+
+### 原理
+
+本页讲 DMA 样本的实际编程方式与捕获判边。MSP
+把 DMA1 Stream2 配为通道 5、字对齐、循环模式，
+并链接为 `tim->hdma[TIM_DMA_ID_CC1]`；但
+`store_sample` 不走 HAL 的 DMA 请求，而是直接
+写寄存器：先清 `DMA_SxCR_EN`，再写
+`PAR = (uint32_t)&duration_us`、
+`M0AR = (uint32_t)&sample_buffer[sample_index]`、
+`NDTR = 1U`，最后置位 `EN`。`PAR` 指向栈上参数
+`duration_us`，函数启用后立即返回，没有等待
+DMA 完成标志。循环模式与 `tim->hdma` 链接在
+当前写法下不参与单字搬运，每次存储都重新编程
+这四个寄存器。
+
+`HAL_TIM_IC_CaptureCallback` 读到捕获值后，用
+`HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0)` 的当前电平
+判边：高电平记上升沿，低电平记下降沿并置
+`pulse_done`。`trigger_pulse` 先把 PA1 拉高
+`HAL_Delay(10)`，再拉低，然后才清 `pulse_done`
+与两个捕获值，触发高电平期间的边沿会被清掉。
+`sample_ready` 只在 `sample_index` 回绕为 0 时
+置位，即每 8 个有效样本才平均一次。`main.c`
+声明的 `static DMA_HandleTypeDef dma_rx` 从未
+使用，MSP 中另有自己的 `dma_sample`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | 触发 TRIG | 推挽输出，高速，初始低电平 |
+| PA0 | 回波 ECHO | AF1_TIM2，推挽，高速，TIM2 通道 1 输入捕获 |
+| PA2 | USART2 TX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| DMA1 Stream2 | 样本搬运 | 通道 5，字对齐，循环模式配置 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+
+### 关键参数与调优
+
+- `store_sample` 的 `PAR` 指向栈参数，搬运必须
+  在函数返回前完成；没有完成等待，样本可能
+  读到被复用的栈内容。
+- 判边靠 GPIO 当前电平而非中断标志；捕获与
+  采样之间若电平已变，边沿归类会错。
+- `ICFilter` 为 0、`ICPrescaler` 为 `DIV1`，
+  周期为 `0xFFFFFFFFU`，`AutoReloadPreload`
+  打开。
+- `SAMPLE_COUNT` 为 8，`sample_buffer` 与模
+  运算上限同步；`sample_ready` 只在回绕时置位。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印一次
+`avg_mm=` 与 `avg_us=`；无回波时打印 `no echo`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 前 7 次测量无输出 | `sample_ready` 只在第 8 个样本回绕时置位 | 知晓平均只在满 8 个样本后打印 |
+| 样本偶尔读到旧值或错值 | `PAR` 指向栈参数且无 DMA 完成等待 | 等待传输完成后再返回，或改用静态源 |
+| 触发后立即判无回波 | 捕获值在触发高电平后才被清零 | 保持清零顺序，知晓高电平期间边沿被丢弃 |
+| 上升沿被记成下降沿 | 判边用当前 GPIO 电平而非中断标志 | 核对捕获回调的电平采样时机 |
+| 只有一次测量后就平均 | `SAMPLE_COUNT` 与缓冲大小不同步 | 保持 8 与 `sample_buffer[8]` 一致 |
+
+构建 VERIFIED（Round 38）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `store_sample` 直接编程 DMA1 Stream2 且 `PAR` 指向栈参数的硬件行为、GPIO 电平判边在真实回波下的硬件行为、以及 `sample_ready` 只在回绕时置位的硬件行为。
