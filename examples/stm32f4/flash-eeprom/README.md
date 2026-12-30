@@ -1011,3 +1011,57 @@ word 0 保留给魔数`EEPROM_MAGIC` 即`0x45504552UL`，注释标注为`"EEPR"`
 构建 VERIFIED（Round 39）。硬件行为 INCONCLUSIVE：未烧录、未验证
 两字步进扫描遇擦除态哨兵停止的硬件行为、无哨兵时读 word 256
 的边界表现、以及半条记录时 `eeprom_find_next` 停在值字位置的硬件行为。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲字地址算术与扇区窗口。`flash_word(i)` 直接以
+`*(volatile uint32_t *)(EEPROM_BASE_ADDR + i * 4U)` 读回，基址
+`EEPROM_BASE_ADDR` 为 `0x080E0000UL`，每个字按 4 字节步进。
+`EEPROM_WORD_COUNT` 为 256，窗口覆盖 `0x080E0000` 至
+`0x080E03FC`（word 255），共 1024 字节；word 0 存魔数
+`EEPROM_MAGIC`（`0x45504552UL`），记录从 word 1 起按两字一对
+排列，word 1 至 254 最多排 127 对完整记录，word 255 是奇数余字。
+`eeprom_find_next` 只扫描 `i = 1U` 至 `255` 找首个 `0xFFFFFFFFUL`，
+`eeprom_last_value` 读 `i + 1U` 取值字时 `i = 255` 会读到 word 256
+（`0x080E0400`），该地址仍在 Sector 11（128 KiB）内。擦除走
+`FLASH_BANK_1`、Sector 11、单扇区、`FLASH_VOLTAGE_RANGE_3`；
+编程走 `FLASH_TYPEPROGRAM_WORD`，每次字编程独立解锁、上锁。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| FLASH Sector 11 | 模拟 EEPROM 区 | 基址 `0x080E0000`，256 个字，`FLASH_BANK_1` |
+| 编程类型 | 字编程 | `FLASH_TYPEPROGRAM_WORD`，电压范围 3 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+
+### 关键参数与调优
+
+- 地址步进固定 4 字节，`flash_word(i)` 的下标与字节地址由
+  `i * 4U` 决定；`EEPROM_WORD_COUNT` 为 256 时窗口恰为 1024
+  字节，超出窗口的下标仍按同一公式落进 Sector 11。
+- 找空槽只扫到 word 255，`slot` 最大为 255，此时
+  `eeprom_store` 写 `slot + 1U` 即 word 256，仍在扇区内。
+- 记录区 word 1 至 254 排满 127 对后，word 255 仍可被
+  `eeprom_find_next` 选中，配对的第二字落在窗口外。
+- 魔数占 word 0，扫描与找空槽都从 word 1 起，word 0 不参与
+  记录；`flash_word` 用 `volatile` 读回防止重复读取被缓存。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`，
+写入 12345 后 `after_store_seq=` 递增 1、`after_store_value=12345`，
+最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 读回落在窗口外地址 | 扫描无哨兵时 `i + 1U` 读到 word 256 | 确认 `0x080E0400` 仍在 Sector 11 内再评估窗口边界 |
+| 新记录写到 word 256 | `slot` 取到 255，`slot + 1U` 越过 256 字窗口 | 保持找空槽上限 `i < 256U`，确认扇区内越界行为 |
+| 魔数被记录覆盖 | 扫描或找空槽从 word 0 起步 | 保持两处都从 word 1 起，word 0 只存魔数 |
+| 读回值总是旧值 | `flash_word` 的 `volatile` 读回被改成普通指针 | 恢复 `*(volatile uint32_t *)` 的读回方式 |
+
+构建 VERIFIED（Round 39）。
+硬件行为 INCONCLUSIVE：未烧录、未验证字地址 `i * 4U` 步进下 word 255 与 word 256 边界的硬件行为、word 1 至 254 最多 127 对完整记录的硬件行为、以及 Sector 11 单扇区擦除与字编程的硬件行为。

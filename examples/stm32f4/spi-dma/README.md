@@ -968,3 +968,61 @@ CS 保持低电平且没有超时退出路径。`print_hex` 用 `char buf[3]` �
 PA4 低电平覆盖整个 `while (!spi_done)` 等待期的硬件行为、
 `print_hex` 直接发送 3 字节的打印时序、以及 `rx` 其余三字节
 在 DMA 写入后的硬件行为。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲 MSP 侧 DMA 句柄与中断优先级。`HAL_MspInit` 只使能 `GPIOA`
+与 `DMA2` 时钟；`HAL_UART_MspInit` 只使能 `USART2` 与 `GPIOA` 时钟，
+引脚仍在 `main.c` 的 `uart_init` 里配置。`HAL_SPI_MspInit` 在
+`SPI1` 分支里先使能 `SPI1` 与 `GPIOA` 时钟，再初始化两路 DMA：
+`dma_tx` 用 `DMA2_Stream3`、通道 `3`、内存到外设，`dma_rx` 用
+`DMA2_Stream4`、通道 `3`、外设到内存。两路都取字节对齐、
+`PeriphInc` 禁用、`MemInc` 启用、`DMA_NORMAL`、`DMA_PRIORITY_HIGH`、
+FIFO 禁用且阈值 `DMA_FIFO_THRESHOLD_FULL`、突发均为 `SINGLE`。
+句柄经 `hspi->hdmatx` 与 `hspi->hdmarx` 绑定，三个中断
+`DMA2_Stream3_IRQn`、`DMA2_Stream4_IRQn`、`SPI1_IRQn` 统一取
+预抢占优先级 `2`、子优先级 `0`。两个 DMA 句柄是 MSP 文件内的
+静态量，生命周期覆盖整个运行期。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `spi_init` 配 AF5_SPI1，推挽，高速 |
+| PA6 | SPI1 MISO | 同上，AF5_SPI1 |
+| PA5 | SPI1 SCK | 同上，AF5_SPI1 |
+| PA4 | 软件 CS | `spi_init` 配输出推挽上拉，初始 `SET`；传输前后由 `main` 切换 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| DMA2 Stream3 | SPI1 TX | 通道 3，内存到外设，字节对齐，优先级 2 |
+| DMA2 Stream4 | SPI1 RX | 通道 3，外设到内存，字节对齐，优先级 2 |
+| SPI1 IRQ | SPI 中断 | `SPI1_IRQn`，优先级 2 |
+
+### 关键参数与调优
+
+- 两路 DMA 共用通道 `3`，靠 Stream 区分方向：Stream3 发、
+  Stream4 收；方向字段 `MEMORY_TO_PERIPH` 与
+  `PERIPH_TO_MEMORY` 必须与 Stream 一一对应。
+- FIFO 禁用时阈值仍写 `DMA_FIFO_THRESHOLD_FULL`，阈值字段
+  在禁用状态下不参与搬运；`MemBurst` 与 `PeriphBurst` 均为
+  `SINGLE`，一次搬一个字节。
+- 三个中断的优先级都是 `(2U, 0U)`，没有用子优先级区分
+  SPI 与 DMA；`HAL_MSP` 里不配引脚，只做时钟与 DMA。
+- `dma_tx` 与 `dma_rx` 是 MSP 文件作用域静态量，`hdmatx` /
+  `hdmarx` 指向它们，`HAL_SPI_Init` 触发绑定后才可启动传输。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与 `spi-dma done`，
+之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发收方向颠倒 | Stream3 与 Stream4 的方向字段互换 | 恢复 Stream3 内存到外设、Stream4 外设到内存 |
+| DMA 中断未进入 HAL | 某个 `NVIC` 优先级未设或未使能 | 核对三个中断都取 `(2U, 0U)` 并使能 |
+| `hdmatx` / `hdmarx` 为空 | 绑定放在 `HAL_SPI_Init` 之后 | 保持绑定在 `HAL_SPI_MspInit` 里完成 |
+| 传输长度与字节数不符 | 两路 DMA 字节对齐被改成半字或字 | 恢复 `DMA_PDATAALIGN_BYTE` 与 `DMA_MDATAALIGN_BYTE` |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream3 与 Stream4 共用通道 3 时方向绑定的硬件行为、三个中断统一取优先级 `(2U, 0U)` 的硬件行为、以及 FIFO 禁用下阈值 `FULL` 的实际影响。

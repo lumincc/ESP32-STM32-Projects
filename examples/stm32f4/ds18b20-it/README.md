@@ -987,3 +987,55 @@ GPIO 模式，读与写之间切换方向而上拉保持。字节层低位优先
 构建 VERIFIED（Round 37）。硬件行为 INCONCLUSIVE：未烧录、未验证
 写槽与读槽的微秒时序在默认时钟下的实际宽度、低位优先字节组装
 的硬件行为、以及 `last_discrepancy` 跨调用保留时的多器件枚举顺序。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲 scratchpad 的读取范围与逐器件转换。`read_device_temp` 写
+`READ SCRATCHPAD` 命令 `0xBEU` 后只调两次 `ow_read_byte`，依次取
+温度低字节 `low` 与高字节 `high`，再拼成 `temp_x16`；scratchpad
+后续字节（分辨率配置与 CRC）从不读取，也不做 CRC 校验。代码里
+没有 `WRITE SCRATCHPAD`，分辨率从未被写入，转换时长由器件当前
+分辨率决定，等待固定为 `HAL_Delay(1000)`。每次转换都先 `ow_reset()`，
+再写 `MATCH ROM` 命令 `0x55U` 与该器件的全部 8 个 ROM 字节，最后
+写 `CONVERT T` 命令 `0x44U`，没有用 `SKIP ROM` 广播；多只器件时
+转换与等待逐只串行执行。`HAL_TIM_PeriodElapsedCallback` 每秒把
+`poll_count++` 并置 `poll_pending`，但 `poll_count` 在主循环里从不
+被读取或打印，只作节拍计数。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据 | `ow_gpio_init` 配输出推挽上拉，初始高电平；读时切输入上拉 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | `tim_init` 配预分频 `83U`、周期 `999999U`，中断优先级 2 |
+| 器件 | DS18B20 | 最多 `OW_MAX_DEVICES` 4 只，ROM 表 `rom_table[4][8]` |
+
+### 关键参数与调优
+
+- `READ SCRATCHPAD` 后只读 2 字节，温度之外的内容不解析；
+  需要确认分辨率时要另行读第三字节起的配置字节。
+- 转换等待固定 `HAL_Delay(1000)`，每只器件一次；4 只器件一轮
+  转换等待可达 4 秒，`poll_pending` 在等待期间仍可被再次置位。
+- 转换用 `MATCH ROM` 逐只寻址而非 `SKIP ROM` 广播，`ow_reset()`
+  失败时函数静默返回，不打印该器件的行。
+- `poll_count` 只在回调里自增，主循环只看 `poll_pending`；
+  节拍次数无任何输出。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，每只器件一行 `found rom=` 加 8 个
+十六进制字节，随后 `devices=N` 与 `ds18b20-it polling`；每秒每只
+器件打印 `dev=`、`rom=`、`temp_x10=` 三行。无器件时打印 `no device`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 温度恒为上次值 | 转换等待被缩短，scratchpad 仍是旧值 | 恢复每只器件 `HAL_Delay(1000)` 再读 |
+| 某只器件整轮无行 | 该次 `ow_reset()` 失败，函数静默返回 | 检查总线与上拉，下一秒重试 |
+| 轮询周期明显超过 1 秒 | 多只器件逐只转换与等待串行 | 保持逐只 `MATCH ROM` 转换，评估器件数上限 |
+| 读数无 CRC 把关 | 只读 2 字节，后续字节不读不校验 | 需要校验时补读 scratchpad 余下字节 |
+
+构建 VERIFIED（Round 37）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `READ SCRATCHPAD` 只读前 2 字节时分辨率与 CRC 字节未读的硬件行为、逐只 `MATCH ROM` 转换下多器件轮询时长的硬件行为、以及 `poll_count` 只自增不输出的硬件行为。

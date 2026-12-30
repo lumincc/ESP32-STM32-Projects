@@ -972,3 +972,59 @@ Stream7 发出后 `rx_buffer` 的静态零初始化与满 16 字节接收的
 无超时 `while (!tx_done)` 与 `while (!rx_done)` 轮询在 DMA 错误或
 短发送下的实际停滞表现、标志不复位时流程不可重复的硬件行为、
 以及 `rx_buffer[2]` 至 `rx_buffer[15]` 收到后不打印的硬件行为。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲 MSP 侧 DMA 绑定与中断分工。`HAL_MspInit` 只使能 `GPIOA`
+与 `DMA2` 时钟。`HAL_UART_MspInit` 只处理 `USART1`：先使能
+`USART1` 与 `GPIOA` 时钟，再初始化 `dma_tx`（`DMA2_Stream7`、
+通道 `4`、内存到外设）与 `dma_rx`（`DMA2_Stream5`、通道 `4`、
+外设到内存），绑定到 `uart->hdmatx` 与 `uart->hdmarx`，并使能
+`DMA2_Stream7_IRQn` 与 `DMA2_Stream5_IRQn`，优先级都是 `(2U, 0U)`。
+两路 DMA 都取字节对齐、`PeriphInc` 禁用、`MemInc` 启用、
+`DMA_NORMAL`、`DMA_PRIORITY_HIGH`、FIFO 禁用且阈值
+`DMA_FIFO_THRESHOLD_FULL`、突发均为 `SINGLE`。PA9 与 PA10 的
+GPIO 仍在 `main.c` 的 `uart_init` 里先配好，`HAL_UART_Init` 触发
+MSP 绑定之后才调 `HAL_UART_Transmit_DMA` 与
+`HAL_UART_Receive_DMA`。中断入口 `DMA2_Stream7_IRQHandler` 与
+`DMA2_Stream5_IRQHandler` 分别把 `hdmatx` 与 `hdmarx` 交给
+`HAL_DMA_IRQHandler`，`USART1_IRQn` 从未使能，收发完成靠 DMA
+中断回调置 `tx_done` 与 `rx_done`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA2 Stream7 | USART1 TX | `HAL_UART_MspInit` 配通道 4，内存到外设，优先级 2 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，优先级 2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 与 `DMA2` 时钟 |
+
+### 关键参数与调优
+
+- 两路 DMA 共用通道 `4`，靠 Stream 区分方向：Stream7 发、
+  Stream5 收；方向字段必须与 Stream 一一对应。
+- 两个 DMA 中断的优先级都是 `(2U, 0U)`，子优先级不区分
+  发与收；`USART1_IRQn` 不使能，串口中断路径不参与收发。
+- FIFO 禁用时阈值仍写 `DMA_FIFO_THRESHOLD_FULL`，`MemBurst`
+  与 `PeriphBurst` 均为 `SINGLE`，一次搬一个字节。
+- `dma_tx` 与 `dma_rx` 是 MSP 文件作用域静态量，绑定发生在
+  `HAL_UART_Init` 触发的 MSP 回调里，早于任何 DMA 收发调用。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16 字节后
+打印 `rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发收方向颠倒 | Stream7 与 Stream5 的方向字段互换 | 恢复 Stream7 内存到外设、Stream5 外设到内存 |
+| DMA 完成回调不触发 | 某个 DMA 中断未设优先级或未使能 | 核对 Stream7 与 Stream5 都取 `(2U, 0U)` 并使能 |
+| 传输前 `hdmatx` 为空 | 绑定放在 `HAL_UART_Init` 之后 | 保持绑定在 `HAL_UART_MspInit` 里完成 |
+| 以为缺 `USART1_IRQn` | 收发靠 DMA 中断，串口中断从未使能 | 保持不使能 `USART1_IRQn`，核对 DMA 中断分发 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream7 与 Stream5 共用通道 4 时方向绑定的硬件行为、两个 DMA 中断统一取优先级 `(2U, 0U)` 的硬件行为、以及 `USART1_IRQn` 未使能时收发完全靠 DMA 中断回调的硬件行为。
