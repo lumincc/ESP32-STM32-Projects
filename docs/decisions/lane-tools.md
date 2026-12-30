@@ -2535,3 +2535,62 @@ Evidence. 未运行：本机无 Round 67 目标硬件
 实例固件；新脚本仅用合成文件。真实拨号 / 应答状态机
 与 PPP 协商输出未实测。
 Verdict. INCONCLUSIVE
+
+## Round 68 — SML TLV 记录遍历串口校验脚本
+
+分支 `lumin/lane-tools-r68`（从 `origin/main` `af86c09` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，以现有 `examples/esp32s3/elv1-sml`
+固件的 TLV 语义（头字节高 2 位为类型 octet/int/bool/list、
+低 6 位为长度，`0x3F` 转入扩展长度、续位 `0x40`、list 按
+元素计数）命名数据形状 `(obis, kind, type, length)` 后直接
+实现，单文件无 fan-out，故无 subagent；父 chat 独立复跑全部
+fixture；提交前走 deslop（脚本内无多余注释，行为未改）。
+本轮只新增串口解析脚本，未烧录、未对板子做写操作。
+
+### 237. TLV 遍历校验脚本
+
+Evidence. 本轮无外部上游候选：brief 给定的是 ELV1 队列的
+TLV 遍历子集，语义取自仓库内 `elv1-sml/main/sml.c` 的
+`tlv_read_header` / `tlv_skip` 实现，独立重写，不复制任何
+外部代码。新增 `tools/elv1-tlv-check.py`（默认 dry-run；
+判定 `ELV1-TLV` / `TLV` 行：报告形式要求记录类型
+（octet / int / bool / list）、长度（int 1..8、bool 恰为 1、
+list >= 1）与合法 OBIS（六组 `a-b:c.d.e*f` 每组 0..255，
+或 4..6 组点分形式），支持 `type=`/`length=`（或 `len=`）/
+`obis=` 与可选 `header=`（高 2 位须与类型一致，低 6 位须
+等于长度或为 `0x3F` 扩展编码）/`value=`；十六进制转储形
+式（空格分隔或连续）重跑 TLV 遍历：`0x3F` 扩展长度按
+续位累加低 6 位，list 按元素计数递归遍历子记录，须包含
+一条长度为 6 的 octet 记录作为 OBIS）。`python3 -m
+py_compile` 通过；dry-run `exit:0`（无参数 / `--port` 均然）；
+合成 PASS（labeled 4 条含 header 校验、空格分隔 hex、
+嵌套 list hex、扩展长度 `3f` hex、连续 hex，共 8 条）
+`exit:0`；坏类型（`string`）、截断长度（扩展长度缺续字节
+`3f 46`、载荷不足 `42 01`、list 子记录截断）、int 长度 0、
+头字节与类型/长度不符、坏 OBIS（`*256`）、无 OBIS 的 hex
+（`42 12 34`）、缺字段、空文件均 FAIL（exit 1）；缺失文件、
+非 UTF-8 文件、无 `--port`/`--file`、`--baud -1` / `0`、
+不存在端口 ERROR（exit 2）。`tools/README.md` 已补索引行
+与小节。
+Verdict. VERIFIED
+
+### 238. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+106 个 Python 脚本 dry-run：`fail=0`（`serial-echo-check.py`
+需 `--port`（既有设计）以 `--port /dev/ttyUSB0 --dry-run`
+复核仍 `exit:0`）。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh`（`--port
+/dev/ttyUSB0`）/ `stm32-flash.sh`（`--elf
+build/firmware.elf`）/ `i2c-probe.sh --bus 0` /
+`wifi-scan.sh --iface wlo1` 均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 239. Round 68 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 68 目标硬件
+（`elv1-tlv` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实电表 TLV 记录遍历
+与 OBIS 输出未实测。
+Verdict. INCONCLUSIVE

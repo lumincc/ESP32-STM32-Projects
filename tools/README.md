@@ -118,6 +118,7 @@
 | `mtcnn-core-check.py` | Python 3 + pyserial（解析 MTCNN 级联核心报告：阶段、帧宽高、候选数与候选框坐标） |
 | `elv1-sml-check.py` | Python 3 + pyserial（校验 SML 帧：起始/结束序列、CRC16 重算与 OBIS 六组码） |
 | `saturn-netlink-check.py` | Python 3 + pyserial（解析 Saturn NetLink 拨号 / 应答报告：拨号字符串、状态与 PPP 协商阶段） |
+| `elv1-tlv-check.py` | Python 3 + pyserial（重跑 SML TLV 记录遍历：记录类型、长度编码与 OBIS 组） |
 
 ## esp32-flash.sh
 
@@ -1534,6 +1535,29 @@ established / failed），支持 `dial=`（或 `dial_string=`）/
 PASS 要求至少一条合法报告且至少一条到达 connected +
 established。坏拨号字符串、错误状态或未知 PPP 阶段不计
 入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误（含非 UTF-8 文件与无效波特率）。
+
+## elv1-tlv-check.py
+
+```sh
+python3 tools/elv1-tlv-check.py --file tlv-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-tlv-check.py --file tlv-log.txt
+python3 tools/elv1-tlv-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 68 的 `elv1-tlv` 验证用：解析 `ELV1-TLV` / `TLV`
+行。报告形式要求记录类型（octet / int / bool / list）、
+长度（int 1..8、bool 恰为 1、list >= 1）与合法 OBIS
+（六组 `a-b:c.d.e*f` 每组 0..255，或 4..6 组点分形式），
+支持 `type=`/`length=`（或 `len=`）/`obis=` 与可选
+`header=`（高 2 位须与类型一致，低 6 位须等于长度或为
+`0x3F` 扩展编码）/`value=`；十六进制转储形式（空格分隔
+或连续）则重跑 TLV 遍历：头字节高 2 位为类型、低 6 位
+为长度，`0x3F` 转入扩展长度（各字节累加低 6 位，至
+`0x40` 续位清零），list 按元素计数递归遍历子记录，且必
+须包含一条长度为 6 的 octet 记录作为 OBIS。坏类型、截
+断长度（扩展长度或载荷不足）、坏 OBIS 或无 OBIS 记录不
+计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误（含非 UTF-8 文件与无效波特率）。
 
 ## 边界
