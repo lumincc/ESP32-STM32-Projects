@@ -110,6 +110,7 @@
 | `wifi-nat-dns-check.py` | Python 3 + pyserial（解析 Wi-Fi NAT / DNS relay 报告：AP 子网、NAT 状态与 DNS 上游） |
 | `ghostlight-check.py` | Python 3 + pyserial（解析 ghostlight 节点心跳 / RS485 帧 / W5500 链路报告） |
 | `f429-chars-check.py` | Python 3 + pyserial（解析 STM32F429 手写字符 GRU 推理报告：字母、置信度与延迟） |
+| `uac2-host-check.py` | Python 3 + pyserial（解析 UAC2 host 报告：USB 设备枚举、描述符与流状态） |
 
 ## esp32-flash.sh
 
@@ -1380,6 +1381,22 @@ Round 59 的 `f429-chars` 验证用：解析 `CHARS` /
 `letter=`/`confidence=`/`latency_ms=` 形式与位置形式；判定
 至少一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
 `2` 端口 / 文件错误。
+
+## uac2-host-check.py
+
+```sh
+python3 tools/uac2-host-check.py --file uac2-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/uac2-host-check.py --file uac2-log.txt
+python3 tools/uac2-host-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 60 的 `uac2-host` 验证用：解析 `UAC2-HOST` /
+`UAC2` / `USB-AUDIO` 行的 USB 设备路径（如 `1-1.2`）、
+UAC2 描述符状态（ok / parsed / valid）与流状态
+（idle / running / stopped），支持 `device=`/`descriptor=`/
+`stream=` 形式与位置形式；缺设备、坏描述符、无效流状态
+不计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口
+/ 文件错误。
 
 ## 边界
 
