@@ -3140,3 +3140,46 @@ Evidence. Build exit 0 with 0 warnings; `wifi-csi-flip.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 138. Round 63 new instance csi-pose-rx
+
+New instance `examples/esp32s3/csi-pose-rx` (single-board
+RX CSI collection): STA mode without association, channel
+configurable (default 1), promiscuous mode, ESP-NOW
+receive callback that only counts packets, and the CSI
+callback. Each CSI sample with at least 112 bytes becomes
+one fixed 130-byte little-endian frame over UART1 at
+921600 baud: magic `CP`, version 1, subcarrier count 56,
+sequence, RSSI and channel from `rx_ctrl`, 56 uint16
+per-subcarrier amplitudes `sqrt(I*I + Q*Q)` (no scaling),
+`rx_ctrl` timestamp low 32 bits, and a byte-sum checksum.
+No throttling, one frame per CSI callback; a stats task
+reports frames, dropped, ESP-NOW count and frames/s on
+the UART0 console every second. Upstream sel00000/csi-pose
+verified by the parent with `gh api`: MIT, pushed
+2026-12-24, top level includes `firmware/rx`, `firmware/tx`,
+`host`, `train`; implementation is an independent rewrite
+of the RX core only. No host Python inference, no
+6-board array, no pose estimation. Implementation
+delegated to a `pstack:poteto-agent` subagent under the
+Feature playbook; parent reviewed the diff, ran deslop
+(redundant reserved-field write and redundant checksum
+modulo removed, behaviour unchanged), and rebuilt
+independently. The delegate found ESP-IDF v5.5.6
+`uart_write_bytes` takes no timeout argument and used the
+three-argument form. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/csi-pose-rx` succeeded with 0
+`warning:` occurrences; `csi-pose-rx.bin` is 0xb6d00
+bytes (748800). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths, no absolute lane paths). Generated
+`build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed, so hardware behaviour
+stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `csi-pose-rx.bin`
+0xb6d00 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
