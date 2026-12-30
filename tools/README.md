@@ -121,6 +121,7 @@
 | `elv1-tlv-check.py` | Python 3 + pyserial（重跑 SML TLV 记录遍历：记录类型、长度编码与 OBIS 组） |
 | `elv1-obis-check.py` | Python 3 + pyserial（校验 OBIS 寄存器报告：已知寄存器、名称 / 单位匹配与值范围） |
 | `elv1-crc-check.py` | Python 3 + pyserial（校验 CRC16-CCITT 报告：帧长、计算 / 期望 CRC 与 ok/fail 计数） |
+| `elv1-frame-check.py` | Python 3 + pyserial（校验 SML 帧边界报告：起始 / 结束标记与帧长） |
 
 ## esp32-flash.sh
 
@@ -1601,6 +1602,28 @@ Round 70 的 `elv1-crc` 验证用：解析 `ELV1-CRC` / `CRC`
 长度为 0、CRC 不匹配、结果与 CRC 一致性不符、坏十六进制
 或缺字段都会使整轮 FAIL。退出码：`0` 有（PASS）、`1` 无
 （FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率）。
+
+## elv1-frame-check.py
+
+```sh
+python3 tools/elv1-frame-check.py --file frame-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-frame-check.py --file frame-log.txt
+python3 tools/elv1-frame-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 71 的 `elv1-frame` 验证用：解析 `ELV1-FRAME` / `FRAME`
+行。报告形式要求起始标记（`1B 1B 1B 1B 01`）、结束标记
+（`1B 1B 1B 1B 1A`）与帧长（大于 0），支持
+`start=`/`end=`/`length=`（或 `start_marker=` / `frame_start=`、
+`end_marker=` / `frame_end=`、`len=` / `frame_length=`）形式与
+裸状态词形式（`start ok end ok length 42`），标记值可用
+ok/pass/valid 等词或完整十六进制序列；十六进制转储形式
+（空格分隔或连续字节，可带 `data=` 前缀）则在字节流中定位
+第一个起始标记与其后的第一个结束标记，帧长为两标记间（含
+标记）的字节数，且两标记之间至少有一字节。缺起始标记、缺
+结束标记、标记不符或帧长为 0 都会使整轮 FAIL。退出码：`0`
+有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非
+UTF-8 文件与无效波特率）。
 
 ## 边界
 
