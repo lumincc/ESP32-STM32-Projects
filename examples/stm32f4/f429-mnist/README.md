@@ -1049,3 +1049,43 @@ dense_weights[o * DENSE_IN + k]`，
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证定点量化范围与合成数字几何在真实 CMSIS-NN 卷积下的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲池化几何、末层累加范围与计时口径。卷积步长 1、无填充，28×28 输入经 3×3 卷积恰好得到 26×26 输出（28 − 3 + 1），无余数。池化是互不重叠的 2×2 最大值池化：`conv_output` 与 `pooled` 都是通道最内层布局，索引分别为 `((2*oy + dy) * CONV_OUT_W + 2*ox + dx) * CONV_CHANNELS + ch` 与 `(oy * POOL_W + ox) * CONV_CHANNELS + ch`，26 恰好被 2 整除，13×13 池化输出无丢弃行列。每个池化格取 2×2 四个值中的最大值，激活钳位下界 0 保证池化值非负。末层是纯整数累加：`DENSE_IN` 为 13 × 13 × 4 = 676，`pooled` 最大 127、权重范围 [-4, 4]，最坏 `|acc|` 约 676 × 127 × 4 = 343648 加偏置 32，远在 `int32_t` 内。`report` 的 `latency_ms` 只量 `run_inference`，`make_digit_five`/`make_blank` 在主循环里先于 `report` 调用，不计入。`print_int` 对负数用 `-(value + 1) + 1U` 取绝对值，`INT32_MIN` 也能正确打印。`img` 是 784 字节栈数组，`conv_input`、`conv_output`、`pooled`、权重与 `conv_scratch`（32 个 `int16_t`）都是文件作用域静态量。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 器件 | STM32F429 | `STM32F429xx`，`startup_stm32f429xx.s`，`stm32f429.ld`（FLASH 2 MiB / RAM 256 KiB，栈 0x400） |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送，`HAL_MAX_DELAY` |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。`CMakeLists.txt` 额外链接 CMSIS-NN 的 `arm_convolve_s8.c`、`arm_nn_mat_mult_kernel_s8_s16.c` 与 `arm_q7_to_q15_with_offset.c`，并引入 `CMSIS/NN/Include` 与 `CMSIS/DSP/Include`。工具链 `-mfpu=fpv4-sp-d16 -mfloat-abi=softfp`，本例推理本身是定点整数运算，FPU 不参与卷积。
+
+### 关键参数与调优
+
+- `IMG_W`/`IMG_H` 28、`CONV_OUT_*` 26、`POOL_*` 13 是联动尺寸：改输入尺寸时卷积输出为输入减 2，池化尺寸取卷积输出的一半，`DENSE_IN` 由宏自动重算，`dense_weights` 数组随之变化。
+- 池化取最大值而非平均：笔画边缘的亮点会被保留，改成平均池化会整体拉低分数，`confidence` 的量级随之改变。
+- `conv_scratch` 固定 32 个 `int16_t`：换卷积尺寸或通道数后先查 `arm_convolve_s8_get_buffer_size` 的返回值再定长度，`ctx.size` 只是运行时赋值。
+- `latency_ms` 不含图像合成：比较卷积优化时以它为准，比较整轮节拍时还要加上 `make_*` 与打印时间。
+- 权重范围由 xorshift 抽取决定（卷积核 [-8, 8]、全连接 [-4, 4]）：换成训练权重时同步检查激活钳位与末层累加范围。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-mnist start`，随后每轮打印 `pattern=5 predicted=N confidence=C latency_ms=M` 与 `pattern=blank` 的一行，间隔约 1 秒。`predicted` 是 0–9 的整数，`confidence` 是 top1 与 top2 的整数分数差，`blank` 样本的分数由全 -128 输入决定。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 池化后分数整体偏低 | 池化误用平均或通道索引错位 | 按通道最内层索引复核 `pooled` 的写入顺序 |
+| 换尺寸后输出行列错位 | `CONV_OUT_*` 未随输入尺寸减 2 | 先按输入减 2 重算卷积输出与池化尺寸 |
+| 预测在两次上电间变化 | `init_weights` 抽取顺序被改动 | 恢复 `0x12345678U` 种子与四组抽取的原顺序 |
+| `latency_ms` 与主观节拍不符 | 计时不含图像合成与打印 | 以 `report` 内计时口径解读，整轮节拍另算 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 2×2 最大值池化与末层整数累加在真实 CMSIS-NN 卷积下的硬件行为。

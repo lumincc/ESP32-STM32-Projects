@@ -1721,3 +1721,46 @@ SPI 模式 0，预分频 16，8 位，MSB 先行，`NSS` 软件控制，CRC 关�
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证单次全双工传输与无超时轮询在真实 SPI 链路上的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲 DMA 与中断的配合方式。`HAL_SPI_TransmitReceive_DMA` 一次启动两个 DMA 流：`dma_tx`（DMA2 Stream3）把 `tx` 搬进 SPI 发送寄存器，`dma_rx`（DMA2 Stream4）把接收寄存器搬进 `rx`，两者都是通道 3、字节对齐、单突发、FIFO 关闭、普通模式、优先级高。完成信号只经 `HAL_SPI_TxRxCpltCallback` 到达，回调核对 `spi->Instance == SPI1` 后把 `spi_done` 置 1；`SPI1_IRQHandler` 与两个 DMA 中断入口都在 `main.c`，`HAL_SPI_MspInit` 只负责 DMA 句柄与 NVIC（三个中断优先级都是 2），GPIO 与 SPI 句柄都在 `main.c` 的 `spi_init` 里配置。`spi_done` 是 `volatile uint8_t`，主循环每 10 ms 轮询一次。`print_hex` 直接写 3 字节（两个十六进制字符加换行），不写 NUL 终止符。`tx`/`rx` 是 `main` 的栈数组，`rx` 预置全 0。初始化与传输的 HAL 返回值全部未检查：`HAL_SPI_Init`、`HAL_DMA_Init`、`HAL_SPI_TransmitReceive_DMA` 失败时没有错误分支，`spi_done` 永远不置位，主循环就停在轮询里。片选 PA4 是上拉推挽输出，初始化置高，传输前拉低，`spi_done` 置位后才拉高，等待期间片选一直保持低电平。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，初始置高 |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld`（FLASH 1 MiB / RAM 128 KiB，栈 0x400） |
+| 串口 | 调试输出 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 只使能 USART2 与 GPIOA 时钟，UART 引脚在 `main.c` 的 `uart_init` 中配置。预分频 16 除以 SPI 内核时钟（APB2），本例不配置系统时钟，实际 SCK 随默认时钟走，改分频前先确认 APB2 频率。`CMakeLists.txt` 链接 `stm32f4xx_hal_spi.c` 与 `stm32f4xx_hal_dma.c`。
+
+### 关键参数与调优
+
+- 两个 DMA 流共用通道 3：这是 DMA2 对 SPI1 的固定映射，换流或换通道前先对照数据手册的请求映射表。
+- 普通模式与单突发：4 字节传输用不到循环与突发，改大批量数据时 `NDTR` 由 HAL 按长度设置，无需手工编程。
+- 等待无超时且片选保持低：需要故障可见时给轮询加计数上限，超时后先拉高片选再打印状态。
+- `spi_done` 传输前不复位：本例只传输一次，重复传输时先清 0 再启动 DMA，否则轮询立即通过。
+- 只打印 `rx[0]`：验证全双工时把打印扩到全部 4 字节，`print_hex` 的 3 字节格式不变。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `spi-dma start`，随后打印一行 `rx[0]=0xNN`（回环时为 `DE`），最后打印 `spi-dma done`，之后每 100 ms 空转。传输只发生一次，`rx` 其余 3 字节不输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 程序停在轮询处且片选保持低 | 初始化或传输调用失败，返回值未检查 | 检查 `HAL_SPI_Init` 与 `HAL_SPI_TransmitReceive_DMA` 的返回值 |
+| `rx[0]` 为 `00` | 从机未响应或 MISO 未接 | 检查 PA6 与从机接线，确认片选已拉低 |
+| 收到的数据整体移位 | CPOL/CPHA 与从机模式不一致 | 保持模式 0（低电平、首边沿）并核对从机配置 |
+| 改 DMA 参数后无效果 | 参数写在 `main.c` 而句柄在 MSP 层初始化 | 回到 `HAL_SPI_MspInit` 修改 `dma_tx`/`dma_rx` |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 双流与中断完成链在真实 SPI 链路上的硬件行为。

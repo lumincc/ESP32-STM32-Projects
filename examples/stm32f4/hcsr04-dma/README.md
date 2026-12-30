@@ -1801,3 +1801,45 @@ TIM2 预分频 83 按 84 MHz 算术得到 1 µs 一个计数，周期为 `0xFFFF
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 59400，data 9，bss 1420，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证距离换算与采样节律在真实 HC-SR04 下的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲捕获判边、DMA 存样与报告触发。`HAL_TIM_IC_CaptureCallback` 不看中断标志位，而是读 PA0 的当前电平：高电平记为 `rising_capture`，低电平记为 `falling_capture` 并置 `pulse_done`，判边依赖中断及时响应。`store_sample` 不走 HAL，而是直接编程 DMA1 Stream2 的寄存器：清 `CR` 的使能位，写 `PAR` 为 `duration_us` 的地址、`M0AR` 为 `sample_buffer[sample_index]` 的地址、`NDTR` 为 1，再置使能位，随后立即推进 `sample_index`，不等待传输完成。`duration_us` 是 `main` 循环里的局部变量，函数返回后栈帧可能被复用，单字传输通常来得及，但代码里没有任何完成等待。MSP 里配置的 `dma_sample`（DMA1 Stream2，通道 5，字对齐，循环模式）只挂到 `tim->hdma[TIM_DMA_ID_CC1]`，`HAL_TIM_IC_Start_IT` 只启动中断捕获，定时器的 DMA 请求未在代码里使能，所以存样实际走的是 `store_sample` 的手工编程。`trigger_pulse` 先拉高 PA1 等 10 ms 再拉低，随后才清 `pulse_done`、`rising_capture`、`falling_capture`。`sample_ready` 只在 `sample_index` 回绕到 0 时置位，报告只在 `pulse_done` 且 `falling_capture > rising_capture` 的分支里检查并清零它。`avg_mm` 用 `uint16_t` 截断 `(avg_us * 343U) / 2000U`，`avg_us` 最大约 500000 时乘积约 1.7 亿，不溢出 `uint32_t`；`print_u32` 固定输出 6 位，超过 999999 的值按位取模显示。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 推挽输出，不上拉，高速，初始低电平 |
+| PA0 | HC-SR04 Echo | `GPIO_AF1_TIM2`，推挽，高速，不上拉 |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | HC-SR04 | 超声波测距，触发脉冲 10 ms |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld`（FLASH 1 MiB / RAM 128 KiB，栈 0x400） |
+| 串口 | 调试输出 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA1 时钟，`HAL_TIM_MspInit` 使能 TIM2 时钟并配置 `dma_sample`。`echo_init` 配置 `TIM_CHANNEL_1` 双边沿捕获，`ICPrescaler` 为 DIV1、`ICFilter` 为 0，预分频 83 把 84 MHz 计数时钟降为 1 MHz，捕获值即微秒数。`CMakeLists.txt` 链接 `stm32f4xx_hal_tim.c` 与 `stm32f4xx_hal_tim_ex.c`。
+
+### 关键参数与调优
+
+- 存样不等待 DMA 完成：下一次 `store_sample` 若在上一次单字传输完成前重写 `PAR`/`M0AR`，样本可能写错槽位，需要时先等传输完成标志再推进索引。
+- 判边读电平而非边沿标志：中断延迟超过半个脉冲宽度时上升沿可能被记成下降沿，`pulse_done` 提前置位后本轮按 `falling_capture > rising_capture` 守卫拒绝。
+- 循环模式对 `NDTR = 1` 的单字存样没有作用：每次存样都重新编程寄存器，`DMA_CIRCULAR` 只保留在 MSP 配置里。
+- 超时预算 50 × 10 ms = 500 ms：缩短超时会把远距离回波判为无回波，延长超时会拉长每轮节拍。
+- 平均窗口 8 个样本：窗口越大读数越稳，首次报告越晚，`sample_ready` 的回绕判据随 `SAMPLE_COUNT` 自动跟随。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `hcsr04-dma ready`，前 7 次有效采样无输出，满 8 次后打印 `avg_mm=NNNNNN` 与 `avg_us=NNNNNN`，之后每 8 次有效采样报告一次；无回波的轮次打印 `no echo`。每轮结束 `HAL_Delay(200)`，两次触发间隔至少 200 ms 加等待时间。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 样本偶发写错槽位 | `store_sample` 不等 DMA 完成即推进 `sample_index` | 等待传输完成标志后再推进索引 |
+| 上升沿被记成下降沿 | 捕获回调按当前电平判边，中断延迟过大 | 缩短中断响应路径，或改用边沿标志判别 |
+| 长距离读数变成 `no echo` | `falling_capture > rising_capture` 守卫拒绝回绕后的计数 | 按计数回绕处理差值，或缩短等待窗口 |
+| 首次报告迟迟不出现 | 有效样本未满 8 个 | 统计有效采样次数，超时轮次不计入 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 59400，data 9，bss 1420，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证手工编程 DMA 存样与电平判边在真实 HC-SR04 下的硬件行为。

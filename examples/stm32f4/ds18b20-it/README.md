@@ -1768,3 +1768,44 @@ ROM 搜索把每个位用 `rom[...] |=` 累加进传入的缓冲。`main` 只在
 
 构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证温度解码与轮询节律在真实 1-Wire 总线上的硬件行为。
+
+## 深度文档（Round 76）
+
+### 原理
+
+本页讲 1-Wire 位槽的时序预算与 ROM 搜索的状态。写 0 位槽拉低 10 µs 后保持 60 µs，再释放 10 µs；写 1 位槽拉低 10 µs 后立即释放，再等待 60 µs 与 10 µs，两者总长都是 80 µs。读位槽拉低 10 µs 后释放，等待 20 µs 后切到输入，再等 10 µs 采样，随后恢复输出并等待 50 µs，采样点落在释放后约 30 µs 处。复位把线拉低 500 µs，释放后等 70 µs 再切输入，等 60 µs 采样在场脉冲，采样点在释放后约 130 µs 处。写与读都是低位优先，8 位一字节。`ow_set_input` 与 `ow_set_output` 每次位操作都重新初始化 PA0 的 GPIO 模式，时序由 `ow_delay_us` 的忙等待承担，`us * 42` 的换算假设每个 `__NOP` 循环约 2 个周期、系统时钟 84 MHz，循环自身的开销未计入。ROM 搜索遍历 64 位，`last_discrepancy` 与 `last_family` 是函数内静态量，在一次上电的多次搜索间持续；`ow_search` 只把选中位用 `|=` 累加进 `rom`，`main` 的 `rom` 缓冲只在进入搜索循环前清零一次，第二次及以后的搜索会残留上一轮的 1 位。`read_device_temp` 在复位失败时直接返回，不打印任何提示。`poll_count` 在 TIM2 中断里递增，但全程序没有读它。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据线 | 推挽输出/输入切换，上拉，高速，空闲置高 |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | DS18B20 | 1-Wire，ROM 搜索上限 `OW_MAX_DEVICES` 4 个 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld`（FLASH 1 MiB / RAM 128 KiB，栈 0x400） |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟，`HAL_TIM_Base_MspInit` 使能 TIM2 时钟；PA0 与 UART 引脚在 `main.c` 的 `ow_gpio_init` 与 `uart_init` 中配置。`main.c` 无 `SystemClock_Config`，`ow_delay_us` 的 42 周期/微秒换算需对照实际系统时钟复核。`CMakeLists.txt` 链接 `stm32f4xx_hal_tim.c` 与 `stm32f4xx_hal_tim_ex.c`。
+
+### 关键参数与调优
+
+- 位槽总长 80 µs（写）与约 90 µs（读）是 1-Wire 标准时序的下限附近：`ow_delay_us` 的系数偏小会让位槽整体缩短，先确认系统时钟再调微秒数。
+- ROM 搜索上限 4 个：`device_count` 达到上限就停止搜索，总线上有更多器件时其余器件不报告。
+- `poll_pending` 只保留一个待处理标志：轮询处理耗时超过 1 秒节拍时，中断只会把标志再置 1，不会排队补做。
+- 转换等待 `HAL_Delay(1000)` 对 12 位分辨率留有余量：改分辨率时同步调整等待，12 位最长转换时间 750 ms。
+- `print_u16` 固定输出 5 位零填充：`temp_x10` 的绝对值超过 99999 时按位取模显示，正常温度范围（-550 到 1250）内不会触发。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `ds18b20-it start`，逐个打印 `found rom=XX ...`，再打印 `devices=N`，随后打印 `ds18b20-it polling`，每轮逐器件打印 `dev=00000 rom=...` 与 `temp_x10=NNNNN`（负值带 `-`）。无器件时打印 `no device` 后仍进入轮询。某次复位失败的器件当轮不输出任何行。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 第二台起的 ROM 与标签不符 | `rom` 缓冲只做 `|=` 累加且未在每轮搜索前清零 | 每轮搜索前把 `rom` 清零再调用 `ow_search` |
+| 读不到器件或时序错误 | 位槽延时按 84 MHz 估算，实际时钟不同 | 按实际主频复核 `ow_delay_us` 的 42 倍系数 |
+| 某轮某个器件整行缺失 | `read_device_temp` 复位失败时静默返回 | 在复位失败分支加提示打印，或检查总线接线 |
+| 温度恒为 `8500` 量级 | 转换等待不足，读到未转换的寄存器初值 | 保持 `HAL_Delay(1000)` 或按分辨率确认等待时长 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 76，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证位槽时序预算与 ROM 搜索状态在真实 1-Wire 总线上的硬件行为。
