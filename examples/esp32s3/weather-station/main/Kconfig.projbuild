@@ -1,0 +1,130 @@
+menu "Weather Station Configuration"
+
+    config WEATHER_I2C_PORT
+        int "I2C port"
+        range 0 1
+        default 0
+        help
+            I2C port used by the BME280.
+
+    config WEATHER_I2C_SDA_GPIO
+        int "I2C SDA GPIO"
+        range 0 48
+        default 8
+        help
+            GPIO number for the I2C data line.
+
+    config WEATHER_I2C_SCL_GPIO
+        int "I2C SCL GPIO"
+        range 0 48
+        default 9
+        help
+            GPIO number for the I2C clock line.
+
+    config WEATHER_I2C_FREQUENCY_HZ
+        int "I2C frequency in Hz"
+        range 10000 400000
+        default 100000
+        help
+            I2C bus clock frequency for the BME280.
+
+    config WEATHER_BME280_ADDR
+        hex "BME280 7-bit I2C address"
+        range 0x76 0x77
+        default 0x76
+        help
+            BME280 7-bit address. Use 0x76 (SDO low) or 0x77 (SDO high).
+
+    config WEATHER_SPI_SCLK_GPIO
+        int "SPI SCLK GPIO"
+        range 0 48
+        default 12
+        help
+            GPIO number for the SPI clock line to the ST7735.
+
+    config WEATHER_SPI_MOSI_GPIO
+        int "SPI MOSI GPIO"
+        range 0 48
+        default 11
+        help
+            GPIO number for the SPI data out line to the ST7735.
+
+    config WEATHER_SPI_MISO_GPIO
+        int "SPI MISO GPIO"
+        range -1 48
+        default -1
+        help
+            GPIO number for the SPI data in line. -1 disables MISO; the
+            ST7735 is write-only here.
+
+    config WEATHER_DISPLAY_CS_GPIO
+        int "ST7735 CS GPIO"
+        range 0 48
+        default 5
+        help
+            GPIO number for the ST7735 chip select line.
+
+    config WEATHER_DISPLAY_DC_GPIO
+        int "ST7735 DC GPIO"
+        range 0 48
+        default 16
+        help
+            GPIO selecting command/data on the ST7735.
+
+    config WEATHER_DISPLAY_RST_GPIO
+        int "ST7735 reset GPIO"
+        range 0 48
+        default 17
+        help
+            GPIO driving the ST7735 reset pin.
+
+    config WEATHER_DISPLAY_BL_GPIO
+        int "ST7735 backlight GPIO"
+        range 0 48
+        default 4
+        help
+            GPIO driving the display backlight, active high.
+
+    config WEATHER_SPI_CLOCK_HZ
+        int "SPI clock in Hz"
+        range 100000 20000000
+        default 20000000
+        help
+            SPI bus clock frequency for the ST7735.
+
+    config WEATHER_DISPLAY_WIDTH
+        int "ST7735 width in pixels"
+        range 64 256
+        default 128
+        help
+            Visible width of the ST7735 panel in portrait orientation.
+
+    config WEATHER_DISPLAY_HEIGHT
+        int "ST7735 height in pixels"
+        range 64 320
+        default 160
+        help
+            Visible height of the ST7735 panel in portrait orientation.
+
+    config WEATHER_DISPLAY_GAP_X
+        int "ST7735 column address offset"
+        range 0 16
+        default 0
+        help
+            Column address offset added to the visible window.
+
+    config WEATHER_DISPLAY_GAP_Y
+        int "ST7735 row address offset"
+        range 0 16
+        default 0
+        help
+            Row address offset added to the visible window.
+
+    config WEATHER_SAMPLE_INTERVAL_MS
+        int "Sample interval in ms"
+        range 500 10000
+        default 2000
+        help
+            Delay between BME280 samples.
+
+endmenu

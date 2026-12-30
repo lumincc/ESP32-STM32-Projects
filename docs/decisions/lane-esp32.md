@@ -3183,3 +3183,47 @@ Evidence. Build exit 0 with 0 warnings; `csi-pose-rx.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 139. Round 64 new instance weather-station
+
+New instance `examples/esp32s3/weather-station` (BME280 I2C +
+ST7735 SPI display subset): I2C port 0, SDA GPIO 8, SCL GPIO 9,
+100000 Hz; SPI2_HOST SCLK GPIO 12, MOSI GPIO 11, MISO disabled;
+ST7735 CS GPIO 5, DC GPIO 16, RST GPIO 17, BL GPIO 4 active high,
+128x160 portrait, 20 MHz, gap X/Y 0; BME280 address 0x76
+(configurable 0x76/0x77); sample interval 2000 ms. BME280 init
+checks chip id 0x60, parses calibration registers 0x88-0xA1 and
+0xE1-0xE7 into `bme280_calib_t`, sets ctrl_hum 0x01 and config
+0xA0; each sample writes ctrl_meas 0x25 (forced, x1/x1/x1),
+polls status 0xF3 (500 ms timeout), reads 8 bytes from 0xF7 and
+applies Bosch datasheet t_fine compensation into
+`weather_sample_t` (temp_c, humidity_pct, pressure_hpa, valid,
+seq). Read failures log a warning and draw ERR rows; init
+failures abort. Display uses an original 5x7 font and a 128x2
+byte line buffer. Serial report per sample, e.g.
+`seq=%lu temp=%.2f C humidity=%.2f %% pressure=%.2f hPa
+valid=%d`. No OTA, no telemetry, no Wi-Fi, no NVS. Upstream
+eMujakic/esp32-weather-station verified by the parent with
+`gh api`: MIT, pushed 2026-12-29, README empty; pins derived
+from its Kconfig only, implementation is an independent rewrite.
+Implementation delegated to a `pstack:poteto-agent` subagent
+under the Feature playbook (feature model qwen4-35b-a3b-ninfer
+xhigh); parent reviewed the diff (compensation formulas checked
+against the datasheet, GPIO Kconfig ranges widened 0-21 to 0-48,
+README invert wording corrected to match the 0x21 init), ran
+deslop (no slop found beyond those two fixes), and rebuilt
+independently. Build: `source ~/esp/esp-idf/export.sh &&
+idf.py fullclean && idf.py build` in
+`examples/esp32s3/weather-station` succeeded with 0
+`warning:` occurrences on ESP-IDF v5.5.6; `weather-station.bin`
+is 0x39ff0 bytes (237552). README follows
+`docs/project-context/doc-standard.md` (seven sections, relative
+build paths, no absolute lane paths). Generated `build/` and
+`sdkconfig` were removed before committing. No hardware was
+flashed or observed, so hardware behaviour stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `weather-station.bin`
+0x39ff0 bytes (237552). No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
