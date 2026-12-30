@@ -2473,3 +2473,65 @@ Evidence. 未运行：本机无 Round 66 目标硬件
 实例固件；新脚本仅用合成文件。真实电表串口帧解码
 与 OBIS 输出未实测。
 Verdict. INCONCLUSIVE
+
+## Round 67 — Saturn NetLink 拨号 / 应答串口校验脚本
+
+分支 `lumin/lane-tools-r67`（从 `origin/main` `aced7e3` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，以现有 `netlink-check.py` /
+`ppp-dial-check.py` / `elv1-sml-check.py` 的报告语义命名
+数据形状 `(dial, state, ppp)` 后直接实现，单文件无
+fan-out，故无 subagent（`architect` / `interrogate` 同样
+不适用）；父 chat 独立复跑全部 fixture；提交前走 deslop
+（脚本内无多余注释，行为未改）。本轮只新增串口解析脚本，
+未烧录、未对板子做写操作。
+
+### 234. 上游候选核查与拨号 / 应答核心子集脚本
+
+Evidence. `gh api repos/willll/ESP-SaturnModem-bridge` 确认
+license MIT、pushed_at 2026-12-30T02:27:27Z、顶层含
+`main/`、`tools/`、`docs/`、`test/`。lane-tools 只做
+独立重写的串口解析脚本，不复制上游代码。新增
+`tools/saturn-netlink-check.py`（默认 dry-run；判定
+`SATURN-NETLINK` 行的拨号字符串（`ATDT` / `ATDP` 加号码
+或裸号码，至少 3 位数字，仅数字与 `, - . ( ) * # ;`
+分隔符）、拨号 / 应答状态（idle / dialing / answering /
+connected / disconnected / error）与 PPP 协商阶段
+（idle / negotiating / lcp / authentication / ipcp /
+established / failed），支持 `dial=`（或 `dial_string=`）/
+`state=`/`ppp=`（或 `stage=` / `negotiation=`）形式与
+位置形式 `SATURN-NETLINK ATDT0912345678 dialing
+negotiating`；PASS 要求至少一条合法报告且至少一条
+connected + established）。`python3 -m py_compile` 通过；
+dry-run `exit:0`（无参数 / `--file` / `--port` 均然）；
+合成日志 labeled PASS、拨号序列 PASS、位置形式
+`ATDT123,4567 connected established` PASS、裸号码
+`stage=` PASS、`dial_string=` / `negotiation=` 别名 PASS
+（exit 0）；坏拨号字符串（`ATDTabc`）、空 `ATDT`、两位
+号码、错误状态 `ringing`、未知 PPP 阶段 `weird`、
+connected 但仍 negotiating、缺 `ppp` 字段、无 token、
+空文件均 FAIL（exit 1）；缺失文件、非 UTF-8 文件、无
+`--port`/`--file`、`--baud -1`、不存在端口 ERROR
+（exit 2）。`tools/README.md` 已补索引行与小节。
+Verdict. VERIFIED
+
+### 235. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+105 个 Python 脚本 dry-run：裸 `--dry-run` 仅
+`serial-echo-check.py` 失败（既有设计需 `--port`），以
+`--port /dev/ttyUSB0 --dry-run` 复核 `exit:0`，有效
+`fail=0`。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh`（`--port
+/dev/ttyUSB0`）/ `stm32-flash.sh`（`--elf
+build/firmware.elf`）/ `i2c-probe.sh --bus 0` /
+`wifi-scan.sh --iface wlo1` 均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 236. Round 67 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 67 目标硬件
+（`saturn-netlink` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实拨号 / 应答状态机
+与 PPP 协商输出未实测。
+Verdict. INCONCLUSIVE
