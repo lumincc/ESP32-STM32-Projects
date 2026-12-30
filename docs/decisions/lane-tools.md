@@ -3118,3 +3118,79 @@ Evidence. 未运行：本机无 Round 75 目标硬件
 实例固件；新脚本仅用合成文件。真实串口滚动平均报
 告、滑动窗口内样本计数与 OBIS 值均值未实测。
 Verdict. INCONCLUSIVE
+
+## Round 76 — SML telegram 峰值串口校验脚本
+
+分支 `lumin/lane-tools-r76`（从 `origin/main` `7ec207f` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，命名数据形状 `("peak", peak, timestamp,
+obis)`（peak 为有限数值且不小于 0、timestamp 为有限数值且落在
+`[0, 9223372036854775807]`、obis 为 SML 六组码或 3..6 组点分码）
+后直接实现。Throughput checkpoint：Blocking first steps 为读
+playbook 与既有 `elv1-avg-check.py` / `elv1-log-check.py` /
+`elv1-stats-check.py` 并确认 `origin/main` 尚无
+`elv1-peak-check.py` 与 `examples/esp32s3/elv1-peak`；Independent
+workstreams 为 n/a（单文件脚本 + README + 决策记录串行）；Shared
+mutable state 为 n/a（只改独占路径，无共享写入）；Smallest safe
+decomposition 为单 owner 直接实现，单文件无 fan-out，故无
+subagent（父 chat 独立复跑全部 fixture）；提交前走 deslop（脚本
+仅模块 docstring，无多余注释，行为未改）。本轮只新增串口解析
+脚本，未烧录、未对板子做写操作。
+
+### 261. 峰值校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，`gh api
+repos/lumincc/ESP32-STM32-Projects` 返回 license `MIT`、
+pushed_at `2026-12-30T06:20:52Z`，`origin/main` `7ec207f` 尚无
+`examples/esp32s3/elv1-peak` 实例，字段定义取自 brief（峰值、
+时间戳、OBIS），独立重写，不复制任何外部代码。新增
+`tools/elv1-peak-check.py`（默认 dry-run；判定 `ELV1-PEAK` /
+`PEAK` 行：标注报告要求峰值（`peak=` / `peak_value=` /
+`value=`）、峰值发生时间戳（`timestamp=` / `ts=` / `time=` /
+`uptime=` / `elapsed=` / `timestamp_us=` / `timestamp_ms=`）
+与 OBIS（`obis=` / `code=`），或裸字段形式（`peak 400 timestamp
+1700000000 obis 1.8.0`）；peak 须为有限数值且不小于 0，timestamp
+须为有限数值且落在 `[0, 9223372036854775807]`（支持 `us` / `ms`
+/ `s` 后缀剥离），OBIS 须为 SML 六组形式 `a-b:c.d.e*f`（各组
+0..255）或 3..6 组点分形式）。负峰值、时间戳越界（负数或大于
+9223372036854775807）、坏 OBIS（`999.8.0`、仅 2 组 `1.8`）、坏
+数值或缺字段均使整轮 FAIL，PASS 要求至少一条合法报告且无无效
+候选行。首版裸字段 fixture 发现锚点 `PEAK` 吞掉首字段标签
+（`peak 0 ...` 被判缺 peak），改为锚点起算 rest 后复测通过。
+`python3 -m py_compile` 通过；dry-run（无参数 / `--file` /
+`--port`）均 `exit:0`；合成 PASS（4 条：标注形式 OBIS `1.8.0`、
+别名 `peak_value=`/`ts=`/`code=` 与 SML 六组码
+`1-0:16.7.0*255`、裸字段形式 peak=0 / timestamp=0、别名
+`timestamp_us=` 与带单位 OBIS `1.8.1(W)`，报告 peaks
+400.0/1234.5/0.0/42.0、timestamps
+1700000000.0/987654321.0/0.0/1000000.0）`exit:0`；负峰值 -1、
+坏 OBIS `999.8.0` 与 `1.8`、负时间戳 -1、超限时间戳
+9223372036854775808、时间戳 `abc`、峰值 `abc`、峰值 `inf`、
+缺字段（obis / timestamp）、一条合法 + 一条负峰值混合、空文件、
+无 token 均 FAIL（exit 1）；缺失文件、非 UTF-8 文件、无
+`--port`/`--file`、`--baud 0`、`--duration 0`、不存在端口、未知
+参数 ERROR（exit 2）。脚本 8224 字节。`tools/README.md` 已补索引
+行与小节。
+Verdict. VERIFIED
+
+### 262. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过
+（输出 `PY-COMPILE-ALL-OK`）。全部 114 个 Python 脚本
+dry-run：`serial-echo-check.py` 以
+`--port /dev/ttyUSB0 --dry-run` 复核 `exit:0`，其余裸
+`--dry-run` 均 `exit:0`，汇总 `python total=114 fail=0`。
+5 个 `.sh` 脚本同样需参数：`esp32-flash.sh` /
+`esp32-monitor.sh`（`--port /dev/ttyUSB0`）/
+`stm32-flash.sh`（`--elf build/firmware.elf`）/
+`i2c-probe.sh --bus 0` / `wifi-scan.sh --iface wlo1`
+均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 263. Round 76 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 76 目标硬件
+（`elv1-peak` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实串口峰值报告、峰值
+OBIS 值与峰值发生时间戳未实测。
+Verdict. INCONCLUSIVE
