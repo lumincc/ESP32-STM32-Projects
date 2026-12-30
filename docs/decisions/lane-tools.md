@@ -2725,3 +2725,78 @@ Evidence. 未运行：本机无 Round 70 目标硬件
 实例固件；新脚本仅用合成文件。真实串口帧的 CRC
 计算、ok/fail 计数与周期报告未实测。
 Verdict. INCONCLUSIVE
+
+## Round 71 — SML 帧边界串口校验脚本
+
+分支 `lumin/lane-tools-r71`（从 `origin/main` `2d5f91a`
+切出）。本轮按 poteto-mode Feature playbook 执行：先 Read
+SKILL.md 与 `playbooks/feature.md`，命名数据形状
+`("report", length)` 与 `("hex", frame_length,
+payload_length)`（hex 帧长含两端 5 字节标记，载荷长为
+标记之间的字节数）后直接实现。Throughput checkpoint：
+Blocking first steps 为读 playbook 与既有
+`elv1-crc-check.py` / `elv1-sml-check.py` 并确认
+`origin/main` 尚无 `elv1-frame` 实例；Independent
+workstreams 为 n/a（单文件脚本 + README + 决策记录串行）；
+Shared mutable state 为 n/a（只改独占路径，无共享写入）；
+Smallest safe decomposition 为单 owner 直接实现，单文件
+无 fan-out，故无 subagent（父 chat 独立复跑全部
+fixture）；提交前走 deslop（脚本内无多余注释，行为未改）。
+本轮只新增串口解析脚本，未烧录、未对板子做写操作。
+
+### 246. 帧边界校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，
+`origin/main` `2d5f91a` 尚无 `examples/esp32s3/elv1-frame`
+实例，标记定义取自 brief（起始 `1B 1B 1B 1B 01`、
+结束 `1B 1B 1B 1B 1A`）与仓库内 `elv1-sml` 的
+`1B` 起始序列惯例，独立重写，不复制任何外部代码。新增
+`tools/elv1-frame-check.py`（默认 dry-run；判定
+`ELV1-FRAME` / `FRAME` 行两种形式：标注报告要求起始
+标记（`start=` / `start_marker=` / `frame_start=`）、
+结束标记（`end=` / `end_marker=` / `frame_end=`）与帧长
+（`length=` / `len=` / `frame_length=` / `size=`），或裸
+状态词形式（`start ok end ok length 42`）；标记值可用
+ok/pass/valid/true/yes/found/present，或完整十六进制
+序列（忽略 `0x`、`:`, `-`、`_` 分隔符），可选
+`result=` 须为 ok 类；十六进制转储形式（空格分隔或
+连续字节，可带 `data=` 前缀）定位第一个起始标记与其后
+第一个结束标记，帧长为两标记间含标记的字节数，且两
+标记之间至少有一字节）。缺起始标记、缺结束标记、标记
+不符、帧长 0、坏长度、坏十六进制或缺字段均使整轮
+FAIL，PASS 要求至少一条合法报告且无无效候选行。
+`python3 -m py_compile` 通过；dry-run（无参数 /
+`--file` / `--port`）均 `exit:0`；合成 PASS（7 条：标注
+ok 词、十六进制标记与 `len=0x2A`、别名形式、裸状态词、
+空格分隔 hex、连续 `data=` hex、含前导字节的 hex，
+报告 lengths 11/13/17/25/42）`exit:0`；缺起始标记、
+缺结束标记、帧长 0、坏起始标记 `...02`、坏结束标记
+`...1B`、hex 缺起始 / 缺结束 / 标记相邻（长度 0）、坏
+十六进制 `ZZ`、长度 `abc`、长度 `-1`、`result=fail`、
+一条合法 + 一条帧长 0 混合、空文件、无 token 均 FAIL
+（exit 1）；缺失文件、非 UTF-8 文件、无
+`--port`/`--file`、`--baud 0`、不存在端口、未知参数
+ERROR（exit 2）。脚本 10801 字节。`tools/README.md`
+已补索引行与小节。
+Verdict. VERIFIED
+
+### 247. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+109 个 Python 脚本 dry-run：裸 `--dry-run` 仅
+`serial-echo-check.py` 失败（既有设计需 `--port`，与
+`origin/main` 无差异），以 `--port /dev/ttyUSB0 --dry-run`
+复核 `exit:0`，有效 `fail=0`。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh`（`--port
+/dev/ttyUSB0`）/ `stm32-flash.sh`（`--elf
+build/firmware.elf`）/ `i2c-probe.sh --bus 0` /
+`wifi-scan.sh --iface wlo1` 均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 248. Round 71 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 71 目标硬件
+（`elv1-frame` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实串口帧边界检测、
+帧长报告与周期报告未实测。
+Verdict. INCONCLUSIVE
