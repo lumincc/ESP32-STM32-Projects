@@ -116,6 +116,7 @@
 | `csi-pose-rx-check.py` | Python 3 + pyserial（解析单板 RX CSI 采集报告：帧大小、子载波数、采样率与串口波特率） |
 | `weather-station-check.py` | Python 3 + pyserial（解析 weather-station 串口日志：BME280 温湿度压与 ST7735 显示状态） |
 | `mtcnn-core-check.py` | Python 3 + pyserial（解析 MTCNN 级联核心报告：阶段、帧宽高、候选数与候选框坐标） |
+| `elv1-sml-check.py` | Python 3 + pyserial（校验 SML 帧：起始/结束序列、CRC16 重算与 OBIS 六组码） |
 
 ## esp32-flash.sh
 
@@ -1490,6 +1491,28 @@ pnet / rnet / onnet）、帧宽与帧高（均须为正整数）、候选
 负候选数、框越界、未知阶段或框数与候选数不一致不
 计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
 文件错误。
+
+## elv1-sml-check.py
+
+```sh
+python3 tools/elv1-sml-check.py --file sml-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-sml-check.py --file sml-log.txt
+python3 tools/elv1-sml-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 66 的 `elv1-sml` 验证用：解析 `SML` / `ELV1-SML`
+行，要求帧起始序列（四个 `1B`）、帧结束序列、CRC16
+结果 ok 与合法 OBIS（SML 六组 `a-b:c.d.e*f`，每组
+0..255，或 4..6 组点分形式），支持 `start=`/`end=`/
+`crc=`（或 `crc16=`）/`obis=` 形式与裸状态词形式
+（`start ok end ok crc ok`）；也接受十六进制帧转储
+（空格分隔或连续），此时重算 CRC-16/CCITT
+（多项式 `0x1021`、初值 `0x0000`，覆盖起始序列至
+`0x0A`）并核对长度字段、传输除数 `01 01`、起始字节
+`0x76` 与结束字节 `0x0A`。坏 CRC、截断帧（缺结束
+序列或长度不符）或畸形 OBIS 不计入。退出码：`0` 有
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非
+UTF-8 文件与无效波特率）。
 
 ## 边界
 

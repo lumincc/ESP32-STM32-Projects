@@ -2420,3 +2420,56 @@ Evidence. 未运行：本机无 Round 65 目标硬件
 实例固件；新脚本仅用合成文件。真实 P-Net 候选框与
 回归阶段输出未实测。
 Verdict. INCONCLUSIVE
+
+## Round 66 — SML 帧串口校验脚本
+
+分支 `lumin/lane-tools-r66`（从 `origin/main` `3b8e7cc` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，以现有 `examples/esp32s3/elv1-decode`
+固件的帧语义（四 `0x1B` 起始/结束序列、长度字段、传输除数
+`01 01`、起始字节 `0x76`、结束字节 `0x0A`、CRC-16/CCITT
+多项式 `0x1021` 初值 `0x0000` 覆盖起始序列至 `0x0A`、六组
+OBIS）命名数据形状 `(obis, kind)` 后直接实现，单文件无
+fan-out，故无 subagent；父 chat 独立复跑全部 fixture；
+提交前走 deslop。本轮只新增串口解析脚本，未烧录、未对
+板子做写操作。
+
+### 231. SML 帧校验脚本
+
+Evidence. 新增 `tools/elv1-sml-check.py`（默认 dry-run；
+判定 `SML` / `ELV1-SML` 行：报告形式要求帧起始/结束
+状态与 CRC16 ok 及合法 OBIS（六组 `a-b:c.d.e*f` 每组
+0..255，或 4..6 组点分形式），支持 `start=`/`end=`/
+`crc=`/`obis=` 与裸状态词形式；十六进制帧转储形式
+重算 CRC-16 并核对长度字段、传输除数、起始/结束
+字节与双 `1B` 序列）。`python3 -m py_compile` 通过；
+CRC 实现对已知向量 `123456789` 得 `0x31c3`（初值
+`0x0000` 的 CRC-16/CCITT）；dry-run `exit:0`；合成
+PASS（labeled、裸状态词、空格分隔 hex、连续 hex，
+共 3 条）`exit:0`；坏 CRC（报告与 hex）、截断帧
+（缺结束序列、缺结束状态）、坏长度、坏 OBIS
+（缺 `*f`、组值 256、三组点分）均 FAIL（`exit:1`）；
+缺失文件、非 UTF-8 文件、无 `--port`/`--file`、
+`--baud -1` / `0`、不存在端口 ERROR（`exit:2`）。
+`tools/README.md` 已补索引行与小节。
+Verdict. VERIFIED
+
+### 232. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+104 个 Python 脚本 dry-run：`fail=0`（`serial-echo-check.py`
+需 `--port`（既有设计）以 `--port /dev/ttyUSB0 --dry-run`
+复核仍 `exit:0`）。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh` /
+`stm32-flash.sh`（`--elf build/firmware.elf`）/
+`i2c-probe.sh --bus 0` / `wifi-scan.sh --iface wlo1`
+均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 233. Round 66 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 66 目标硬件
+（`elv1-sml` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实电表串口帧解码
+与 OBIS 输出未实测。
+Verdict. INCONCLUSIVE
