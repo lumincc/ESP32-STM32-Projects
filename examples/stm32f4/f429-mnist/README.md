@@ -477,3 +477,76 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 
 构建 VERIFIED（Round 57）。
 硬件行为 INCONCLUSIVE：未烧录、未验证全部通道共用 `0x40000000` 与 `0` 的量化参数下卷积输出的硬件行为、`conv_scratch[32]` 容量在当前核尺寸下的硬件行为、以及 `blank` 均匀 `-128` 输入的硬件行为。
+
+## 深度文档（Round 66）
+
+### 原理
+
+本页讲合成权重的取值范围、整数打印的极值
+处理与两张测试图的生成方式。`init_weights` 用
+同一条 xorshift32 状态流（种子 `0x12345678U`）
+依次填充四组数组，共抽取 `36 + 4 + 6760 + 10 =
+6810` 个随机数：`conv_weights` 取 `rng % 17 - 8`
+（`-8` 至 `8`），`conv_biases` 取 `rng % 33 - 16`
+（`-16` 至 `16`），`dense_weights` 取 `rng % 9 - 4`
+（`-4` 至 `4`），`dense_biases` 取 `rng % 65 - 32`
+（`-32` 至 `32`）。这些是演示权重，预测结果
+只反映固定种子与固定填充顺序下的确定性输出。
+
+`make_digit_five` 用五个 `fill_rect` 段拼出
+28x28 的粗体数字 `5`，段内像素写 `255U`；
+`make_blank` 全清零。两图进入 `run_inference`
+后都先逐像素减 128，`blank` 因此是均匀的
+`-128` 字段。`print_int` 处理负数时用
+`-(value + 1) + 1U` 的写法绕开 `INT32_MIN` 的
+取反溢出；`report` 用同一套严格大于 argmax，
+`confidence` 为最高分减第二名。计时只围住
+`run_inference`，主循环每秒各跑一次 `5` 与
+`blank`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本实例只发送，接收端未使用 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 时钟 | 系统时钟 | 无 `SystemClock_Config`，`HAL_Init` 默认时钟 |
+
+### 关键参数与调优
+
+- 权重范围由 `rng % N - offset` 决定：卷积
+  权重 `±8`、密集权重 `±4`，偏置范围各不相同；
+  改动任一模数都会改变全部后续抽取与预测。
+- 池化是 2x2 不重叠最大值，`POOL_W = 13`、
+  `POOL_H = 13`，输出 `13 * 13 * 4 = 676` 个
+  值；改动池化尺寸时 `DENSE_IN` 随之变化，
+  `dense_weights` 与 `dense_biases` 的长度
+  必须同步。
+- 卷积参数固定为步长 1、填充 0、膨胀 1，
+  激活钳位 `0` 至 `127`，四通道共用乘数
+  `0x40000000`、移位 `0`；换真实训练权重时
+  量化参数与偏置必须按训练结果重算。
+- `latency_ms` 分辨率为 1 ms；卷积、池化与
+  密集层都在计时范围内，打印不在。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start` 后每秒打印两行，
+`pattern=5 predicted=<0..9> confidence=<整数>
+latency_ms=<整数毫秒>` 与
+`pattern=blank predicted=<0..9> confidence=<整数>
+latency_ms=<整数毫秒>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两图预测相同或恒为同一数字 | 合成权重未训练，预测只反映种子 | 以确定性输出为准，不作为识别准确率证据 |
+| `confidence` 为 0 | 最高分与第二名并列 | 严格大于比较保留先出现者，知晓并列时置信度为 0 |
+| `latency_ms` 恒为 0 | 卷积与密集层耗时小于 1 ms | 以 1 ms 分辨率理解该值，改动核尺寸后重新采样 |
+| 串口无输出 | PA2 未接串口适配器 TX 或波特率不符 | 确认 115200 8N1 与共地，检查 `HAL_UART_MspInit` 的 AF7 配置 |
+| 改动 `CONV_CHANNELS` 后链接或运行异常 | `conv_output`、`pooled`、`DENSE_IN` 与权重长度联动 | 同步改动全部派生尺寸后再构建 |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证合成权重范围下卷积与密集层输出的硬件行为、`print_int` 极值路径的串口打印、以及 `blank` 均匀 `-128` 输入的硬件行为。
