@@ -892,3 +892,42 @@ dense_weights[o * DENSE_IN + k]`，
 
 构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证池化平铺与报告时序在真实 CMSIS-NN 卷积下的硬件行为。
+
+## 深度文档（Round 72）
+
+### 原理
+
+本页讲数字 5 的矩形几何、输入偏移的不对称与激活钳位。`make_digit_five` 先 `memset` 清零 784 个像素，再用 `fill_rect` 画 5 个矩形，循环条件是 `y <= y1`、`x <= x1`，两端都包含。5 个矩形的像素数依次为 3×20 = 60、11×3 = 33、3×20 = 60、11×3 = 33、3×20 = 60，合计 246；相邻矩形在拐角重叠，27 个像素被写两次，写入值都是 255，重写不改变结果，实际点亮的并集为 219 个像素。`run_inference` 把像素转成 `int8_t` 时做 `(int32_t)img[i] - 128`：255 映射为 127，0 映射为 -128，输入范围 -128 至 127 不对称，空白图的全部像素都是 -128。卷积激活钳位为 `min = 0`、`max = 127`，负的累加结果被钳到 0，所以 `conv_output` 恒在 [0, 127] 内，2×2 最大池化的结果也恒非负，密集层输入全部非负。4 个通道的量化参数取同样的 `multipliers[i] = 0x40000000`、`shifts[i] = 0`，名为逐通道，取值却统一。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 器件 | STM32F429 | `STM32F429xx`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB（`stm32f429.ld`） |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。`img` 是 `main` 的栈上 `uint8_t[784]`，每轮重新生成；`conv_input`、`conv_output`、`pooled` 是文件作用域静态量。链接只含 `arm_convolve_s8` 与 `arm_nn_mat_mult_kernel_s8_s16` 两个 CMSIS-NN 源文件，池化与密集层为手写 C。
+
+### 关键参数与调优
+
+- `fill_rect` 的上下界都包含：改矩形坐标时像素数按 `(y1 - y0 + 1) * (x1 - x0 + 1)` 计算，画错一格并集就不再是 219。
+- 输入偏移 -128 使 0 像素落到 `int8_t` 最小值：改偏移会同时改变卷积累加与激活钳位的命中率。
+- 激活 `min = 0` 决定池化输入恒非负：放开下限后池化种子与最大值比较需重新核对负值路径。
+- 4 个通道的量化乘子与移位完全相同：要逐通道调量化需先按通道分别标定，不能共用一组参数。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-mnist start`，随后每轮打印 `pattern=5 predicted=N confidence=C latency_ms=M` 与 `pattern=blank predicted=N confidence=C latency_ms=M`，间隔约 1 秒。数字 5 的预测由 219 个点亮像素决定，空白图每轮预测相同。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 数字 5 的形状错位一格 | `fill_rect` 上下界包含性被改动 | 按 `y <= y1`、`x <= x1` 复核 5 个矩形的坐标 |
+| 池化结果出现负值 | 激活 `min` 被改成负数 | 恢复 `activation.min = 0`，再核对池化输入范围 |
+| 改量化后预测整体漂移 | 4 个通道的乘子被设成不同值 | 对照 `multipliers` 与 `shifts` 的统一取值复核 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证数字 5 矩形几何与激活钳位在真实 CMSIS-NN 卷积下的硬件行为。

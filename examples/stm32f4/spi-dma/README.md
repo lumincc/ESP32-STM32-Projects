@@ -1558,3 +1558,44 @@ SPI 模式 0（`CLKPolarity` 低、`CLKPhase` 第一沿），预分频 16，8 �
 
 构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证回环自测与软件片选时序在真实 SPI 链路上的硬件行为。
+
+## 深度文档（Round 72）
+
+### 原理
+
+本页讲一次性传输的生命周期与 SCK 时钟推导。`main` 在启动后只做一次传输：拉低 PA4，调用 `HAL_SPI_TransmitReceive_DMA` 发 4 字节并同时接收 4 字节，轮询 `spi_done` 后拉高 PA4，打印 `rx[0]`，随后进入 `HAL_Delay(100)` 的空闲循环，永不再次传输。`spi_done` 初值 0，只在 `HAL_SPI_TxRxCpltCallback` 里置 1，代码里没有清零它的地方，所以若直接追加第二次传输，`while (!spi_done)` 会立刻退出，片选在传输开始前就被拉高。`HAL_SPI_TransmitReceive_DMA` 的返回值未检查，`HAL_SPI_ErrorCallback` 未实现，传输出错时 `spi_done` 不置位，主循环会一直轮询。SCK 频率由预分频决定：`BaudRatePrescaler` 为 16，复位默认 APB2 时钟 16 MHz（HSI，预分频 1）除以 16 得 1 MHz，时钟周期 1 µs，4 字节共 32 个时钟约 32 µs。`main.c` 没有 `SystemClock_Config`，一旦改动系统时钟，SCK 随 APB2 时钟同比例变化。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，高速；初始高电平 |
+| DMA | 发送 / 接收 | DMA2 Stream3 / Stream4，通道 3，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+
+SPI 模式 0（`CLKPolarity` 低、`CLKPhase` 第一沿），预分频 16，8 位，MSB 先行，`NSS` 软件控制，CRC 关闭。`HAL_SPI_MspInit` 使能 SPI1 与 DMA2 时钟，NVIC 优先级均为 2、子优先级 0：`DMA2_Stream3_IRQn`、`DMA2_Stream4_IRQn`、`SPI1_IRQn`。`tx` 与 `rx` 是 `main` 的栈上数组，`tx` 固定为 `0xDE`、`0xAD`、`0xBE`、`0xEF`。
+
+### 关键参数与调优
+
+- 传输只执行一次且 `spi_done` 不复位：要做周期传输需在每次传输前清零 `spi_done`，并重新拉低片选。
+- `HAL_SPI_TransmitReceive_DMA` 返回值未检查：生产实现需检查返回值并实现错误回调，否则出错时主循环永久等待。
+- SCK 1 MHz 是复位默认时钟下的推导值：改系统时钟后先按 APB2 实际频率除以预分频复核 SCK 上限。
+- 发送与接收共用通道 3、两个流的 NVIC 优先级相同：调优先级时先确认两个流与 SPI1 中断的相对顺序。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0xXX` 一行，再打印 `spi-dma done`，之后进入 100 ms 空闲循环，串口不再有新输出。传输只在启动后发生一次。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 追加第二次传输后片选立即拉高 | `spi_done` 未清零，等待循环直接退出 | 每次传输前把 `spi_done` 置 0 |
+| 传输出错后串口停在 `spi-dma start` | 无错误回调，`spi_done` 永久为 0 | 实现 `HAL_SPI_ErrorCallback` 并检查传输返回值 |
+| 改时钟后从设备收不到数据 | SCK 随 APB2 变化超出从设备上限 | 按实际 APB2 频率复核预分频 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证一次性传输生命周期与 SCK 推导在真实 SPI 链路上的硬件行为。

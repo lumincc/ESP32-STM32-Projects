@@ -1553,3 +1553,41 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 71，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证轮询粒度与无 UART 中断处理函数在真实串口下的硬件行为。
+
+## 深度文档（Round 72）
+
+### 原理
+
+本页讲主机操作规程与单次事务的时序。`main` 只做一笔事务：先用 DMA 发送横幅 `usart-dma ready\n`，等 `tx_done`，再用阻塞发送打印 `rx arm`，然后以 `sizeof(rx_buffer)` 即 16 字节武装 `HAL_UART_Receive_DMA`，等 `rx_done` 后打印 `rx[0]` 与 `rx[1]`，进入 `HAL_Delay(100)` 空闲循环。主机必须在看到 `rx arm` 后发送恰好 16 字节：`rx_done` 只在 DMA 搬满 16 字节后由回调置位，发少于 16 字节时主循环在 `while (!rx_done)` 里无超时地等待；多于 16 字节时前 16 字节触发完成，其余字节不被本次接收收集。`rx_buffer` 是文件作用域静态量，初值 0，16 个字节全部收进缓冲，打印只看前 2 个。`tx_done` 与 `rx_done` 只置位、从不清零，所以程序不会第二次武装。DMA 只用于横幅发送与接收，`rx arm`、`print_hex` 与 `usart-dma done` 都走阻塞的 `HAL_UART_Transmit`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| DMA | 发送 / 接收 | DMA2 Stream7 / Stream5，通道 4，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+| 串口 | 调试输出 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 使能 USART1 时钟并初始化两个 DMA 流，NVIC 优先级均为 2。PA9/PA10 的 GPIO 配置在 `main.c` 的 `uart_init` 里。本文件没有 `USART1_IRQHandler`，只有 `DMA2_Stream7_IRQHandler` 与 `DMA2_Stream5_IRQHandler`，完成回调经 DMA 中断链到达。
+
+### 关键参数与调优
+
+- 接收长度固定 16 字节：主机规程是看到 `rx arm` 后发满 16 字节，否则程序停在等待里，生产实现需加超时。
+- 只有 `rx[0]` 与 `rx[1]` 被打印：其余 14 个字节已接收但不显示，扩充打印循环即可查看全部。
+- `tx_done` 与 `rx_done` 不复位：要做第二次事务需先清零两个标志，再重新武装 DMA。
+- 报告全部走阻塞发送：DMA 只覆盖横幅与接收两段，串口交互的其余部分仍占用 CPU 等待发送完成。
+
+### 预期输出与故障排查
+
+预期输出：DMA 发送 `usart-dma ready` 后，阻塞打印 `rx arm`；终端发满 16 字节后打印 `rx[0]=0xXX`、`rx[1]=0xXX` 与 `usart-dma done`，随后进入 100 ms 空闲循环，不再接收。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 发几个字节后无任何反应 | 接收武装为 16 字节，`rx_done` 未置位且等待无超时 | 补齐 16 字节；生产实现需加超时退出 |
+| 收到 16 字节后只显示两个字节 | 代码只打印 `rx[0]` 与 `rx[1]` | 扩充打印循环显示全部 16 个字节 |
+| 第二次发送无响应 | 完成标志不复位，程序已进入空闲循环 | 清零 `tx_done` 与 `rx_done` 后重新武装 |
+| 串口无横幅 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证主机 16 字节操作规程与单次事务时序在真实串口下的硬件行为。
