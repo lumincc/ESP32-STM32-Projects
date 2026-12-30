@@ -2220,3 +2220,41 @@ Evidence. 未运行：本机无 Round 61 目标硬件（NetLink
 新脚本仅用合成文件。真实 NetLink 帧解析与 PPP 协商未
 实测。
 Verdict. INCONCLUSIVE
+
+## Round 62 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r62`（从 `origin/main` `74ffe57` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 62
+wifi-csi-flip check](be4f26d3-1298-45a9-8bba-f66e217e8dc5)`），
+父 chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复
+核与补缺口，未烧录、未对板子做写操作。
+
+### 218. Wi-Fi CSI 翻转诊断缺口已补
+
+Evidence. 复核发现 `tools/` 无 csi / flip / channel state
+相关脚本（零命中）。新增 `tools/wifi-csi-flip-check.py`
+（默认 dry-run；判定 `WIFI-CSI-FLIP` / `CSI-FLIP` /
+`WIFI-CSI` 行的整数样本数 1..100000、翻转率 0..1 与采集
+窗口 0..3600 秒，支持 `samples=`/`flip_rate=`/`window=`
+与位置形式）。dry-run `exit:0`；合成日志 `PASS: 4 Wi-Fi
+CSI flip report(s)`（exit 0）；样本数 0、翻转率 1.2 /
+-0.1、缺窗口、小数样本数均 `FAIL`（exit 1）；缺失文件、
+无 `--port`/`--file`、不存在端口 `ERROR`（exit 2）。父 chat
+独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 219. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 106 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 220. Round 62 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 62 目标硬件（Wi-Fi CSI
+翻转诊断的本地路由器 / 凭据未确认），未烧录任何实例固
+件；新脚本仅用合成文件。真实 CSI 采样与翻转率未实测。
+Verdict. INCONCLUSIVE
