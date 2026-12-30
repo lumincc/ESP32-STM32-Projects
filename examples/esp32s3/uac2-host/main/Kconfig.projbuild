@@ -14,4 +14,11 @@ menu "UAC2 Host Configuration"
         help
             Delay between USB enumeration status prints.
 
+    config UAC2_HOST_CLOCK_TABLE_SIZE
+        int "Max clock selector/source units tracked during descriptor parsing"
+        range 8 64
+        default 32
+        help
+            Max clock selector/source units tracked during descriptor parsing.
+
 endmenu
