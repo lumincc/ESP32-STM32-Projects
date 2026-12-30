@@ -2351,3 +2351,56 @@ Evidence. 未运行：本机无 Round 64 目标硬件
 实例固件；新脚本仅用合成文件。真实传感器采样与显示
 未实测。
 Verdict. INCONCLUSIVE
+
+## Round 65 — MTCNN 级联核心串口校验脚本
+
+分支 `lumin/lane-tools-r65`（从 `origin/main` `98505d6` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，命名数据形状
+`(stage, width, height, count, boxes)` 后委托
+`pstack:poteto-agent`（`qwen4-35b-a3b-ninfer` xhigh）实现，
+父 chat 独立复跑全部 fixture；提交前走 deslop（去掉
+`_parse_box` 的 `type: ignore`）。本轮只新增串口解析脚本，
+未烧录、未对板子做写操作。
+
+### 228. 上游候选核查与级联核心子集脚本
+
+Evidence. `gh api repos/mauriciobarroso/mtcnn_esp32s3` 确认
+license MIT、pushed_at 2023-04-19T18:57:49Z、顶层含
+`main/`、`components/`、`models_weights/`。lane-tools 只做
+独立重写的串口解析脚本，不复制上游代码。新增
+`tools/mtcnn-core-check.py`（默认 dry-run；判定
+`MTCNN-CORE` / `MTCNN` 行的级联阶段 p-net / r-net /
+o-net（接受 pnet / rnet / onnet）、帧宽高须为正整数、
+候选数整数且 >= 0、候选框 x,y,w,h 须在帧内且框数与
+候选数一致，支持 `stage=`/`width=`/`height=`/`count=` 与
+`box=`/`boxes=`（分号分隔）形式与位置形式
+`MTCNN-CORE P-Net 320 240 2 10,20,50,40 100,80,60,60`）。
+`python3 -m py_compile` 通过；dry-run `exit:0`；合成日志
+labeled PASS、positional PASS、count 0 PASS、分号
+`boxes=` PASS、多报告 PASS（exit 0）；负候选数、框越界
+（300,20,50,40 于 320 宽帧）、未知阶段 `X-Net`、框数
+与候选数不一致、多余元组、小数宽均 FAIL（exit 1）；
+缺失文件、无 `--port`/`--file`、非 UTF-8 文件 ERROR
+（exit 2）。`tools/README.md` 已补索引行与小节。
+Verdict. VERIFIED
+
+### 229. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+103 个 Python 脚本 dry-run：`fail=0`（`serial-echo-check.py`
+需 `--port`（既有设计）以 `--port /dev/ttyUSB0 --dry-run`
+复核仍 `exit:0`）。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh` /
+`stm32-flash.sh`（`--elf build/firmware.elf`）/
+`i2c-probe.sh --bus 0` / `wifi-scan.sh --iface wlo1`
+均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 230. Round 65 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 65 目标硬件
+（MTCNN 级联核心的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实 P-Net 候选框与
+回归阶段输出未实测。
+Verdict. INCONCLUSIVE

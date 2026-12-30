@@ -115,6 +115,7 @@
 | `wifi-csi-flip-check.py` | Python 3 + pyserial（解析 Wi-Fi CSI 翻转诊断报告：样本数、翻转率与采集窗口） |
 | `csi-pose-rx-check.py` | Python 3 + pyserial（解析单板 RX CSI 采集报告：帧大小、子载波数、采样率与串口波特率） |
 | `weather-station-check.py` | Python 3 + pyserial（解析 weather-station 串口日志：BME280 温湿度压与 ST7735 显示状态） |
+| `mtcnn-core-check.py` | Python 3 + pyserial（解析 MTCNN 级联核心报告：阶段、帧宽高、候选数与候选框坐标） |
 
 ## esp32-flash.sh
 
@@ -1469,6 +1470,26 @@ Round 64 的 `weather-station` 验证用：解析 `WEATHER-STATION` /
 （`on`/`ok`/`ready`/`updated`/`showing`/`init`/`displayed`）。
 缺压力、越界读数或缺显示状态不计入。退出码：`0` 有（PASS）、
 `1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## mtcnn-core-check.py
+
+```sh
+python3 tools/mtcnn-core-check.py --file mtcnn-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/mtcnn-core-check.py --file mtcnn-log.txt
+python3 tools/mtcnn-core-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 65 的 `mtcnn-core` 验证用：解析 `MTCNN-CORE` /
+`MTCNN` 行的级联阶段（p-net / r-net / o-net，也接受
+pnet / rnet / onnet）、帧宽与帧高（均须为正整数）、候选
+数（整数且 >= 0）与候选框坐标（x,y,w,h 须在帧内且框
+数与候选数一致），支持 `stage=`/`width=`/`height=`/
+`count=` 与 `box=`/`boxes=` 形式（`boxes=` 可用分号
+分隔多个框）与位置形式
+`MTCNN-CORE P-Net 320 240 2 10,20,50,40 100,80,60,60`；
+负候选数、框越界、未知阶段或框数与候选数不一致不
+计入。退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 /
+文件错误。
 
 ## 边界
 
