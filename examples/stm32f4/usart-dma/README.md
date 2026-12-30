@@ -858,3 +858,62 @@ DMA2 Stream7 的中断经 `hdmatx` 分发，
 构建 VERIFIED（Round 35）。硬件行为 INCONCLUSIVE：未烧录、未验证
 横幅经 DMA2 Stream7 发出后阻塞 `rx arm` 与 DMA 接收在同一
 `uart_handle` 上的交替、`rx_done` 单次置位后进入空闲循环的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲初始化与 DMA 绑定时序。`uart_init` 在 `main.c` 里先把
+PA9 与 PA10 配成 AF7_USART1 推挽高速，再填 `uart_handle.Init`
+并调 `HAL_UART_Init`。`HAL_UART_Init` 内部触发的
+`HAL_UART_MspInit` 才使能 `USART1` 与 `GPIOA` 时钟，初始化
+DMA2 Stream7 与 Stream5 并绑定 `uart->hdmatx` 与 `uart->hdmarx`，
+最后使能两个中断。`main` 里的 `HAL_UART_Transmit_DMA` 与
+`HAL_UART_Receive_DMA` 都在绑定完成之后才合法调用。
+
+`HAL_MspInit` 只使能 `GPIOA` 与 `DMA2` 时钟，两个 DMA 句柄
+`dma_tx` 与 `dma_rx` 是 `stm32f4xx_hal_msp.c` 的文件作用域静态量。
+`main` 用 `static const char banner[]` 发横幅，长度取
+`sizeof(banner) - 1U` 排除末尾 `'\0'`；`rx_buffer[16]` 是文件
+作用域静态量，上电时为零。`tx_done` 与 `rx_done` 都是
+`static volatile uint8_t`，只在对应回调里置 1，从不复位，
+本例只收发一次，之后进入 `HAL_Delay(100)` 的空闲循环。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，115200 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA2 Stream7 | USART1 TX | `HAL_UART_MspInit` 配通道 4，内存到外设，优先级 2 |
+| DMA2 Stream5 | USART1 RX | 通道 4，外设到内存，优先级 2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 与 `DMA2` 时钟 |
+
+### 关键参数与调优
+
+- GPIO 在 `HAL_UART_Init` 之前配置，DMA 绑定在 `HAL_UART_Init`
+  触发的 MSP 回调里完成。调换顺序会让 DMA 句柄为空时就启动传输。
+- 横幅长度用 `sizeof(banner) - 1U`。用 `sizeof(banner)` 会多发
+  一个不可见的 0 字节。
+- 接收长度固定为 `sizeof(rx_buffer)` 即 16 字节。少发一字节时
+  `rx_done` 不置位，`while (!rx_done)` 持续等待。
+- 两个 DMA 均为 `DMA_NORMAL`、字节对齐、`DMA_PRIORITY_HIGH`，
+  中断优先级均为 2。`rx_buffer` 未显式清零，依赖静态零初始化。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后 `rx arm`；终端发送满 16 字节后
+打印 `rx[0]=0x..`、`rx[1]=0x..` 与 `usart-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅发送后永久等待 | `hdmatx` 未绑定，Stream7 中断未分发 | 核对 `HAL_UART_MspInit` 的绑定与 `DMA2_Stream7_IRQHandler` |
+| 横幅后多一个不可见字符 | 发送长度用了 `sizeof(banner)` | 改为 `sizeof(banner) - 1U` |
+| 发 `rx arm` 后永久等待 | 终端发送不足 16 字节，`rx_done` 未置位 | 补齐 16 字节再判断接收 |
+| `rx[0]` 为 `0x00` | `rx_buffer` 静态零初始化且 DMA 未写入 | 确认接收 DMA 已武装并收到满 16 字节 |
+| 只看到前两个接收字节 | 打印只覆盖 `rx_buffer[0]` 与 `rx_buffer[1]` | 按 `i = 0` 至 `15` 补打全部字节 |
+
+构建 VERIFIED（Round 35）。硬件行为 INCONCLUSIVE：未烧录、未验证
+`HAL_UART_Init` 触发 MSP 绑定 DMA 句柄的时序、横幅经 DMA2
+Stream7 发出后 `rx_buffer` 的静态零初始化与满 16 字节接收的
+硬件行为、以及 `tx_done` 与 `rx_done` 单次置位后进入空闲循环的硬件行为。

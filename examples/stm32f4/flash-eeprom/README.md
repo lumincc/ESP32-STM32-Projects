@@ -896,3 +896,64 @@ word 0 保留给魔数`EEPROM_MAGIC` 即`0x45504552UL`，注释标注为`"EEPR"`
 构建 VERIFIED（Round 39）。硬件行为 INCONCLUSIVE：未烧录、未验证
 序号与值按两字配对写入、`seq` 从现场扫描而非计数器续上、以及
 `slot` 取到 255 时 `slot + 1U` 越过 256 字窗口的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲解锁窗口与未检查的返回值。`flash_program_word` 每次都
+走 `HAL_FLASH_Unlock()`、`HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, ...)`、
+`HAL_FLASH_Lock()` 一轮，`HAL_FLASH_Program` 的返回值不检查。
+`flash_erase_sector` 同样在解锁与上锁之间调 `HAL_FLASHEx_Erase`，
+`sector_error` 传入后从不读取，擦除返回值也不检查。`eeprom_store`
+写序号与写值是两次独立的 `flash_program_word`，两次解锁窗口
+之间断电会留下新序号配旧值的半条记录。
+
+`eeprom_init` 只在 `flash_word(0)` 不等于魔数 `0x45504552UL`
+时擦除扇区并写回魔数，魔数正确时不做任何写入。`flash_word`
+用 `*(volatile uint32_t *)` 读回，防止编译器缓存重复读取。
+`main` 先读一次 `eeprom_last_value(&seq)` 打印 `last_seq=` 与
+`last_value=`，再 `eeprom_store(12345U)`，最后重新扫描打印
+`after_store_seq=` 与 `after_store_value=`。`uart_init` 在
+`main.c` 里先配 PA2 / PA3 再调 `HAL_UART_Init`；`HAL_UART_MspInit`
+只使能 `USART2` 与 `GPIOA` 时钟，本例没有中断与 DMA。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| FLASH Sector 11 | 模拟 EEPROM 区 | 基址 `0x080E0000`，256 个字，`FLASH_BANK_1` |
+| 编程类型 | 字编程 | `FLASH_TYPEPROGRAM_WORD`，电压范围 3 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+
+### 关键参数与调优
+
+- `EEPROM_WORD_COUNT` 为 256，word 0 存魔数，记录区为 word 1
+  起的两字对。`eeprom_find_next` 找不到 `0xFFFFFFFF` 时返回 0，
+  `eeprom_store` 随即擦除整扇区并重写魔数，`slot` 重置为 1。
+- 每次记录写两次字、两次解锁。合并成一次编程会改变断电时
+  半条记录的形态，当前设计靠下次扫描的 `0xFFFFFFFF` 判定收敛。
+- `print_u32` 固定输出 9 位零填充数字加换行，共 10 字节；
+  `last_seq=` 与 `last_value=` 的格式不受数值大小影响。
+- `flash_erase_sector` 的 `sector_error` 与两个 HAL 返回值均未
+  检查，擦除或编程失败时 `main` 仍会继续打印读回结果。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`，
+写入 12345 后 `after_store_seq=` 递增 1、`after_store_value=12345`，
+最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首次上电两组数值均为 0 | 魔数缺失，初始化擦除并写魔数，扫描在 word 1 即停 | 属于首次上电预期，写一次后复位再看 |
+| `after_store_value` 不是 12345 | 编程失败未被发现，`HAL_FLASH_Program` 返回值未检查 | 检查编程返回值与解锁窗口顺序 |
+| 擦除后仍读到旧记录 | `sector_error` 未读、擦除失败未处理 | 检查 `HAL_FLASHEx_Erase` 返回值与扇区号 |
+| 序号与值错位 | 两次 `flash_program_word` 之间断电，半条记录留下 | 保持先写序号再写值的顺序，扫描时以 `0xFFFFFFFF` 判空 |
+| 读回值总是旧值 | `flash_word` 的 `volatile` 读回被改成普通指针 | 恢复 `*(volatile uint32_t *)` 的读回方式 |
+
+构建 VERIFIED（Round 39）。硬件行为 INCONCLUSIVE：未烧录、未验证
+每次字编程独立解锁与上锁的硬件行为、`sector_error` 与编程
+返回值未检查时擦除与写入失败的实际表现、以及两次读回之间
+`eeprom_store(12345U)` 的硬件行为。

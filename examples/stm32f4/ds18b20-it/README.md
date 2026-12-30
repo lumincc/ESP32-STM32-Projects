@@ -873,3 +873,63 @@ ROM 发现结果先落在`main` 内的局部`uint8_t rom[8]`，由`ow_search` �
 `CONVERT T` 后 `HAL_Delay(1000)` 等待与 `READ SCRATCHPAD` 的低高字节
 顺序、`temp_x16` 拼成与 `temp_x10` 向零截断换算、以及复位失败时静默
 返回的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲启动枚举门控与 TIM2 晚启动。`main` 先 `HAL_Init()`、
+`uart_init()`、`ow_gpio_init()`，打印 `ds18b20-it start` 后才开始
+枚举：`while ((device_count < OW_MAX_DEVICES) && ow_search(rom))`
+把每只器件的 ROM 复制进 `rom_table` 并打印 `found rom=`。
+`devices=` 打印之后才判断 `device_count == 0U` 打印 `no device`，
+然后才调 `tim_init()` 并打印 `ds18b20-it polling`。TIM2 的 1 秒
+节拍只在枚举全部结束后才启动，枚举期间没有轮询。
+
+无器件时主循环仍照常运行：`HAL_TIM_PeriodElapsedCallback` 每秒
+置 `poll_pending`，主循环清零后对 `device_count` 为 0 的范围
+不做任何读取，随后 `HAL_Delay(10)`。`uart_init` 在 `main.c` 里
+先配 PA2 / PA3 再调 `HAL_UART_Init`；`HAL_UART_MspInit` 与
+`HAL_TIM_Base_MspInit` 只使能对应外设时钟。`ow_delay_us` 按
+`us * 42U` 次 `__NOP` 延时，注释假设 84 MHz 下每次循环约
+2 个周期；代码没有 `SystemClock_Config`，实际时钟与假设不符时
+写位与读位的微秒时序会一起漂移。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据 | `ow_gpio_init` 配输出推挽上拉，初始高电平；读时切输入上拉 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | `tim_init` 配预分频 `83U`、周期 `999999U`，中断优先级 2 |
+| 器件 | DS18B20 | 最多 `OW_MAX_DEVICES` 4 只，ROM 表 `rom_table[4][8]` |
+
+### 关键参数与调优
+
+- 枚举上限 `OW_MAX_DEVICES` 为 4。`ow_search` 返回 0 时循环
+  结束，`device_count` 保持已找到的数量。
+- `tim_init` 在枚举之后启动。把 `tim_init` 前移到枚举之前会
+  让 `poll_pending` 在 `rom_table` 未填好时就被置位。
+- `ow_delay_us` 的 `us * 42U` 假设 84 MHz。改时钟后要按
+  实际周期重新换算系数，否则 500 us 复位脉冲与 60 us 读槽漂移。
+- `tim_init` 用 `HAL_TIM_Base_Start_IT` 启动，`HAL_TIM_PeriodElapsedCallback`
+  只在 `Instance == TIM2` 时置 `poll_pending` 与 `poll_count++`。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，每只器件一行 `found rom=` 加 8 个
+十六进制字节，随后 `devices=N` 与 `ds18b20-it polling`；每秒每只
+器件打印 `dev=`、`rom=`、`temp_x10=` 三行。无器件时打印 `no device`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 枚举未结束就开始轮询 | `tim_init` 被移到枚举循环之前 | 保持 `tim_init` 在 `devices=` 打印之后 |
+| 无器件时每秒仍有节拍但无温度行 | `device_count` 为 0，主循环遍历空范围 | 属于预期，检查总线与上拉 |
+| 器件出现后读不到温度 | `poll_pending` 在枚举前被置位并被清零 | 保持 TIM2 晚启动，枚举后重新武装 |
+| 位时序漂移导致搜索失败 | `ow_delay_us` 的 84 MHz 假设与实际时钟不符 | 按实际时钟重新换算 `us * 42U` 系数 |
+| 超过 4 只器件未全部出现 | `OW_MAX_DEVICES` 上限已到 | 扩大 `rom_table` 维度与上限常量 |
+
+构建 VERIFIED（Round 37）。硬件行为 INCONCLUSIVE：未烧录、未验证
+枚举全部结束后才启动 TIM2 的硬件行为、无器件时主循环空转
+的节拍、`ow_delay_us` 的 84 MHz 假设在默认时钟下的实际微秒
+时序、以及 `found rom=` 枚举顺序的硬件行为。

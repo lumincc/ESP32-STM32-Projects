@@ -124,3 +124,63 @@ Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero w
 `approx_exp` 均在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证
 `approx_exp` 钳位与区间约化在真实轨迹上的门值、两阶段更新的 `hidden` 序列、
 以及合成权重下 `pattern=A-like` 与 `pattern=B-like` 的预测与置信度的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲启动顺序、默认时钟与手工打印辅助。`main` 先调 `HAL_Init()`，
+再 `uart_init()`，然后 `init_weights()`，最后打印 `f429-chars start`。
+代码里没有 `SystemClock_Config`，SysTick 与 UART 波特率生成都沿用
+`HAL_Init` 留下的默认时钟；`HAL_GetTick()` 的 1 ms 粒度与
+`HAL_Delay(1000)` 的主循环节拍都依赖这个默认节拍。`init_weights`
+以固定顺序填充 `w_z`、`w_r`、`w_n`、`u_z`、`u_r`、`u_n`、`b_z`、
+`b_r`、`b_n`、`dense_w`、`dense_b`，顺序改变会让每条轨迹的预测都变。
+
+`uart_write` 用 `HAL_UART_Transmit` 加 `HAL_MAX_DELAY` 阻塞发送，
+长度由 `strlen` 决定。`print_uint` 用 `char buf[11]` 从下标 10 倒写，
+`value == 0U` 时单独写一个 `'0'`。`print_float4` 先处理负号，再把
+小数部分乘 `10000.0f` 加 `0.5f` 四舍五入；`frac >= 10000U` 时进位
+回 `whole`。`report` 的 `latency_ms` 只包住 `run_gru`，不含打印；
+主循环每轮 `HAL_Delay(1000)`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- `INPUT_DIM` 为 2、`HIDDEN_DIM` 为 100、`NUM_STEPS` 为 30、
+  `NUM_CLASSES` 为 26；两条轨迹各 30 点由 `_Static_assert` 校验。
+- `init_weights` 种子固定 `0x12345678U`，输入与偏置缩放 `0.1f`，
+  循环矩阵缩放 `0.05f`；改种子或填充顺序，全部预测随之改变。
+- `print_float4` 固定 4 位小数。`frac >= 10000U` 的进位只在
+  `0.99995` 附近触发，删除进位判断会让该边界打印 `x.10000`。
+- `uart_write` 的 `HAL_MAX_DELAY` 表示发送不超时；串口故障时
+  `main` 会停在打印处，后续轨迹不再出现。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start`，随后每秒打印 `pattern=A-like` 与
+`pattern=B-like` 各一个块，每块含 `predicted='X' (index N) confidence=<值>`
+与 `latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 串口无任何输出 | `HAL_Init` 后未调 `uart_init`，或 PA2 / PA3 未配 AF7 | 核对 `main` 顺序与 `HAL_UART_MspInit` |
+| 打印卡住不再换行 | `uart_write` 的 `HAL_MAX_DELAY` 等待发送完成 | 检查 USART2 时钟与波特率是否一致 |
+| 小数位出现 `10000` | `print_float4` 删除了 `frac >= 10000U` 进位判断 | 恢复进位回 `whole` 的分支 |
+| `confidence` 带负号 | `print_float4` 对负值先发 `-` 再取绝对值 | 核对 `best` 与 `second` 的扫描顺序 |
+| `latency_ms` 长期为 0 | 1 ms 粒度内完成，计时分辨率不足 | 用更细的计时器复测 |
+
+构建 VERIFIED（Round 59，本会话干净构建，`run_gru`、`gru_sigmoid`、`gru_tanh`、
+`approx_exp` 均在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证
+默认时钟下 SysTick 的 1 ms 节拍与 `HAL_Delay(1000)` 的实际间隔、
+`print_float4` 在 `frac >= 10000U` 边界的进位打印、以及启动顺序下
+两条轨迹首次预测的硬件行为。

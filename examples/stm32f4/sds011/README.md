@@ -889,3 +889,62 @@ USART1，启用 `USART1_IRQn` 优先级 2，并以 `HAL_UART_Receive_IT`
 构建 VERIFIED（Round 41）。硬件行为 INCONCLUSIVE：未烧录、未连接
 真实 SDS011 验证中断逐字节组装与主循环解析的分离、`frame_ready`
 非 `volatile` 的读取行为、以及打印与接收共用 USART1 时的硬件行为。
+
+## 深度文档（Round 61）
+
+### 原理
+
+本页讲接收武装的返回值与错误回调缺失。`uart_init` 在 `main.c`
+里先配 PA9 与 PA10 为 AF7_USART1，再以 9600 8N1 调
+`HAL_UART_Init`，随后使能 `USART1_IRQn` 优先级 2，并以
+`HAL_UART_Receive_IT(&uart_handle, (uint8_t *)&rx_byte, 1U)` 武装
+第一个字节。`HAL_UART_RxCpltCallback` 的每条路径末尾都重新调
+`HAL_UART_Receive_IT` 收下一个字节，包括首字节不是 `0xAA` 的
+丢弃路径。所有 `HAL_UART_Receive_IT` 的返回值都不检查，
+代码里也没有 `HAL_UART_ErrorCallback`。
+
+一旦某次重新武装失败，接收就停止，`frame_index` 不再推进，
+主循环的 `HAL_Delay(10)` 轮询只会看到 `frame_ready` 保持 0，
+串口不再有任何新帧。`uart_init` 里的武装发生在 `main` 打印
+`sds011 ready` 之前，首字节接收在横幅发出前就已就绪。
+`process_frame` 的阻塞打印走同一 USART1，发送期间中断仍可
+收字节，`frame` 与 `frame_index` 由中断侧独占写入。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，9600 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| USART1 IRQ | 单字节接收 | `uart_init` 内使能，优先级 2，`HAL_UART_Receive_IT` 长度 1 |
+| 器件 | SDS011 | 10 字节帧，`SDS011_FRAME_LEN` 为 `10U` |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟；`HAL_UART_MspInit` 只使能 `USART1` 时钟 |
+
+### 关键参数与调优
+
+- 波特率 9600。10 字节帧约 10.4 ms，与主循环 `HAL_Delay(10)`
+  的轮询周期几乎相等，`frame_ready` 最多滞后一个轮询周期。
+- 接收长度固定为 1 字节。丢弃非 `0xAA` 首字节后立即重新武装，
+  不等整帧；任何路径漏掉重新武装都会停住后续接收。
+- `frame_ready` 置位后主循环先清零再调 `process_frame`。
+  清零顺序颠倒会让同一帧被重复解析。
+- 浓度单位是 `0.1 ug/m3`，`print_u16` 固定输出 5 位零填充，
+  值域 `uint16_t` 最大 `65535`，5 位足够。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后每帧打印一组 5 位零填充的 `pm25_x10=`
+与 `pm10_x10=`；帧损坏时打印 `bad frame`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 收到几帧后不再有输出 | 某次 `HAL_UART_Receive_IT` 重新武装失败，返回值未检查 | 检查武装返回值并补上错误回调 |
+| 丢字节后帧错位 | 某条回调路径漏了重新武装单字节接收 | 每条路径末尾都重新武装 |
+| 首字节同步后仍频繁 `bad frame` | 帧头、命令或帧尾不匹配，短路在校验前返回 | 先核对 `frame[0]`、`frame[1]`、`frame[9]` |
+| 同一帧被打印两次 | 主循环解析前未清零 `frame_ready` | 保持先清零再调 `process_frame` |
+| 浓度值放大 256 倍 | 解码时高低字节颠倒，`frame[3]` 与 `frame[2]` 互换 | 恢复低字节在前、高字节左移 8 位的拼法 |
+
+构建 VERIFIED（Round 41）。硬件行为 INCONCLUSIVE：未烧录、未连接
+真实 SDS011 验证 `uart_init` 内首字节武装先于 `sds011 ready`
+打印的硬件行为、重新武装返回值未检查时接收停止的表现、
+以及打印与接收共用 USART1 时的硬件行为。
