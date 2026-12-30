@@ -1333,3 +1333,99 @@ NVIC 优先级都是
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 流配置在真实中断下的硬件行为、单发标志不复位时流程边界的硬件行为、以及超过 16 字节时多余字节的处理。
+## 深度文档（Round 68）
+
+### 原理
+
+本页讲横幅长度、
+线上的时间预算与
+接收字节的去向。
+横幅 `usart-dma ready\n`
+共 16 字节，`main` 用
+`sizeof(banner) - 1U`
+取长度。115200 8N1
+每字节 10 位，16
+字节在空中约
+1.39 ms；`HAL_UART_
+Transmit_DMA` 返回
+后主循环用 `HAL_Delay(10)`
+轮询 `tx_done`，观测
+等待由 10 ms 粒度
+决定。接收同样武装
+16 字节，轮询 `rx_done`
+后只打印 `rx[0]` 与
+`rx[1]`，`rx_buffer[2]`
+至 `rx_buffer[15]` 收
+到后不打印、不检查。
+
+`HAL_UART_Transmit_DMA`
+与 `HAL_UART_Receive_DMA`
+的返回值不检查。
+代码没有 `HAL_UART_
+ErrorCallback`，过量
+接收、帧错等错误
+不处理；两个中断
+处理函数只调用
+`HAL_DMA_IRQHandler`。
+`USART1_IRQn` 未使
+能，串口不走中断
+接收，全部靠 DMA
+与回调置位。`tx_done`
+与 `rx_done` 为
+`volatile uint8_t`，
+只置 1 不复位；主
+循环完成一次收发
+后进入 `HAL_Delay(100)`
+空闲循环。`print_hex`
+输出两位大写十六
+进制加换行。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA | TX / RX | DMA2 Stream7 / Stream5，通道 4，`DMA_NORMAL`，优先级 HIGH |
+| NVIC | 中断优先级 | DMA2 Stream7 与 Stream5 均为 `(2U, 0U)` |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 16 字节在 115200
+  8N1 下空中约
+  1.39 ms；轮询
+  粒度 10 ms 决定
+  观测等待。
+- 只打印 `rx[0]` 与
+  `rx[1]`；校验整帧
+  时补打印其余
+  14 字节。
+- `USART1_IRQn` 未
+  使能；串口错误
+  无回调处理，
+  需时补
+  `HAL_UART_ErrorCallback`。
+- `tx_done` 与 `rx_done`
+  不复位；重复收发
+  必须先清标志。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，
+随后 `rx arm`；发送满
+16 字节后打印 `rx[0]=0x`
+与 `rx[1]=0x` 各两位
+大写十六进制，最后
+`usart-dma done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅后无 `rx arm` | `tx_done` 未置位，DMA 发送中断未触发 | 检查 DMA2 Stream7 中断与完成回调 |
+| 只看到首两字节 | 代码只打印 `rx[0]` 与 `rx[1]` | 需要整帧时补打印其余字节 |
+| 发送 16 字节后仍卡住 | `rx_done` 未置位，字节数不足或波特率不符 | 按 16 字节发送，核对 115200 8N1 |
+| 串口错误无任何提示 | 无错误回调，`USART1_IRQn` 未使能 | 补错误回调或改中断接收再查 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 16 字节空中时间与轮询粒度的硬件行为、未打印字节的硬件行为、以及无错误回调时的硬件行为。

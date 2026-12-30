@@ -652,3 +652,119 @@ latency_ms=<整数毫秒>`。
 
 构建 VERIFIED（Round 57）。
 硬件行为 INCONCLUSIVE：未烧录、未验证共用量化乘数下卷积输出的硬件行为、`conv_scratch` 容量未校验时卷积的硬件行为、以及手写池化 HWC 索引的硬件行为。
+## 深度文档（Round 68）
+
+### 原理
+
+本页讲输入量化偏移、
+池化种子与密集层累加
+的界限。`run_inference`
+先把每个像素减 128
+转 `int8_t`：255 映射
+为 127，0 映射为
+-128，映射不对称，
+因为 `int8_t` 下界比
+上界多 1。`make_blank`
+全清零后得到均匀的
+-128 字段。卷积激活
+钳位为 0 至 127，负
+的卷积结果被钳为 0，
+正的超过 127 被钳为
+127。
+
+池化先把 `best` 种子
+为窗口左上角元素
+`(2 * oy, 2 * ox)`，再
+遍历 `dy`、`dx` 两个
+方向的 2x2 窗口，其中
+`(0, 0)` 被重复比较
+一次，结果不变。密集
+层从 `dense_biases[o]`
+起累加 `pooled[k] *
+dense_weights[o * DENSE_IN + k]`，
+`pooled` 与权重均为
+`int8_t`，乘积先转
+`int32_t` 再累加。界限：
+`|pooled| <= 127`，权重
+范围 -4 至 4，6760 项
+累加绝对值不超过
+6760 * 127 * 4 = 3434080，
+加偏置后不超过 3434112，
+远小于 `int32_t` 上限。
+卷积 26x26x4 个输出
+每点 9 个乘加，共
+24336 次乘加。
+
+`report` 的选优与
+`f429-chars` 相同：严格
+大于才替换 `best`，
+`confidence` 为最高分
+与次高分的整数差，
+并列时为 0。`print_int`
+被 `best`（0 至 9）与
+差值（非负）调用，
+负号分支在本例中不
+触发。`latency_ms` 只
+覆盖 `run_inference`，
+含量化、卷积、池化与
+密集层，不含
+`make_digit_five`、
+`make_blank` 与打印。
+静态 `int8_t` 缓冲共
+10960 字节，含
+`conv_input` 784、
+`conv_output` 2704、
+`pooled` 676、`conv_weights`
+36 与 `dense_weights`
+6760。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上；只配置，未使用 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 时钟 | 系统时钟 | 无 `SystemClock_Config`，`HAL_Init` 默认时钟 |
+
+### 关键参数与调优
+
+- 量化减 128 后 0 映
+  射为 -128，空白图
+  不是零输入；换
+  中心值时同步改
+  输入偏移与权重
+  期望。
+- 密集层累加用 `int32_t`，
+  界限 3434112 远低于
+  上限；改通道数或
+  池化尺寸时重算
+  `DENSE_IN` 乘项上界。
+- `confidence` 为整数
+  分差，并列时为 0；
+  勿按概率解读。
+- `latency_ms` 口径只
+  含 `run_inference`；
+  图形生成不在内。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start` 后
+每约 1 秒两行，`pattern=5`
+与 `pattern=blank` 各一行，
+含 `predicted=<0..9>`、
+`confidence=<整数>`、
+`latency_ms=<整数毫秒>`。
+`confidence` 为 0 表示
+最高分并列。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `confidence` 为 0 | 最高分并列，`best` 取先出现者 | 以并列为正常结果，勿改选优条件 |
+| `blank` 与 `5` 预测相同 | 均匀 -128 输入经钳位后输出趋同 | 检查量化偏移与激活钳位是否仍为 0 至 127 |
+| 密集层结果溢出 | 改尺寸后累加界限超出 `int32_t` | 按新 `DENSE_IN` 重算上界 |
+| `latency_ms` 含图形生成时间 | 测量口径被改到 `report` 之外 | 恢复 `HAL_GetTick` 在 `run_inference` 前后 |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证量化偏移在真实 CMSIS-NN 卷积下的硬件行为、密集层累加界限在真实权重下的硬件行为、以及耗时口径在真实 tick 下的硬件行为。

@@ -1324,3 +1324,102 @@ MISO 在每个时钟沿的电平，
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证复位默认 APB2 下预分频 16 的 SCK、DMA 流配置在真实中断下的硬件行为、以及全双工接收在无对端时的硬件行为。
+## 深度文档（Round 68）
+
+### 原理
+
+本页讲传输长度与时钟
+数、轮询粒度与接收
+字节的去向。`main` 发
+4 字节 `tx = {0xDE, 0xAD,
+0xBE, 0xEF}`，接收
+`rx[4]`，只打印 `rx[0]`；
+`rx[1]` 至 `rx[3]` 收到
+后不打印、不检查。
+数据为 8 位，4 字节
+共 32 个 SCK 时钟；
+复位默认 APB2 为
+16 MHz、预分频 16 时
+SCK 为 1 MHz，传输
+本身约 32 µs。主循环
+用 `while (!spi_done)`
+加 `HAL_Delay(10)` 轮
+询，粒度 10 ms 远大于
+传输时间，实际等待
+由轮询决定。
+
+`spi_done` 只在
+`HAL_SPI_TxRxCpltCallback`
+且实例为 `SPI1` 时置
+1，代码从不复位，
+`main` 完成一次传输
+后进入 `HAL_Delay(100)`
+空闲循环，不再启动
+第二次传输。`HAL_SPI_
+TransmitReceive_DMA` 与
+`HAL_SPI_Init` 的返回值
+不检查。`print_hex` 输出
+两位大写十六进制加
+换行。MSP 的 `HAL_MspInit`
+使能 DMA2 时钟；
+`HAL_UART_MspInit` 只
+使能 USART2 与 GPIOA
+时钟，PA2/PA3 与 SPI
+引脚都在 `main.c` 里
+配置。两个 DMA 流的
+`FIFOThreshold` 设为
+`FULL`，但 `FIFOMode`
+为关闭，阈值不参与
+传输。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件 CS | 推挽输出，上拉，初始拉高 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| DMA | TX / RX | DMA2 Stream3 / Stream4，通道 3，`DMA_NORMAL`，优先级 HIGH |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 4 字节 8 位传输共
+  32 个时钟；改长度
+  时按字节数乘 8
+  估算 SCK 时钟数。
+- 轮询粒度 10 ms 决定
+  观测到的等待时间，
+  不是传输耗时；需
+  量化传输时间时改
+  用计数器或回调时戳。
+- 只打印 `rx[0]`；需要
+  校验整帧时打印或
+  比对 `rx[1]` 至 `rx[3]`。
+- `spi_done` 不复位，
+  第二次传输必须先
+  清标志再重新拉低
+  片选。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，
+随后 `rx[0]=0x` 加两位
+大写十六进制与换行，
+最后 `spi-dma done`。
+无从设备时 `rx[0]` 只
+反映 MISO 悬空电平。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 等待时间约 10 ms 量级 | 轮询粒度 10 ms 大于 32 µs 传输 | 以轮询粒度理解等待，勿当作传输耗时 |
+| `rx[1]` 至 `rx[3]` 无输出 | 代码只打印 `rx[0]` | 需要整帧时补打印其余字节 |
+| 改长度后 `rx[0]` 不变 | 只看首字节，尾部差异未观测 | 比对全部接收字节后再判断 |
+| 第二次传输无反应 | `spi_done` 未复位 | 先清 `spi_done` 再重新启动 DMA |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 32 个时钟传输在真实 SCK 下的硬件行为、轮询粒度对完成观测的影响、以及 `rx[1]` 至 `rx[3]` 未打印时的硬件行为。
