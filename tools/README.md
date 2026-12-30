@@ -122,6 +122,7 @@
 | `elv1-obis-check.py` | Python 3 + pyserial（校验 OBIS 寄存器报告：已知寄存器、名称 / 单位匹配与值范围） |
 | `elv1-crc-check.py` | Python 3 + pyserial（校验 CRC16-CCITT 报告：帧长、计算 / 期望 CRC 与 ok/fail 计数） |
 | `elv1-frame-check.py` | Python 3 + pyserial（校验 SML 帧边界报告：起始 / 结束标记与帧长） |
+| `elv1-rate-check.py` | Python 3 + pyserial（校验 SML telegram 速率限制报告：滑动窗口、telegram 数、速率与丢弃数） |
 
 ## esp32-flash.sh
 
@@ -1624,6 +1625,28 @@ ok/pass/valid 等词或完整十六进制序列；十六进制转储形式
 结束标记、标记不符或帧长为 0 都会使整轮 FAIL。退出码：`0`
 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非
 UTF-8 文件与无效波特率）。
+
+## elv1-rate-check.py
+
+```sh
+python3 tools/elv1-rate-check.py --file rate-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-rate-check.py --file rate-log.txt
+python3 tools/elv1-rate-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 72 的 `elv1-rate` 验证用：解析 `ELV1-RATE` / `RATE`
+行。报告形式要求滑动窗口（秒，大于 0）、窗口内 telegram
+数（非负整数）、到达速率（非负，且须与 `count / window`
+一致，容差为相对 1% / 绝对 0.01）与丢弃数（非负整数），
+支持 `window=` / `count=` / `rate=` / `dropped=`（或
+`window_s=` / `window_sec=` / `window_seconds=`、
+`telegram_count=` / `telegrams=` / `total=`、`rate_per_s=` /
+`telegrams_per_s=` / `tps=`、`drops=` / `dropped_count=`）
+形式与裸字段形式（`window 10 count 42 rate 4.2 dropped 3`）。
+窗口为 0、计数为负、速率越界（与 `count / window` 不一致
+或为负）或缺字段都会使整轮 FAIL。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与
+无效波特率 / 时长）。
 
 ## 边界
 

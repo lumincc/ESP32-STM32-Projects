@@ -2800,3 +2800,74 @@ Evidence. 未运行：本机无 Round 71 目标硬件
 实例固件；新脚本仅用合成文件。真实串口帧边界检测、
 帧长报告与周期报告未实测。
 Verdict. INCONCLUSIVE
+
+## Round 72 — SML telegram 速率限制串口校验脚本
+
+分支 `lumin/lane-tools-r72`（从 `origin/main` `44620f5`
+切出）。本轮按 poteto-mode Feature playbook 执行：先 Read
+SKILL.md 与 `playbooks/feature.md`，命名数据形状
+`("report", window, count, rate, dropped)`（window 为浮点
+秒、count / dropped 为整数、rate 为每秒 telegram 数，
+须与 `count / window` 一致）后直接实现。Throughput
+checkpoint：Blocking first steps 为读 playbook 与既有
+`elv1-frame-check.py` / `elv1-crc-check.py` 并确认
+`origin/main` 尚无 `elv1-rate` 实例；Independent
+workstreams 为 n/a（单文件脚本 + README + 决策记录串行）；
+Shared mutable state 为 n/a（只改独占路径，无共享写入）；
+Smallest safe decomposition 为单 owner 直接实现，单文件
+无 fan-out，故无 subagent（父 chat 独立复跑全部
+fixture）；提交前走 deslop（脚本内无多余注释，行为未改）。
+本轮只新增串口解析脚本，未烧录、未对板子做写操作。
+
+### 249. 速率限制校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，
+`origin/main` `44620f5` 尚无 `examples/esp32s3/elv1-rate`
+实例，字段定义取自 brief（窗口秒数、telegram 数、速率、
+丢弃数），独立重写，不复制任何外部代码。新增
+`tools/elv1-rate-check.py`（默认 dry-run；判定
+`ELV1-RATE` / `RATE` 行：标注报告要求窗口
+（`window=` / `window_s=` / `window_sec=` /
+`window_seconds=`）、计数（`count=` / `telegram_count=` /
+`telegrams=` / `total=`）、速率（`rate=` / `rate_per_s=` /
+`telegrams_per_s=` / `tps=`）与丢弃数
+（`dropped=` / `drops=` / `dropped_count=`），或裸字段
+形式（`window 10 count 42 rate 4.2 dropped 3`）；窗口须
+大于 0，计数与丢弃数须为非负整数，速率须非负且与
+`count / window` 一致（容差相对 1% / 绝对 0.01））。
+窗口为 0、计数为负、速率越界、丢弃数为负、坏数值或缺
+字段均使整轮 FAIL，PASS 要求至少一条合法报告且无无效
+候选行。`python3 -m py_compile` 通过；dry-run（无参数 /
+`--file` / `--port`）均 `exit:0`；合成 PASS（5 条：标注
+形式、别名形式、裸字段形式、窗口 `2s` 与计数 0、速率
+`2.0/s`，报告 windows 10.0/5.0/3.0/2.0/4.0、counts
+42/7/10/0/8、rates 4.2/1.4/3.33/0.0/2.0、dropped
+3/0/1/0/2）`exit:0`；窗口 0、计数 -1、速率 9.9 与
+`count / window` 不符、速率 -1、丢弃数 -2、缺字段、
+窗口 `abc`、计数 `4.5`、一条合法 + 一条窗口 0 混合、
+空文件、无 token 均 FAIL（exit 1）；缺失文件、非 UTF-8
+文件、无 `--port`/`--file`、`--baud 0`、`--duration 0`、
+不存在端口、未知参数 ERROR（exit 2）。脚本 8470 字节。
+`tools/README.md` 已补索引行与小节。
+Verdict. VERIFIED
+
+### 250. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过。全部
+110 个 Python 脚本 dry-run：裸 `--dry-run` 仅
+`serial-echo-check.py` 失败（既有设计需 `--port`，与
+`origin/main` 无差异），以 `--port /dev/ttyUSB0 --dry-run`
+复核 `exit:0`，有效 `fail=0`。5 个 `.sh` 脚本同样需参数：
+`esp32-flash.sh` / `esp32-monitor.sh`（`--port
+/dev/ttyUSB0`）/ `stm32-flash.sh`（`--elf
+build/firmware.elf`）/ `i2c-probe.sh --bus 0` /
+`wifi-scan.sh --iface wlo1` 均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 251. Round 72 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 72 目标硬件
+（`elv1-rate` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实串口速率报告、
+滑动窗口计数与丢弃计数未实测。
+Verdict. INCONCLUSIVE
