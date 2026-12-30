@@ -1423,3 +1423,49 @@ TransmitReceive_DMA` 与
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 32 个时钟传输在真实 SCK 下的硬件行为、轮询粒度对完成观测的影响、以及 `rx[1]` 至 `rx[3]` 未打印时的硬件行为。
+
+## 深度文档（Round 69）
+
+### 原理
+
+本页讲从设备角度看这条传输。SPI1 工作在主模式、双线全双工、8 位、MSB 先行，`CLKPolarity` 为低、`CLKPhase` 为 1 边沿，即模式 0：空闲时 SCK 为低，第一个边沿采样。预分频为 16，复位默认 APB2 为 16 MHz 时 SCK 为 1 MHz。片选是软件控制的 PA4，初始拉高，传输前拉低，`spi_done` 置位后拉高。DMA 把 `DE AD BE EF` 送出并同时把 MISO 上的字节收进 `rx[4]`，方向由 `HAL_SPI_TransmitReceive_DMA` 的两个 DMA 流分工：DMA2 Stream3 负责发送，DMA2 Stream4 负责接收。
+
+本例没有接从设备，PA6 的 MISO 悬空，`rx[0]` 只反映悬空电平。只打印 `rx[0]`，`rx[1]` 至 `rx[3]` 收到后不打印。`spi_done` 只在 `HAL_SPI_TxRxCpltCallback` 且实例为 SPI1 时置 1，代码从不复位它，传输完成后进入 `HAL_Delay(100)` 空闲循环，不再启动第二次传输。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件 CS | 推挽输出，上拉，初始拉高 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| DMA | TX / RX | DMA2 Stream3 / Stream4，通道 3，`DMA_NORMAL`，优先级 HIGH，NVIC 优先级 `(2U, 0U)` |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+SPI 与串口引脚都在 `main.c` 里配置，`stm32f4xx_hal_msp.c` 只使能时钟并绑定 DMA 流。八个实例中没有 `SystemClock_Config`，SCK 频率取复位默认 APB2 的算术结果。
+
+### 关键参数与调优
+
+- 预分频决定 SCK：复位默认 APB2 为 16 MHz 时，预分频 16 得 1 MHz，预分频 8 得 2 MHz，预分频 32 得 500 kHz。接真实从设备时先按设备手册把 SCK 压到上限以内，再提高。
+- 传输长度由 `HAL_SPI_TransmitReceive_DMA` 的长度参数决定，当前为 4 字节、32 个 SCK 时钟。改长度时片选的拉低与拉高仍包住整个 DMA 传输。
+- 两个 DMA 流的 `FIFOMode` 为关闭，`FIFOThreshold` 的 `FULL` 设置不参与传输。`DMA_NORMAL` 是单发模式，传输完成后流自动停下。
+- 轮询用 `while (!spi_done)` 加 `HAL_Delay(10)`，观测等待由 10 ms 粒度决定，不是传输耗时。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x` 加两位大写十六进制与换行，最后 `spi-dma done`。无从设备时 `rx[0]` 的值由 MISO 悬空电平决定，不应解读为设备数据。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 程序停在传输等待处 | DMA 完成回调未触发，NVIC 或 DMA 绑定未生效 | 核对 MSP 中的 DMA 流绑定与中断使能 |
+| `rx[0]` 为 `00` 或 `FF` | MISO 悬空，`rx[1]` 至 `rx[3]` 未打印 | 接从设备并打印全部接收字节后再判断 |
+| 片选一直拉低 | 传输未完成，`spi_done` 未置位 | 先查完成回调，再处理片选 |
+| 第二次传输无反应 | `spi_done` 未复位 | 先清 `spi_done` 再重新启动 DMA |
+| 从设备收不到数据 | 模式不是模式 0，或 SCK 超过设备上限 | 核对 `CLKPolarity`、`CLKPhase` 与预分频 |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证模式 0 与 1 MHz SCK 在真实从设备下的硬件行为、悬空 MISO 的读数、以及单发 DMA 完成回调的硬件行为。
