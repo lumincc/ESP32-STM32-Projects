@@ -810,3 +810,44 @@ dense_weights[o * DENSE_IN + k]`，
 
 构建 VERIFIED（Round 57）。
 硬件行为 INCONCLUSIVE：未烧录、未验证合成图像与合成权重在真实 CMSIS-NN 卷积下的硬件行为、池化与密集层读数的硬件行为、以及尺寸改动后的硬件行为。
+
+## 深度文档（Round 70）
+
+### 原理
+
+本页讲量化偏移的不对称、钳位对池化的影响与密集层累加的界限。`run_inference` 先把每个像素减 128 转成 `int8_t`：255 变为 127，0 变为 -128，空白图因此变成均匀的 -128 字段，白色与黑色离零的距离差 1。卷积用 CMSIS-NN 的 `arm_convolve_s8`，3x3 卷积核、4 个通道、步长 1、无填充，输出 26x26x4；激活钳位为 0 至 127，负的卷积结果在池化之前被钳成 0，池化看到的都是非负值。2x2 最大池化把输出缩到 13x13x4，共 676 个值，第一个池化格的种子取 `conv_output` 的左上格，随后双循环又把同一格算一遍，最大值不受重复计算影响。
+
+密集层对每个输出累加 `dense_biases[o]` 加上 676 项 `pooled[k] * dense_weights[o*676 + k]`。`pooled` 的值在 0 至 127 之间，密集权重在 -4 至 4 之间，单项绝对值最大为 508，676 项之和的绝对值最大为 343408，加偏置 32 的界限为 343440，远小于 `int32_t` 的上限，累加不会溢出。`print_int` 对负数用 `-(value + 1) + 1` 取绝对值，避免 `INT32_MIN` 取负溢出。`fill_rect` 的上下左右界都包含端点，五个矩形画出数字 5。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 器件 | STM32F429 | `STM32F429xx`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB（`stm32f429.ld`） |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+引脚配置全部在 `stm32f4xx_hal_msp.c` 的 `HAL_UART_MspInit` 中完成。构建链接三个 CMSIS-NN 源文件：`arm_convolve_s8.c`、`arm_nn_mat_mult_kernel_s8_s16.c`、`arm_q7_to_q15_with_offset.c`。八个实例中没有 `SystemClock_Config`，时钟取 `HAL_Init` 的复位默认值。
+
+### 关键参数与调优
+
+- 四个通道共用同一组量化参数：`multipliers[i]` 全部为 `0x40000000`，`shifts[i]` 全部为 0，通道之间没有各自的缩放差异；改某个通道的乘子只影响该通道的再量化。
+- `conv_scratch` 为 32 个 `int16_t`，共 64 字节；`ctx.size` 取 `arm_convolve_s8_get_buffer_size` 的返回值，代码未检查它是否超过 64 字节。
+- 权重范围由抽取模数决定：卷积权重 -8 至 8，卷积偏置 -16 至 16，密集权重 -4 至 4，密集偏置 -32 至 32；放宽密集权重模数时按 676 项累加重新核对 `int32_t` 界限。
+- 图像缓冲 `img` 为栈上 784 字节数组；`HAL_Delay(1000)` 决定两轮报告间隔，`latency_ms` 只覆盖 `run_inference`。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-mnist start`，随后每轮打印 `pattern=5 predicted=D confidence=C latency_ms=M` 与 `pattern=blank predicted=D confidence=C latency_ms=M`，间隔约 1 秒。`predicted` 为 0 至 9 的整数，`confidence` 为非负整数，`latency_ms` 为非负整数。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `5` 与 `blank` 预测相同 | 合成权重未训练，两幅图的分数排序可以相同 | 属预期限制，本例只演示流水线 |
+| `latency_ms=0` | 推理耗时小于 1 ms tick 分辨率 | 以 1 ms 为分辨率理解，勿当作零耗时 |
+| 改图像尺寸后卷积异常 | `conv_scratch[32]` 容量未随尺寸复核 | 先确认所需缓冲大小，再改数组尺寸 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证量化偏移与钳位在真实 CMSIS-NN 卷积下的硬件行为、密集层累加读数的硬件行为、以及缓冲尺寸改动后的硬件行为。

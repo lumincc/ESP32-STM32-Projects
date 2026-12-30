@@ -1556,3 +1556,48 @@ PA0 的上升沿与下降沿由捕获回调读 PA0 当前电平区分，不看�
 
 构建 VERIFIED（Round 38）。
 硬件行为 INCONCLUSIVE：未烧录、未验证回波捕获与距离换算在真实 HC-SR04 下的硬件行为、等待窗口内无回波的硬件行为、以及 DMA 搬运时序的硬件行为。
+
+## 深度文档（Round 70）
+
+### 原理
+
+本页讲触发窗口内的竞态、边沿判别方式与样本搬运的编程方式。`trigger_pulse` 先把 PA1 拉高 10 ms，再拉低，最后才清 `pulse_done`、`rising_capture` 与 `falling_capture`；触发高电平期间若回波已经到达，捕获回调会先置 `pulse_done`，随即被 `trigger_pulse` 的清零覆盖，这一轮的回波丢失。`HAL_TIM_IC_CaptureCallback` 不看捕获标志位，而是读 PA0 当前电平区分上升沿与下降沿：电平高记上升沿，电平低记下降沿并置 `pulse_done`。
+
+TIM2 预分频 83 按 84 MHz 算术得到 1 µs 一个计数，周期为 `0xFFFFFFFF`，计数器约 4294.97 秒回绕一次；等待窗口只有 500 ms，`falling_capture > rising_capture` 的检查在窗口内不会因回绕误判，跨回绕的脉宽会被判为无回波。`store_sample` 直接编程 DMA1 Stream2 的寄存器：先清 `EN`，把 `PAR` 指向栈上的 `duration_us`，`M0AR` 指向 `sample_buffer[sample_index]`，`NDTR` 设为 1，再置 `EN`，不等搬运完成标志。MSP 里用 HAL 配置的 `dma_sample` 已绑定到 `tim->hdma[TIM_DMA_ID_CC1]`，但 `store_sample` 不走 HAL DMA 启动接口。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 推挽输出，不上拉，初始拉低 |
+| PA0 | HC-SR04 Echo | `GPIO_AF1_TIM2`，双边沿输入捕获，通道 1 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| 定时 | TIM2 捕获 | 预分频 83，周期 `0xFFFFFFFF`，NVIC 优先级 `(2U, 0U)` |
+| DMA | 样本搬运 | DMA1 Stream2，通道 5，字对齐，`DMA_CIRCULAR`，优先级 HIGH |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+输入捕获配置为双边沿、`ICPrescaler` 除 1、`ICFilter` 为 0。八个实例中没有 `SystemClock_Config`；计数单位按 84 MHz 的算术写定，复位默认时钟下实际计数单位会变，距离公式的换算随之偏离。
+
+### 关键参数与调优
+
+- `SAMPLE_COUNT` 为 8，平均只在环形缓冲回绕后计算；改样本数时同步改 `sample_buffer` 尺寸与回绕判断。
+- 等待窗口 500 ms 对应的脉宽上限按公式换算约 85750 mm，但 `avg_mm` 是 `uint16_t`，超过 65535 mm 时回绕；实际量程受此上限约束。
+- 触发脉宽为 `HAL_Delay(10)` 的 10 ms，间隔为 `HAL_Delay(200)` 的 200 ms；缩短间隔会加快采样，也会缩短搬运的完成裕量。
+- `average_duration` 用整数除法求平均，向下截断；`print_u32` 固定输出 6 位零补数字加换行。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `hcsr04-dma ready`，之后每凑满 8 个有效回波打印 `avg_mm=NNNNNN` 与 `avg_us=NNNNNN`；无回波的轮次打印 `no echo`。`avg_mm` 与 `avg_us` 均为 6 位零补数字。首次平均出现在第 8 个成功样本之后，不早于约 1.76 秒。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 只有 `no echo` | 回波未到达，或 PA0 未接 Echo | 核对 PA1/PA0 接线与传感器供电，确认有反射面 |
+| `avg_mm` 随距离增大而跳变 | `uint16_t` 在 65535 mm 处回绕 | 把量程限制在 65535 mm 以内再解读 |
+| 距离读数整体偏大或偏小 | 计数单位随主频变化，1 µs 假设不成立 | 核对主频与预分频 83 的组合 |
+| 长时间不打印平均值 | 成功样本不足 8 个，无回波轮次不存样本 | 检查回波质量，`no echo` 的轮次不计入 |
+| 偶发平均值异常 | 搬运无完成等待，样本在间隔内被覆盖 | 保持 200 ms 间隔，或补搬运完成等待 |
+
+构建 VERIFIED（Round 38）。
+硬件行为 INCONCLUSIVE：未烧录、未验证触发窗口内竞态的硬件行为、边沿判别与 DMA 寄存器编程搬运在真实 HC-SR04 下的硬件行为、以及计数单位随主频变化的硬件行为。

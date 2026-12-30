@@ -1543,3 +1543,45 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 39）。
 硬件行为 INCONCLUSIVE：未烧录、未验证追加日志在真实扇区 11 下的硬件行为、擦除重来时的硬件行为、以及无读回校验时写失败的硬件行为。
+
+## 深度文档（Round 70）
+
+### 原理
+
+本页讲记录的实际跨度、两字编程的非原子性与扫描的终止条件。扇区 11（`0x080E0000`，128 KiB）的前段用作追加日志：word 0 存魔数 `0x45504552`（"EEPR"），从 word 1 起每两字存一条记录，依次是序号与值。128 对记录占 word 1 至 word 256，共 257 个字（含魔数）；`EEPROM_WORD_COUNT` 为 256，`eeprom_find_next` 的扫描条件是 `i < EEPROM_WORD_COUNT`，最大空位为 word 255，随后 `eeprom_store` 写入 word 255 与 word 256。word 256 超出命名窗口 256 字，但仍在 128 KiB 扇区之内。
+
+每条记录分两次编程：先写序号，再写值，每次编程单独解锁、编程、上锁。`HAL_FLASH_Program` 与 `HAL_FLASHEx_Erase` 的返回值不检查，擦除的 `sector_error` 也不用；编程后不读回校验。`eeprom_last_value` 从 word 1 起步进 2 字扫描，遇到序号为 `0xFFFFFFFF` 的字即停止，返回最后一条完整记录的序号与值；序号已写而值未写时，扫描会把 `0xFFFFFFFF` 当作值读出。`flash_word` 用 `volatile` 指针直接读闪存字。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 存储 | 扇区 11 | `0x080E0000` 起，前 257 个字，Bank 1，电压范围 3 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+存储不需要外部器件，扇区 11 是否被程序占用取决于实际镜像大小，链接脚本的 1 MiB 长度字段只声明上限。八个实例中没有 `SystemClock_Config`，擦除与编程的时序由 HAL 处理。
+
+### 关键参数与调优
+
+- `EEPROM_WORD_COUNT` 为 256，但记录实际延伸到 word 256；改这个数时要同时核对 `eeprom_find_next` 的扫描上界与 `eeprom_last_value` 的读出上界，容量与擦除重来的阈值随之变化。
+- 擦除只针对 `FLASH_SECTOR_11` 一个扇区，电压范围为 `FLASH_VOLTAGE_RANGE_3`，擦除只在魔数不匹配或存储区满时发生，正常复位只追加、不擦除。
+- 存储区满时先擦除整扇区、重写魔数，再从 word 1 重新开始；此时 `eeprom_last_value` 在空日志上返回序号 0，下一条记录序号为 1。
+- `print_u32` 固定输出 10 位零补数字加换行，`last_seq=`、`last_value=` 与 `after_store_*` 共用这一格式。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=` 与 `last_value=`（首启为 0 与 0，此后为上一启存下的序号与 12345），再打印 `after_store_seq=` 与 `after_store_value=`（12345），最后 `flash-eeprom done`。每启一次，`last_seq` 恰好比上一启的 `after_store_seq` 小 1。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首启 `last_seq` 不为 0 | 扇区此前已写入过记录 | 擦除扇区后重新上电验证首启读数 |
+| 每次复位序号都增长 | 每次复位都无条件追加一条记录 | 属预期行为；要幂等需改存储逻辑 |
+| `after_store_value` 不是 12345 | 编程失败或记录区损坏，代码不读回校验 | 补读回校验后再判断写入是否成功 |
+| 记录突然回到序号 1 | 存储区已满，触发整扇区擦除重来 | 以 128 对为容量上限规划写入次数 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 39）。
+硬件行为 INCONCLUSIVE：未烧录、未验证记录跨度到 word 256 的硬件行为、两字编程非原子性的硬件行为、以及无读回校验时写失败的硬件行为。
