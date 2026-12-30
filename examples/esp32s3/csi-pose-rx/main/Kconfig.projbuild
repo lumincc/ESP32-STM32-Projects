@@ -1,0 +1,21 @@
+menu "CSI Pose RX Configuration"
+
+config CSI_POSE_RX_CHANNEL
+    int "Wi-Fi channel"
+    range 1 13
+    default 1
+
+config CSI_POSE_RX_BAUDRATE
+    int "UART1 baud rate"
+    range 9600 921600
+    default 921600
+
+config CSI_POSE_RX_UART_TX_GPIO
+    int "UART1 TX GPIO"
+    default 17
+
+config CSI_POSE_RX_UART_RX_GPIO
+    int "UART1 RX GPIO"
+    default 18
+
+endmenu
