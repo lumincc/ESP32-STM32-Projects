@@ -3359,3 +3359,46 @@ self-tests present (device-side, not yet observed). No hardware
 was flashed or observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 68: elv1-tlv (SML TLV record walker)
+
+New instance `examples/esp32s3/elv1-tlv/`. The TLV layer as its
+own core, complementing `elv1-sml` (frame/CRC) and `elv1-decode`
+(OBIS). `main/tlv.c` is ESP-IDF-free and exposes two walkers over
+a named data shape (`tlv_cursor_t`, `tlv_record_t`, `tlv_status_t`,
+`tlv_stats_t`): `tlv_walk_buffer` walks top-level records
+(2-bit type, 6-bit length, 0x3F extended length summed in 6-bit
+chunks capped at 0xFFFF, type 3 invalid, int length 0 or >8 and
+bool length != 1 are length errors, truncation stops the walk)
+and `tlv_extract_obis` parses value-list entries (optional entry
+header, 6-byte OBIS with A byte <= 4, 0-2 optional ints, length-3
+value list or bare int/octet value, scaler -6..6) into
+`tlv_obis_cb_t` deliveries. Both walkers return a `consumed`
+prefix so the UART task drops only processed bytes and keeps the
+unconsumed tail on truncation without re-delivering entries.
+`main.c` adds UART1 glue, OBIS formatting (unit table 27..37,
+decimal scaling), a startup self-test (valid entry, truncated
+extended length, bad OBIS A=9), and a periodic report task.
+Upstream candidate verified with `gh api repos/huirad/pysml`:
+MPL-2.0, pushed 2024-03-24T08:32:58Z, frame shape only.
+Independent rewrite; no upstream code copied. Parent review
+added the `consumed` return after spotting that keeping the
+whole buffer on truncation would re-deliver entries, and removed
+the then-unused `tlv_read_bool`. Build: `source
+~/esp/esp-idf/export.sh && idf.py fullclean && idf.py build` in
+`examples/esp32s3/elv1-tlv` on ESP-IDF v5.5.6 succeeded; after
+fixing one unused-variable warning, a rebuild exited 0 with 0
+`warning:` occurrences and `elv1-tlv.bin` is 0x31d20 bytes
+(204064). Host harness (`gcc -std=c11 -Wall -Wextra -Werror`
+over `tlv.c`) passed 7 cases: valid entry, extended length 70,
+bad type rescan, truncated extended length, bad OBIS, truncated
+payload, and consumed stopping at a partial entry. README
+follows the doc standard. Generated `build/` and `sdkconfig`
+were removed before committing. No hardware was flashed or
+observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-tlv.bin` 0x31d20
+bytes (204064); host harness HOST PASS (7 cases); upstream
+MPL-2.0 via gh api. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
