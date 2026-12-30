@@ -124,6 +124,7 @@
 | `elv1-frame-check.py` | Python 3 + pyserial（校验 SML 帧边界报告：起始 / 结束标记与帧长） |
 | `elv1-rate-check.py` | Python 3 + pyserial（校验 SML telegram 速率限制报告：滑动窗口、telegram 数、速率与丢弃数） |
 | `elv1-log-check.py` | Python 3 + pyserial（校验 SML telegram 事件日志报告：时间戳、OBIS 与计数） |
+| `elv1-stats-check.py` | Python 3 + pyserial（校验 SML telegram 统计聚合报告：窗口、计数与 OBIS 值 min/max/sum） |
 
 ## esp32-flash.sh
 
@@ -1669,6 +1670,30 @@ OBIS 码（SML 六组形式 `a-b:c.d.e*f` 各组 0..255，或
 字段都会使整轮 FAIL。退出码：`0` 有（PASS）、`1` 无
 （FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率
 / 时长）。
+
+## elv1-stats-check.py
+
+```sh
+python3 tools/elv1-stats-check.py --file stats-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-stats-check.py --file stats-log.txt
+python3 tools/elv1-stats-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 74 的 `elv1-stats` 验证用：解析 `ELV1-STATS` / `STATS`
+行。报告形式要求窗口长度（秒，大于 0）、窗口内 telegram 计数
+（非负整数）与该窗口 OBIS 值统计的 min / max / sum（有限数值，
+且 min 不大于 max；sum 须落在 `[count * min, count * max]`
+内，count 为 0 时 sum 须为 0），可选 OBIS 码（SML 六组形式
+`a-b:c.d.e*f` 各组 0..255，或 3..6 组点分形式），支持
+`window=` / `count=` / `min=` / `max=` / `sum=`（或
+`window_s=` / `window_sec=` / `window_seconds=`、
+`telegram_count=` / `telegrams=` / `total=`、
+`minimum=` / `min_value=`、`maximum=` / `max_value=`、
+`total_sum=` / `sum_value=`、`obis=` / `code=`）形式与裸字段
+形式（`window 60 count 3 min 100 max 300 sum 600`）。负计数、
+min 大于 max、sum 越界或缺字段都会使整轮 FAIL。退出码：`0`
+有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8
+文件与无效波特率 / 时长）。
 
 ## 边界
 
