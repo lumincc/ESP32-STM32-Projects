@@ -1,0 +1,47 @@
+menu "ELV1 Stats Configuration"
+
+    config STATS_UART_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 48
+        default 17
+        help
+            GPIO number for the UART transmit line.
+
+    config STATS_UART_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 48
+        default 16
+        help
+            GPIO number for the UART receive line.
+
+    config STATS_UART_BAUD
+        int "UART baud rate"
+        range 300 115200
+        default 9600
+        help
+            Baud rate of the serial link carrying SML telegrams.
+
+    config STATS_OBIS_CAPACITY
+        int "Distinct OBIS codes tracked per window"
+        range 1 32
+        default 16
+        help
+            Maximum number of distinct OBIS codes kept in the statistics table.
+            Observations for a new code beyond this are counted as overflow.
+
+    config STATS_MAX_FRAME_LEN
+        int "Maximum telegram payload length in bytes"
+        range 16 4096
+        default 1024
+        help
+            Payloads longer than this are discarded instead of aggregated.
+
+    config STATS_REPORT_INTERVAL_S
+        int "Periodic report interval in seconds"
+        range 1 300
+        default 5
+        help
+            Interval at which the report task prints window statistics and
+            resets the window aggregates.
+
+endmenu
