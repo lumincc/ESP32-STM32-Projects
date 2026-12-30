@@ -1762,3 +1762,42 @@ TIM2 预分频 83 按 84 MHz 算术得到 1 µs 一个计数，周期为 `0xFFFF
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 59400，data 9，bss 1420，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 GPIO 电平边沿判别与直接编程 DMA 寄存器在真实 HC-SR04 下的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲距离换算与采样节律。`TIM2` 预分频 83 把 84 MHz 计数时钟降为 1 MHz，捕获值即微秒数，Period 设为 `0xFFFFFFFF` 使计数器近乎自由运行。`trigger_pulse` 拉高 PA1 持续 10 ms 后拉低，随后等待 `pulse_done` 最多 50 次 `HAL_Delay(10)`，即 500 ms 超时；只有 `falling_capture > rising_capture` 时才把 `falling_capture - rising_capture` 存入环形缓冲。`average_duration` 对 `SAMPLE_COUNT` 8 个样本求和后整数除以 8，`avg_mm` 用 `(avg_us * 343U) / 2000U` 换算：343 是声速 m/s，乘以微秒再除以 2000 等于声程除以 2 换算成毫米。`sample_ready` 只在 `sample_index` 回绕到 0 时置位，所以第一次报告要等满 8 次有效采样；超时打印 `no echo` 的轮次不计入样本。每轮结束 `HAL_Delay(200)`，两次触发间隔至少 200 ms 加等待时间。计数器在 1 MHz 下约 4295 秒回绕一次，`falling_capture > rising_capture` 的判据在回绕跨越时可能误判。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 推挽输出，不上拉，高速，初始低电平 |
+| PA0 | HC-SR04 Echo | `GPIO_AF1_TIM2`，推挽，高速，不上拉 |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | HC-SR04 | 超声波测距，触发脉冲 10 ms |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld` |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA1 时钟，`HAL_TIM_MspInit` 使能 TIM2 时钟并把 `dma_sample`（DMA1 Stream2，通道 5，字对齐，循环模式，优先级高）挂到 `tim->hdma[TIM_DMA_ID_CC1]`。`echo_init` 配置 `TIM_CHANNEL_1` 双边沿捕获，`ICFilter` 为 0。串口 115200 8N1，无流控。
+
+### 关键参数与调优
+
+- 超时预算 50 × 10 ms = 500 ms：对应约 85 m 量程上限，缩短超时会把远距离回波判为无回波。
+- 换算系数 343/2000：声速随温度变化，室内温度约 20 ℃ 时 343 m/s 合理，户外测量时按温度修正系数。
+- 平均窗口 8 个样本：窗口越大读数越稳，首次报告越晚，改 `SAMPLE_COUNT` 时 `sample_ready` 的回绕判据自动跟随。
+- 计数器 Period `0xFFFFFFFF`：约 4295 秒回绕一次，长跑测试需处理回绕，短测可忽略。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `hcsr04-dma ready`，前 7 次有效采样无输出，满 8 次后打印 `avg_mm=NNNNNN` 与 `avg_us=NNNNNN`，之后每 8 次有效采样报告一次；无回波的轮次打印 `no echo`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 长时间只打印 `no echo` | 回波未到达或超时 500 ms 不够 | 检查 Echo 接线与量程，必要时延长等待次数 |
+| 首次报告迟迟不出现 | 有效样本未满 8 个 | 统计有效采样次数，超时轮次不计入 |
+| 距离读数系统性偏大 | 声速系数与环境温度不符 | 按温度修正 343 系数后复测 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 59400，data 9，bss 1420，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证距离换算与采样节律在真实 HC-SR04 下的硬件行为。

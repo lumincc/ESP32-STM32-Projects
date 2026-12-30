@@ -1681,3 +1681,43 @@ SPI 模式 0，预分频 16，8 位，MSB 先行，`NSS` 软件控制，CRC 关�
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 句柄归属与片选时序在真实 SPI 链路上的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲单次全双工传输的时序与等待方式。`main` 先把 PA4 拉低，再调用 `HAL_SPI_TransmitReceive_DMA` 发 4 字节 `{0xDE, 0xAD, 0xBE, 0xEF}`，随后以 `HAL_Delay(10)` 轮询 `spi_done`，完成后再把 PA4 拉高；`spi_done` 由 `HAL_SPI_TxRxCpltCallback` 在 SPI1 完成时置 1。传输是全双工的：发送的同时 `rx` 缓冲被填充，`rx` 初始为全 0，只打印 `rx[0]`，其余 3 字节不输出。SPI 配置为模式 0（`SPI_POLARITY_LOW`、`SPI_PHASE_1EDGE`），MSB 先行，8 位数据，软件片选，预分频 16，时钟分频比固定。`print_hex` 把两个十六进制字符加换行直接发走，不写 NUL 终止符。等待没有超时上限：`spi_done` 不置位时主循环只会无限 `HAL_Delay(10)`，且 `spi_done` 在传输前不复位，第二次传输若复用同一标志会立即误判完成。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，初始置高 |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld` |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_SPI_MspInit` 使能 SPI1 时钟并把 `dma_tx`（DMA2 Stream3）与 `dma_rx`（DMA2 Stream4）挂到 `hspi->hdmatx`/`hdmarx`，均为通道 3、字节对齐、FIFO 关闭、优先级高。`SPI1_IRQHandler` 与两个 DMA 中断入口都在 `main.c` 中。串口 115200 8N1，无流控。
+
+### 关键参数与调优
+
+- 预分频 16 决定 SCK 频率：实际 SCK 等于 SPI1 时钟除以 16，本例无 `SystemClock_Config`，改分频前先确认 APB2 时钟。
+- `spi_done` 传输前不复位：要重复传输时先清 0，再启动 DMA，否则轮询立即通过。
+- 等待无超时：需要故障可见时给轮询加计数上限，超时后打印状态并释放片选。
+- 只打印 `rx[0]`：回环或从机数据验证时把打印扩到全部 4 字节，`print_hex` 的换行格式不变。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `spi-dma start`，随后打印一行 `rx[0]=0xNN`（回环时为 `DE`），最后打印 `spi-dma done`，之后每 100 ms 空转。传输只发生一次。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 程序停在轮询处 | `spi_done` 未置位，DMA 或 SPI 中断未使能 | 核对 DMA2 Stream3/4 与 SPI1 的 NVIC 使能 |
+| `rx[0]` 为 `00` | 从机未响应或 MISO 未接 | 检查 PA6 与从机接线，确认片选已拉低 |
+| 收到的数据整体移位 | CPOL/CPHA 与从机模式不一致 | 保持模式 0（低电平、首边沿）并核对从机配置 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 35736，data 9，bss 1388，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证单次全双工传输与无超时轮询在真实 SPI 链路上的硬件行为。

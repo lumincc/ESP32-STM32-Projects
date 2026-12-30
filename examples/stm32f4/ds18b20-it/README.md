@@ -1729,3 +1729,42 @@ ROM 搜索把每个位用 `rom[...] |=` 累加进传入的缓冲。`main` 只在
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 ROM 搜索静态状态与位槽时序预算在真实 1-Wire 总线上的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲温度解码与轮询节律。`read_device_temp` 用 MATCH ROM（0x55）选中单个器件，发 CONVERT T（0x44）后 `HAL_Delay(1000)` 等待，再 MATCH ROM 发 READ SCRATCHPAD（0xBE）读回低字节与高字节，拼成 `int16_t temp_x16` 后按 `(temp_x16 * 10) / 16` 换算成 0.1 ℃ 定点值，整数除法向零截断。每个器件依次单独转换，不是总线广播：`device_count` 个器件每次轮询要串行等待，轮询周期实际是 1 秒加每器件约 1 秒。`TIM2` 的 Period 999999 与预分频 83 构成 1 秒节拍，`HAL_TIM_PeriodElapsedCallback` 只做 `poll_count++` 与 `poll_pending = 1U`，主循环以 10 ms 轮询消费标志，节拍到来期间的多次触发只保留一个待处理标志。`print_u16` 固定输出 5 位零填充数字，负温度先打印 `-` 再打印绝对值。`ow_delay_us` 按每循环约 2 个周期、42 周期/微秒换算，注释假设 84 MHz 系统时钟。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据线 | 推挽输出/输入切换，上拉，高速 |
+| PA2 / PA3 | USART2 TX / RX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| 器件 | DS18B20 | 1-Wire，ROM 搜索上限 `OW_MAX_DEVICES` 4 个 |
+| 器件 | STM32F407 | `STM32F407xx`，`startup_stm32f407xx.s`，`stm32f407.ld` |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟，`HAL_TIM_Base_MspInit` 使能 TIM2 时钟；PA0 与 UART 引脚在 `main.c` 的 `ow_gpio_init` 与 `uart_init` 中配置。`main.c` 无 `SystemClock_Config`，`ow_delay_us` 的 42 周期/微秒换算需对照实际系统时钟复核。
+
+### 关键参数与调优
+
+- 转换等待 `HAL_Delay(1000)`：12 位分辨率的最长转换时间是 750 ms，1000 ms 留有余量，改分辨率时同步调整等待。
+- 轮询节律由 TIM2 1 秒节拍加串行转换决定：多器件时实际报告间隔超过 1 秒，`poll_pending` 只保证每节拍处理一次。
+- `temp_x10` 向零截断：负温度的显示值比真实值偏高最多 0.1 ℃，比较精度时按截断口径解读。
+- `ow_delay_us` 的 42 周期/微秒假设 84 MHz：时钟不符时位槽时序整体漂移，先确认系统时钟再调微秒数。
+
+### 预期输出与故障排查
+
+预期输出：先打印 `ds18b20-it start`，逐个打印 `found rom=XX ...`，再打印 `devices=N`，随后打印 `ds18b20-it polling`，每轮逐器件打印 `dev=00000 rom=...` 与 `temp_x10=NNNNN`（负值带 `-`）。无器件时打印 `no device` 后仍进入轮询。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 温度恒为 `8500` 量级 | 转换等待不足，读到未转换的寄存器初值 | 保持 `HAL_Delay(1000)` 或按分辨率确认等待时长 |
+| 报告间隔远大于 1 秒 | 器件数多，串行转换叠加 | 按器件数估算周期，必要时改用总线广播转换 |
+| 读不到器件 | 位槽时序漂移，系统时钟与 42 周期/微秒假设不符 | 先确认系统时钟，再复核 `ow_delay_us` 换算 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证温度解码与轮询节律在真实 1-Wire 总线上的硬件行为。

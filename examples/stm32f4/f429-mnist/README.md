@@ -1010,3 +1010,42 @@ dense_weights[o * DENSE_IN + k]`，
 
 构建 VERIFIED（Round 74，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证通道末布局与 -128 输入偏移在真实 CMSIS-NN 卷积下的硬件行为。
+
+## 深度文档（Round 75）
+
+### 原理
+
+本页讲定点量化范围与合成样本几何。`run_inference` 先把 8 位灰度图逐像素减 128 转成 `int8_t`，白 255 映射为 127，黑 0 映射为 -128，负值域比正值域多 1。卷积参数全部固定：输入偏移与输出偏移都是 0，步长 1，无填充，无膨胀，激活钳位为 [0, 127]，每通道乘子 `0x40000000`、移位 0。权重由 xorshift32 种子 `0x12345678U` 抽取，卷积核 `rng_next() % 17U - 8` 落在 [-8, 8]，卷积偏置 `rng_next() % 33U - 16` 落在 [-16, 16]，全连接权重 `rng_next() % 9U - 4` 落在 [-4, 4]，全连接偏置 `rng_next() % 65U - 32` 落在 [-32, 32]。合成数字 `5` 由 `fill_rect` 的五个包含端点矩形拼成：顶横 y 3–5、左竖 y 3–13、中横 y 12–14、右竖 y 13–23、底横 y 22–24，x 分别为 4–23、4–6、4–23、20–22、4–23；`make_blank` 只清零。卷积工作区 `conv_scratch` 是 32 个 `int16_t`，`ctx.size` 由 `arm_convolve_s8_get_buffer_size` 决定。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | `GPIO_AF7_USART2`，推挽，高速，不上拉；本例只发送 |
+| 器件 | STM32F429 | `STM32F429xx`，`startup_stm32f429xx.s`，`stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 串口 | 调试输出 | 115200 8N1，无流控，`HAL_UART_Transmit` 阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。`CMakeLists.txt` 额外链接 CMSIS-NN 的 `arm_convolve_s8.c`、`arm_nn_mat_mult_kernel_s8_s16.c` 与 `arm_q7_to_q15_with_offset.c`，工具链用 `-mfpu=fpv4-sp-d16 -mfloat-abi=softfp`。
+
+### 关键参数与调优
+
+- 输入偏移 -128 是非对称的：黑像素 -128 参与卷积求和，改偏移时同步检查激活钳位 [0, 127] 的上界。
+- 乘子固定 `0x40000000`、移位 0：这是示例的固定缩放，换训练得到的量化参数时乘子与移位要成对更换。
+- `fill_rect` 的 y/x 区间都包含端点：矩形高度是 `y1 - y0 + 1`，描边改粗时优先调 `y1`/`x1`，避免与相邻笔画重叠后形状改变。
+- `conv_scratch` 大小与 `ctx.size` 绑定：换卷积尺寸后先查 `arm_convolve_s8_get_buffer_size` 的返回值再改数组长度。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-mnist start`，随后每轮打印 `pattern=5 predicted=N confidence=C latency_ms=M` 与 `pattern=blank` 的一行，间隔约 1 秒。`predicted` 是 0–9 的整数，`confidence` 是 top1 与 top2 的整数分数差。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 卷积输出全为 0 | 激活钳位下界被改或输入偏移错误 | 核对 `activation.min = 0` 与逐像素减 128 |
+| 数字 5 的笔画缺失 | `fill_rect` 区间端点被改成不包含 | 按 y/x 区间复核五个矩形的端点 |
+| 换尺寸后卷积崩溃 | `conv_scratch` 未按新 `ctx.size` 扩容 | 先算 `arm_convolve_s8_get_buffer_size` 再改数组 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 75，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证定点量化范围与合成数字几何在真实 CMSIS-NN 卷积下的硬件行为。
