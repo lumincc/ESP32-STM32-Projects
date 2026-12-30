@@ -3068,3 +3068,41 @@ Evidence. Build exit 0 with 0 warnings; `uac2_host.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 136. Round 61 new instance netlink-core
+
+New instance `examples/esp32s3/netlink-core` (Sega Saturn
+NetLink protocol parsing core): UART1 input (TX GPIO 17,
+RX GPIO 16, 9600 baud) feeding a dial-string parser
+(PPP / WAIT `#0XX#` / MATCH `#NXX#` / IGNORE), a call
+state machine (IDLE, DIALING, WAITING_ANSWER, CONNECTED,
+HANGUP) driven by RING/ata/NO CARRIER byte-stream
+detection, an NL chunked-packet pack/unpack pair
+(128-byte payload, 5 chunks, sequence-ordered
+reassembly), and an HDLC/PPP negotiation skeleton
+(FCS-16 X.25, LCP Configure-Ack / Terminate-Ack echo,
+IPCP option logging). Boot self-tests cover NL
+round-trip, dial parsing, and an LCP ack. Upstream
+willll/ESP-SaturnModem-bridge verified MIT (pushed
+2026-12-29) by the parent; implementation is an
+independent rewrite. Scope is protocol-only: no USB
+modem, no line-voltage circuit, no phone-line
+simulation. Implementation delegated to a
+`pstack:poteto-agent` subagent under the Feature playbook;
+parent reviewed the diff, ran deslop (no slop found), and
+rebuilt independently. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/netlink-core` succeeded with 0
+`warning:` occurrences; `netlink-core.bin` is 0x2f9b0
+bytes (194992). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths, no absolute lane paths). Generated
+`build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed, so hardware behaviour
+stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `netlink-core.bin`
+0x2f9b0 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
