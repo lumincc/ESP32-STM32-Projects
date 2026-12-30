@@ -1,0 +1,26 @@
+menu "WiFi CSI Flip Configuration"
+
+config CSI_FLIP_SSID
+    string "Target Wi-Fi SSID"
+    default ""
+
+config CSI_FLIP_PASSWORD
+    string "Target Wi-Fi password"
+    default ""
+
+config CSI_FLIP_PING_COUNT
+    int "Pings per ping session"
+    range 1 100
+    default 20
+
+config CSI_FLIP_WINDOW_S
+    int "Collection window (seconds)"
+    range 10 300
+    default 60
+
+config CSI_FLIP_PING_INTERVAL_MS
+    int "Ping interval (ms)"
+    range 100 5000
+    default 1000
+
+endmenu

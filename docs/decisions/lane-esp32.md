@@ -3106,3 +3106,37 @@ Evidence. Build exit 0 with 0 warnings; `netlink-core.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 137. Round 62 new instance wifi-csi-flip
+
+New instance `examples/esp32s3/wifi-csi-flip` (Wi-Fi CSI
+signal-flip diagnostic): STA joins a target 2.4 GHz
+network, enables the CSI callback (`esp_wifi_set_csi_rx_cb`,
+legacy `wifi_csi_config_t` fields on ESP32-S3), pings the
+gateway in sessions over a fixed window, and reports the
+flip rate over serial: per-sample sign changes of the
+first 8 I/Q pairs, normalized as flips / (samples * 8),
+with a stable/flipping verdict at 0.05. Upstream
+composedly13/Wiflip verified MIT (pushed 2026-12-29) by
+the parent; implementation is an independent rewrite.
+Serial report only; no WebUSB browser-burn flow.
+Implementation delegated to a `pstack:poteto-agent`
+subagent under the Feature playbook; parent reviewed the
+diff, ran deslop (12 lines of dead state and unreachable
+guards removed, behaviour unchanged), and rebuilt
+independently. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/wifi-csi-flip` succeeded with 0
+`warning:` occurrences; `wifi-csi-flip.bin` is 0xb8710
+bytes (755472). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths, no absolute lane paths). Generated
+`build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed, so hardware behaviour
+stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `wifi-csi-flip.bin`
+0xb8710 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
