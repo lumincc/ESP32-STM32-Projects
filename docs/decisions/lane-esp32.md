@@ -3027,3 +3027,44 @@ Evidence. Build exit 0 with 0 warnings; `ghostlight-node.bin`
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 135. Round 60 upgrade of instance uac2-host
+
+Upgraded the existing `examples/esp32s3/uac2-host`
+instance (Round 12, enumeration only) to the ESP-IDF
+v5.5.6-achievable UAC2 subset: USB host enumeration kept,
+plus a descriptor parser walking the full config
+descriptor (Audio Control subtypes: header, input/output
+terminals, mixer/selector/feature/processing/extension
+units, clock selector/source/valid-source units; Audio
+Streaming subtypes: interface header, Type I/II/III
+formats with preferred sample rate, AS endpoint
+attributes), a clock-topology table with terminal-link
+resolution, and a stream start/stop state report driven
+by AS-interface presence. No isochronous streaming in
+v5.5.6, so playback/capture remain out of scope.
+Upstream Averyy/esp-uac2-host verified MIT (pushed
+2026-12-29) by the parent; implementation is an
+independent rewrite. Parent review caught and fixed two
+walk-bound bugs (clamping the descriptor walk to
+`sizeof(config_desc->val)` = 9, which made both walks
+unreachable; the host library allocates the full
+`wTotalLength` buffer) and the AC Header `wTotalLength`
+offset. Implementation delegated to a
+`pstack:poteto-agent` subagent under the Feature playbook;
+parent reviewed the diff, ran deslop (comment-only edits),
+and rebuilt independently. Build: `source ~/esp/esp-idf/export.sh
+&& idf.py fullclean && idf.py build` in
+`examples/esp32s3/uac2-host` succeeded with 0 `warning:`
+occurrences; `uac2_host.bin` is 0x34aa0 bytes (216704).
+README follows `docs/project-context/doc-standard.md`
+(seven sections, relative build paths, no absolute lane
+paths). Generated `build/` and `sdkconfig` were removed
+before committing. No hardware was flashed or observed, so
+hardware behaviour stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `uac2_host.bin`
+0x34aa0 bytes. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE.
