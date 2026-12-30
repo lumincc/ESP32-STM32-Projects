@@ -2084,3 +2084,56 @@ Evidence. 未运行：本机无 Round 58 目标硬件（Wi-Fi NAT /
 DNS relay 串口未确认），未烧录任何实例固件；新脚本仅用
 合成文件。真实 NAT 转发与 DNS 中继未实测。
 Verdict. INCONCLUSIVE
+
+## Round 59 — 复核现有脚本对新实例的覆盖
+
+分支 `lumin/lane-tools-r59`（从 `origin/main` `48cbf78` 切出）。
+本轮按 poteto-mode Feature playbook 执行：先 Read SKILL.md 与
+`playbooks/feature.md`，代码写入委托 `pstack:poteto-agent`
+（`qwen4-35b-a3b-ninfer` xhigh，`[Write Round 59 ghostlight
+and chars checks](19db0a81-83c1-4b6a-8754-7730b3f60a52)`），
+父 chat 复核 diff 并独立验证；提交前走 deslop。本轮只做复
+核与补缺口，未烧录、未对板子做写操作。
+
+### 208. ghostlight 节点心跳 / RS485 / W5500 链路缺口已补
+
+Evidence. 复核发现 `tools/` 无 ghostlight / rs485 /
+heartbeat 相关脚本（仅有旧 W5500 Modbus 网关脚本）。新增
+`tools/ghostlight-check.py`（默认 dry-run；判定
+`GHOSTLIGHT` / `NODE` / `RS485` 行的节点 1..255、心跳
+present/ok/alive、RS485 通道 0..1 且字节数 1..256、链路
+up/ok，支持 `node=`/`heartbeat=`/`rs485=`/`link=` 与位置
+形式）。dry-run `exit:0`；合成日志 `PASS: 3 ghostlight
+report(s)`（exit 0）；缺心跳、通道 2、字节数 0、链路 down、
+节点 300 均 `FAIL`（exit 1）；缺失文件、无
+`--port`/`--file` `ERROR`（exit 2）。父 chat 独立复测全部
+路径与结果一致。
+Verdict. VERIFIED
+
+### 209. F429 手写字符 GRU 推理报告缺口已补
+
+Evidence. 复核发现 `tools/` 无 chars / gru / handwritten
+相关脚本。新增 `tools/f429-chars-check.py`（默认 dry-run；
+判定 `CHARS` / `F429-CHARS` / `GRU` 行的单大写字母 A..Z、
+置信度 0..1 与可选 latency_ms 0..10000，支持
+`letter=`/`confidence=`/`latency_ms=` 与位置形式）。dry-run
+`exit:0`；合成日志 `PASS: 3 handwritten-character
+report(s)`（exit 0）；小写、多字母、置信度 1.5 / -0.1、
+缺字母、延迟 20000 均 `FAIL`（exit 1）；不存在端口
+`ERROR`（exit 2）。父 chat 独立复测全部路径与结果一致。
+Verdict. VERIFIED
+
+### 210. 现有脚本回归
+
+Evidence. `python3 -m py_compile` 通过。全部 103 个脚本
+dry-run 均 `exit:0`（6 个需目标参数的脚本以 `--port`/
+`--bus`/`--iface`/`--elf` 形式复核，仍默认 dry-run）。
+Verdict. VERIFIED
+
+### 211. Round 59 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 59 目标硬件（ghostlight
+节点 W5500 / RS485 与 STM32F429 手写字符 GRU 未确认），
+未烧录任何实例固件；新脚本仅用合成文件。真实节点心跳与
+字符推理未实测。
+Verdict. INCONCLUSIVE

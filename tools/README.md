@@ -108,6 +108,8 @@
 | `elv1-check.py` | Python 3 + pyserial（解析 ELV1 电表 telegram：OBIS、值与校验和） |
 | `f429-mnist-check.py` | Python 3 + pyserial（解析 STM32F429 MNIST 推理报告：数字、置信度与延迟） |
 | `wifi-nat-dns-check.py` | Python 3 + pyserial（解析 Wi-Fi NAT / DNS relay 报告：AP 子网、NAT 状态与 DNS 上游） |
+| `ghostlight-check.py` | Python 3 + pyserial（解析 ghostlight 节点心跳 / RS485 帧 / W5500 链路报告） |
+| `f429-chars-check.py` | Python 3 + pyserial（解析 STM32F429 手写字符 GRU 推理报告：字母、置信度与延迟） |
 
 ## esp32-flash.sh
 
@@ -1347,6 +1349,37 @@ CIDR，八位组 0..255、前缀 0..32）、NAT 状态（on / forward
 位置形式。无效子网、NAT 关闭、缺 DNS 上游、坏端口不计入。
 退出码：`0` 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错
 误。
+
+## ghostlight-check.py
+
+```sh
+python3 tools/ghostlight-check.py --file ghostlight-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/ghostlight-check.py --file ghostlight-log.txt
+python3 tools/ghostlight-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 59 的 `ghostlight-node` 验证用：解析 `GHOSTLIGHT` /
+`NODE` / `RS485` 行的节点 id（1..255）、心跳标记
+（present / ok / alive）、RS485 帧报告（通道 0..1、字节
+数 1..256）与 W5500 链路状态（up / ok），支持
+`node=`/`heartbeat=`/`rs485=`/`link=` 形式与位置形式；缺
+心跳、坏 RS485 帧、链路 down 不计入。退出码：`0` 有
+（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误。
+
+## f429-chars-check.py
+
+```sh
+python3 tools/f429-chars-check.py --file chars-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/f429-chars-check.py --file chars-log.txt
+python3 tools/f429-chars-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 59 的 `f429-chars` 验证用：解析 `CHARS` /
+`F429-CHARS` / `GRU` 行的预测字母（单大写 A..Z）、置信
+度（0..1）与推理延迟（latency_ms 0..10000，可选），支持
+`letter=`/`confidence=`/`latency_ms=` 形式与位置形式；判定
+至少一条合理报告。退出码：`0` 有（PASS）、`1` 无（FAIL）、
+`2` 端口 / 文件错误。
 
 ## 边界
 
