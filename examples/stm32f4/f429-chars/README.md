@@ -499,3 +499,99 @@ Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero w
 
 构建 VERIFIED（Round 59）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `approx_exp` 量程折减在真实输入下的门饱和行为、计时 1 ms 分辨率下的 `latency_ms` 读数、以及 `print_float4` 进位路径的串口打印。
+
+## 深度文档（Round 67）
+
+### 原理
+
+本页讲门控方程的构成、权重填充的
+顺序敏感性与引脚配置的归属。
+`run_gru` 每步先算两个门：
+
+- `gate_z[j] = sigmoid(b_z[j] + w_z[j]·x + u_z[j]·hidden)`
+- `gate_r[j] = sigmoid(b_r[j] + w_r[j]·x + u_r[j]·hidden)`
+
+再算候选 `candidate[j] = tanh(b_n[j] + w_n[j]·x + u_n[j]·(gate_r ⊙ hidden))`，
+其中候选循环按源下标 `k` 取
+`gate_r[k] * hidden[k]`，复位门作用
+于历史状态的每个分量。最后
+`hidden[j] = (1 - gate_z[j]) * candidate[j] + gate_z[j] * hidden[j]`，
+`gate_z` 保留旧状态的比例。`gru_sigmoid`
+与 `gru_tanh` 都经 `approx_exp`，
+`gru_tanh(x) = 1 - 2 / (exp(2x) + 1)`。
+每轮 `run_gru` 开头 `memset` 清零
+`hidden`，密集头只看最后一
+步的 `hidden`。
+
+权重由 `fill_weights` 依次填充
+`w_z`、`w_r`、`w_n`（比例 0.1）、
+`u_z`、`u_r`、`u_n`（比例 0.05）、
+`b_z`、`b_r`、`b_n`（比例 0.1）、
+`dense_w`、`dense_b`（比例 0.1），
+共 33526 个浮点数。每值取
+`((rng % 2001) - 1000) / 1000 * scale`，
+范围含端点在 `[-scale, scale]`。
+同一条 xorshift32 流顺序消费，
+改动任一组长度或比例都会改变
+后续全部权重。两条轨迹的形状
+不同：`trajectory_a` 前 23 点沿
+弧线、后 7 点水平线 `y=-200`；
+`trajectory_b` 前 10 点竖线
+`x=-600`、其后折线。输入除以
+`1000.0f` 归一化到 `[-1, 1]`。
+
+引脚配置归属与另外六个实例
+不同：`uart_init` 只填
+`uart_handle` 字段，PA2/PA3
+由 `HAL_UART_MspInit` 配置；
+其余实例在 `main.c` 的
+`uart_init` 里配引脚，MSP
+只使能时钟。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上；本实例只发送 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 时钟 | 系统时钟 | 无 `SystemClock_Config`，`HAL_Init` 默认时钟 |
+
+### 关键参数与调优
+
+- 填充顺序即权重身份：任何
+  长度或比例改动都重排随机
+  流，预测会整体变化。先固定
+  顺序再改数值。
+- `NUM_STEPS`、`HIDDEN_DIM`
+  与 `NUM_CLASSES` 决定静态
+  权重数组尺寸；轨迹长度由
+  `_Static_assert` 校验等于
+  `NUM_STEPS`。
+- 门控用 `approx_exp` 近似，
+  不是 `expf`；极端输入下门
+  值饱和由 `±20` 钳位决定。
+- `HAL_UART_Init` 与
+  `HAL_UART_Transmit` 的返回
+  值不检查，发送用
+  `HAL_MAX_DELAY` 阻塞。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start` 后
+每约 1 秒两个块，`pattern=A-like`
+或 `pattern=B-like`，随后
+`predicted='X' (index N) confidence=<四位小数>`
+与 `latency_ms=<整数毫秒>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 改动填充顺序后两条轨迹预测都变 | 随机流被重排，权重整体改变 | 恢复填充顺序与比例后再对比 |
+| `hidden` 跨轮残留 | `run_gru` 开头清零被误删 | 确认每次推理前 `memset(hidden, 0, ...)` |
+| 串口无输出 | PA2/PA3 只在 MSP 配置，`HAL_UART_MspInit` 缺失或 AF 不对 | 检查 MSP 的 AF7_USART2 配置与 115200 8N1 |
+| 预测恒为同一字母 | 权重未变化且两条轨迹都落入同一最大值 | 以确定性输出为准，检查轨迹数据是否按千分单位填写 |
+
+构建 VERIFIED（Round 59）。
+硬件行为 INCONCLUSIVE：未烧录、未验证门控方程在真实轨迹输入下的硬件行为、填充顺序重排后预测变化的硬件行为、以及 MSP 独占引脚配置的硬件行为。

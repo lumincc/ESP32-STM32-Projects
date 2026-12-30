@@ -1222,3 +1222,105 @@ NSS 关闭、CRC 关闭。`main` 先把 PA4 拉低，
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证预分频 16 下 SCK 频率的硬件行为、无超时等待循环在中断丢失时的硬件行为、以及无对端设备时 MISO 悬空电平的硬件行为。
+
+## 深度文档（Round 67）
+
+### 原理
+
+本页讲 DMA 流的配置分工、
+全双工语义与时钟换算的
+边界。`HAL_SPI_MspInit`
+配置两个 DMA 流：发送
+DMA2 Stream3、通道 3、
+内存到外设；接收 DMA2
+Stream4、通道 3、外设到
+内存。两者都为
+`DMA_NORMAL`、优先级 HIGH、
+FIFO 关闭、突发 `SINGLE`、
+字节对齐、外设不增量、
+内存增量。三个 NVIC
+（Stream3、Stream4、SPI1）
+优先级都是 `(2U, 0U)`。
+`HAL_UART_MspInit` 只
+使能 USART2 与 GPIOA
+时钟，PA2/PA3 与 SPI
+引脚都在 `main.c` 里配置。
+
+`HAL_SPI_TransmitReceive_DMA`
+是全双工：发送与接收同
+时进行，`rx` 收到的是
+MISO 在每个时钟沿的电平，
+与 `tx` 内容无关。片选
+为软件 NSS：`spi_init`
+把 PA4 配为上拉输出并
+拉高，`main` 拉低后再
+启动 DMA，`spi_done` 置位
+后拉高。`spi_done` 只在
+`HAL_SPI_TxRxCpltCallback`
+且实例为 `SPI1` 时置 1，
+代码从不复位。`tx` 与
+`rx` 都是 `main` 栈上
+4 字节数组，只打印
+`rx[0]`。
+
+时钟换算分两类：UART
+波特率由 HAL 按实际内核
+时钟生成，分频值不影响
+波特率；SPI 预分频直接
+除以 APB2 时钟。复位默认
+状态 APB2 为 16 MHz，
+预分频 16 时 SCK 为
+1 MHz；无 `SystemClock_Config`
+时该值来自复位默认值，
+不是实测。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件 CS | 推挽输出，上拉，初始拉高 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| DMA | TX / RX | DMA2 Stream3 / Stream4，通道 3，`DMA_NORMAL`，优先级 HIGH |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 预分频 16 只决定 SCK
+  与 APB2 的比例；改时钟
+  配置后按新 APB2 重新
+  换算绝对 SCK。
+- CPOL 低、CPHA 首沿
+  为模式 0，MSB 先行；
+  换从设备时先核对模式
+  与位序。
+- DMA 流均为 `DMA_NORMAL`
+  单发；第二次传输需要
+  复位 `spi_done` 并重新
+  拉低片选。
+- `HAL_SPI_Init` 的返回
+  值不检查，等待循环无
+  超时。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，
+随后 `rx[0]=0x` 加两位
+大写十六进制与换行，
+最后 `spi-dma done`。
+无从设备时 `rx[0]` 只
+反映 MISO 悬空电平。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| SCK 频率与预期不符 | 预分频按 APB2 换算，APB2 为复位默认值 | 按复位默认 16 MHz 换算，或先确认实际 APB2 时钟 |
+| `rx[0]` 恒为 `FF` 或 `00` | MISO 悬空，读到固定电平 | 接入从设备或在 PA6 明确上下拉后再解读 |
+| 打印 `spi-dma start` 后卡住 | `spi_done` 未置位，等待循环无超时 | 检查 DMA2 Stream3/Stream4 中断与完成回调 |
+| 从设备收不到数据 | 片选时序或模式不符 | 确认 PA4 拉低先于 DMA 启动、拉高在完成后，核对模式 0 |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证复位默认 APB2 下预分频 16 的 SCK、DMA 流配置在真实中断下的硬件行为、以及全双工接收在无对端时的硬件行为。

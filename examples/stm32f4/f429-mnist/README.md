@@ -550,3 +550,105 @@ latency_ms=<整数毫秒>`。
 
 构建 VERIFIED（Round 57）。
 硬件行为 INCONCLUSIVE：未烧录、未验证合成权重范围下卷积与密集层输出的硬件行为、`print_int` 极值路径的串口打印、以及 `blank` 均匀 `-128` 输入的硬件行为。
+
+## 深度文档（Round 67）
+
+### 原理
+
+本页讲量化参数的取舍、池化
+索引的布局与 CMSIS-NN 的
+调用边界。`run_inference` 先
+把图像逐像素减 128 转
+`int8_t`，范围 `-128` 至
+`127`。卷积参数为步长 1、
+填充 0、膨胀 1，输入与输出
+偏移都为 0，激活钳位
+`0` 至 `127`。四通道的
+`quant_params` 共用乘数
+`0x40000000`、移位 `0`，
+即每通道量化比例一致。
+`ctx.buf` 指向静态
+`conv_scratch[32]`，`ctx.size`
+取自 `arm_convolve_s8_get_buffer_size`，
+返回值与 32 元素的容量不做
+比较。`arm_convolve_s8` 返回
+值也不检查。
+
+池化手工实现 2x2 不重叠
+最大值，输出布局为 HWC：
+`pooled[(oy * POOL_W + ox) * CONV_CHANNELS + ch]`，
+取自 `conv_output[((2 * oy + dy) * CONV_OUT_W + 2 * ox + dx) * CONV_CHANNELS + ch]`。
+密集层从 `dense_biases[o]`
+起累加 `pooled[k] * dense_weights[o * DENSE_IN + k]`，
+不走 CMSIS-NN 的密集层
+函数。`CMakeLists.txt` 只
+链接三个 CMSIS-NN 源文件
+`arm_convolve_s8.c`、
+`arm_nn_mat_mult_kernel_s8_s16.c`、
+`arm_q7_to_q15_with_offset.c`。
+
+`make_digit_five` 用五个
+`fill_rect` 拼粗体 `5`：
+顶栏行 3 至 5、左竖行 3 至
+13、中间栏行 12 至 14、
+右竖行 13 至 23、底栏行
+22 至 24。`make_blank` 全
+清零，减 128 后是均匀的
+`-128` 字段。`init_weights`
+按 `conv_weights`、
+`conv_biases`、`dense_weights`、
+`dense_biases` 顺序抽取，
+密集权重 6760 个占绝大部分。
+`report` 一行打印
+`pattern=`、`predicted=`、
+`confidence=`、`latency_ms=`；
+引脚配置同样只在
+`HAL_UART_MspInit` 里。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上；本实例只发送 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 时钟 | 系统时钟 | 无 `SystemClock_Config`，`HAL_Init` 默认时钟 |
+
+### 关键参数与调优
+
+- 四通道共用同一乘数与移位，
+  换真实训练权重时必须按
+  每通道量化参数重算。
+- `conv_scratch` 固定 32 个
+  `int16_t`；改核尺寸或通道
+  数后先核对
+  `arm_convolve_s8_get_buffer_size`
+  的返回值是否超过容量。
+- 池化与密集层手写，改
+  `POOL_W`、`POOL_H` 时
+  `DENSE_IN` 与权重长度
+  必须同步。
+- `HAL_UART_Init` 的返回值
+  不检查，发送用
+  `HAL_MAX_DELAY` 阻塞。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start` 后
+每约 1 秒两行，`pattern=5`
+与 `pattern=blank` 各一行，
+含 `predicted=<0..9>`、
+`confidence=<整数>`、
+`latency_ms=<整数毫秒>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 改通道数后输出错乱 | `conv_output`、`pooled`、`DENSE_IN` 与权重长度未同步 | 同步改动全部派生尺寸后再构建 |
+| `blank` 与 `5` 预测完全相同 | 均匀 `-128` 输入下卷积输出被激活钳位压平 | 以合成权重下的确定性输出为准，检查钳位 `0` 至 `127` |
+| 串口无输出 | PA2/PA3 只在 MSP 配置 | 检查 MSP 的 AF7_USART2 配置与 115200 8N1 |
+| 链接缺 CMSIS-NN 符号 | `CMakeLists.txt` 只列三个源文件 | 确认三个源文件路径与 `STM32_HAL_PATH` |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证共用量化乘数下卷积输出的硬件行为、`conv_scratch` 容量未校验时卷积的硬件行为、以及手写池化 HWC 索引的硬件行为。

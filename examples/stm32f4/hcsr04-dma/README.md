@@ -1278,3 +1278,117 @@ DMA 完成标志。循环模式与 `tim->hdma` 链接在
 
 构建 VERIFIED（Round 38）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 10 ms 触发脉宽在真实 HC-SR04 上的识别、500 ms 等待窗口下远距离回波的硬件行为、以及 `uint16_t` 距离回绕的串口打印。
+
+## 深度文档（Round 67）
+
+### 原理
+
+本页讲样本搬运的寄存器
+编程方式、捕获沿的判定
+与计数单位的时钟换算。
+`HAL_TIM_MspInit` 配置
+DMA1 Stream2、通道 5、
+外设到内存、字对齐、
+`DMA_CIRCULAR`、优先级
+HIGH，并把句柄赋给
+`tim->hdma[TIM_DMA_ID_CC1]`。
+但 `store_sample` 不走
+HAL：直接清 `DMA_SxCR_EN`、
+写 `PAR` 为栈上局部变量
+`duration_us` 的地址、写
+`M0AR` 为
+`sample_buffer[sample_index]`、
+写 `NDTR = 1` 后置 EN。
+每次调用重新编程源与
+目的地址，搬一个字后
+`sample_index` 递增，
+回绕为 0 时置
+`sample_ready`。TIM 的
+DMA 通道从未用 HAL
+启动，搬运完全靠这段
+寄存器代码。
+
+`HAL_TIM_IC_CaptureCallback`
+不看捕获标志位，而是读
+PA0 的 GPIO 电平判定
+上升沿或下降沿。通道
+配置为双边沿、无滤波、
+预分频 DIV1。`trigger_pulse`
+先把 PA1 拉高 10 ms
+再拉低，然后才清
+`pulse_done` 与两个捕获
+值；触发期间到达的回波
+可能被这次清零抹掉。
+
+计数单位由预分频 83
+除以 APB1 定时器时钟
+决定。复位默认状态
+APB1 为 16 MHz、定时
+器时钟不倍频，计数频率
+为 190.476 kHz，每个
+计数实际为 5.25 µs，
+不是注释的 1 µs。
+`avg_us` 打印的是计数
+差，`avg_mm` 按计数
+当微秒换算，读数约为
+真实值的 1/5.25。
+`falling_capture > rising_capture`
+守卫丢弃计数回绕的
+脉冲，32 位计数周期
+为 `2^32` 个计数。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 推挽输出，无上拉，初始拉低 |
+| PA0 | HC-SR04 Echo | `GPIO_AF1_TIM2`，TIM2 CH1 双边沿输入捕获，无滤波 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| TIM2 | 捕获计时 | 预分频 83，32 位周期，NVIC 优先级 `(2U, 0U)` |
+| DMA | 样本搬运 | DMA1 Stream2，通道 5，字对齐，`DMA_CIRCULAR`，优先级 HIGH |
+| 器件 | HC-SR04 | Trig 接 PA1，Echo 接 PA0，电源与共地 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+
+### 关键参数与调优
+
+- 预分频 `83U` 绑定 84 MHz
+  注释假设；复位默认
+  16 MHz 下计数单位为
+  5.25 µs。改时钟后按
+  实际 APB1 定时器时钟
+  重算预分频。
+- `store_sample` 的源地址
+  是 `main` 循环里的栈
+  局部变量；搬运须在
+  下一次迭代覆盖前完成，
+  `NDTR = 1` 的单字搬运
+  在当前节奏下满足。
+- `SAMPLE_COUNT` 为 8，
+  只有环形回绕时才求
+  平均并打印；`dma_rx`
+  声明后未使用。
+- 等待窗口为 50 次
+  10 ms 轮询，约 500 ms；
+  每次测量后 `HAL_Delay(200)`。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready` 后，
+每 8 个有效回波打印
+`avg_mm=NNNNNN` 与
+`avg_us=NNNNNN`；无回波
+时打印 `no echo`。`avg_us`
+是计数差，按复位默认
+时钟换算实际微秒需乘
+5.25。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 距离读数约为真实值 1/5.25 | 预分频按 84 MHz 换算，APB1 为复位默认 16 MHz | 按实际 APB1 定时器时钟重算预分频 |
+| 偶发丢一次测量 | 触发期间回波被清 `pulse_done` 抹掉 | 把清标志移到拉高之前，或接受偶发丢样 |
+| 只有 `no echo` | Echo 无信号、接线错误或等待窗口不足 | 确认 PA0 接 Echo、PA1 接 Trig 与共地，检查模块电源 |
+| 长期无 `avg_mm` 输出 | 样本未凑满 8 个，`sample_ready` 未置位 | 等待足够测量次数，确认每次都有有效回波 |
+
+构建 VERIFIED（Round 38）。
+硬件行为 INCONCLUSIVE：未烧录、未验证复位默认时钟下 5.25 µs 计数单位的硬件行为、寄存器编程搬运在真实 DMA 下的硬件行为、以及触发期间回波被清零的硬件行为。
