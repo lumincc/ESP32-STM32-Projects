@@ -3598,3 +3598,60 @@ upstream MPL-2.0 via gh api. No hardware was flashed or
 observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 73: elv1-log (SML telegram event logger from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-log/`. Telegram arrival
+event logger, complementing `elv1-frame` (boundary detection),
+`elv1-sml`, `elv1-tlv`, `elv1-obis`, `elv1-crc` and `elv1-rate`.
+Data shape named before code: `elog_entry_t` owns `seq`,
+`timestamp_us`, `byte_len`, first `obis[6]`, `has_obis` and
+`obis_count`; `elog_t` owns one fixed ring capped at
+`ELOG_MAX_CAPACITY` 256 plus `total` / `overwritten` /
+`rejected` / `obis_seen` counters. `elog_append` rejects
+negative timestamps and a NULL payload with nonzero length,
+assigns `seq = total + 1`, overwrites the oldest entry when
+full. `elog_snapshot` is read-only and reports the newest
+entry; `elog_get_latest` indexes 0 as newest. OBIS summary is
+a scan for octet headers `0x02 0x06` plus six code bytes with
+first group at most 4, skipping the matched 8 bytes; it is a
+summary heuristic, not a validated TLV decode, and values,
+scaler and unit are out of scope. Capacity 0 makes the logger
+inert. `main/elog.c` is pure C11 with injected `now_us`;
+`main.c` does UART1 glue only: a run of >= 4 x `0x1B` followed
+by `0x01` starts payload collection, `0x1B` runs inside the
+payload are preserved with the next byte, `0x1B` x 4 followed
+by `0x1A` logs the frame, overlong payloads are discarded, and
+both tasks guard the logger with a FreeRTOS mutex. Report
+prints one `log-report` count line then up to
+`CONFIG_LOG_REPORT_LATEST` newest `log` lines. Boot self-test
+runs on a local capacity-2 logger: three appends with
+overwrite, latest ordering, snapshot counters, negative
+timestamp rejection, inert capacity and scan checks. Upstream
+verified with `gh api repos/huirad/pysml`: MPL-2.0, pushed
+2024-03-24T08:32:58Z, top-level contents LICENSE/README.md/
+ed300l.* only, shape reference only. Independent rewrite; no
+upstream code copied. Feature playbook used; throughput
+checkpoint: blocking gates were upstream verification and
+branch cut from origin/main; shared mutable state is the
+logger, serialized by a mutex because uart_task writes and
+report_task reads; smallest safe decomposition is one owner
+for one code-coupled instance, implemented directly with no
+subagents, and no design was contested so interrogate was
+skipped. Host harness (`gcc -std=c11 -Wall -Wextra -Werror`
+over `elog.c`) HOST PASS: ring overwrite and latest order,
+snapshot counters, negative timestamp, NULL payload, capacity
+clamp and inert, OBIS scan and first-group filter.
+`idf.py fullclean && idf.py build` on ESP-IDF v5.5.6 exited 0
+with 0 `warning:` occurrences and `elv1-log.bin` is 0x31960
+bytes (203104). Deslop: no comments in the C sources.
+README follows `docs/project-context/doc-standard.md`.
+Generated `build/` and `sdkconfig` were removed before
+committing. No hardware was flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-log.bin`
+0x31960 bytes (203104); host harness HOST PASS (9 checks);
+upstream MPL-2.0 via gh api. No hardware was flashed or
+observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
