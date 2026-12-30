@@ -293,3 +293,57 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 在 ELF 符号表中）。硬件行为 INCONCLUSIVE：未烧录、未验证 2x2 池化步长 2
 的窗口覆盖、严格 `>` 下并列最大值选取、以及密集层 676 项 `int32_t`
 累加在真实卷积输出下的硬件行为。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲 CMSIS-NN 卷积调用的维度、工作区与量化参数。`run_inference`
+先把图像量化为 `conv_input[i] = (int8_t)((int32_t)img[i] - 128)`，
+灰度 `0` 至 `255` 映到 `-128` 至 `127`。维度固定为输入 `1x28x28x1`、
+滤波器 `4x3x3x1`、偏置 `4x1x1x1`、输出 `1x26x26x4`。`conv_params`
+取输入偏移与输出偏移 `0`、步长 `1`、填充 `0`、膨胀 `1`，激活钳位
+`min = 0`、`max = 127`。每通道量化参数统一为 `multipliers[i] = 0x40000000`
+、`shifts[i] = 0`，四个通道共用同一组值。工作区由
+`ctx.buf = conv_scratch`、`ctx.size = arm_convolve_s8_get_buffer_size(&input_dims, &filter_dims)`
+决定，`conv_scratch` 是 `int16_t[32]` 的文件作用域静态量；调用以
+`(void)arm_convolve_s8(...)` 丢弃返回值，卷积失败时 `conv_output`
+的残留值直接进入池化。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- `conv_scratch` 为 `int16_t[32]`，共 64 字节，`ctx.size` 由
+  `arm_convolve_s8_get_buffer_size` 实时计算，数组缩短会让卷积
+  越界写。
+- 量化倍率 `0x40000000` 即 `2^30`，`shifts` 全为 `0`，四个通道
+  不区分倍率；改倍率会整体缩放卷积输出再被激活钳位截断。
+- 输入偏移与输出偏移均为 `0`，激活钳位 `0` 至 `127`；池化只
+  看到非负值，负的卷积结果在卷积内已被钳到 `0`。
+- `arm_convolve_s8` 返回值被 `(void)` 丢弃，没有错误分支，
+  `conv_output` 的内容不做有效性检查。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行
+`pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>` 与
+`pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 卷积输出全为 0 | 激活钳位 `min` 被改大，或倍率改小后结果被钳住 | 恢复 `min = 0`、`max = 127` 与 `0x40000000` 倍率 |
+| 池化出现负值 | 激活钳位 `min` 改成负值 | 恢复 `min = 0`，卷积输出只保留非负 |
+| 输出尺寸错位 | 步长或填充被改动，输出不再是 `26x26` | 恢复步长 `1`、填充 `0`、膨胀 `1` |
+| 卷积失败后仍有预测 | `arm_convolve_s8` 返回值被 `(void)` 丢弃 | 核对 `ctx.size` 与 `conv_scratch[32]` 的工作区边界 |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `arm_convolve_s8` 在 `conv_scratch[32]` 工作区内的硬件行为、统一倍率 `0x40000000` 与 `shifts = 0` 下的卷积输出、以及返回值被丢弃时失败路径的硬件行为。

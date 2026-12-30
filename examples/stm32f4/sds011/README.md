@@ -1001,3 +1001,56 @@ USART1，启用 `USART1_IRQn` 优先级 2，并以 `HAL_UART_Receive_IT`
 真实 SDS011 验证校验和只覆盖 `f[1]` 至 `f[6]` 并与 `f[7]` 比较的
 硬件行为、`frame[8]` 从不被读取的影响、以及短路判定下 `bad frame`
 的实际触发条件。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲帧同步只在首字节与组装、解析共享同一块缓冲。`HAL_UART_RxCpltCallback`
+在 `frame_index == 0U` 且 `rx_byte != 0xAAU` 时丢弃该字节并立即重新
+武装；一旦 `0xAA` 被接受，后续 9 个字节按 `frame[frame_index] = rx_byte`
+无条件存入，帧内不再检查帧头、命令或帧尾，`frame_index` 满
+`SDS011_FRAME_LEN`（10）后归零并置 `frame_ready`，每条路径末尾都重新
+武装单字节接收。`frame` 只由中断侧写入，主循环在 `frame_ready` 置位后
+先清零再调 `process_frame`，但 `process_frame` 读 `frame[0]` 至
+`frame[9]` 时中断仍可收下一帧并从 `frame[0]` 开始覆盖，没有拷贝
+或锁保护。9600 波特率下 10 字节约 10.4 毫秒，与主循环
+`HAL_Delay(10)` 的轮询周期几乎相等，解析期间下一帧已可能写回
+`frame` 的前几个字节。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `uart_init` 配 AF7_USART1，推挽，高速，9600 8N1 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| USART1 IRQ | 单字节接收 | `uart_init` 内使能，优先级 2，`HAL_UART_Receive_IT` 长度 1 |
+| 器件 | SDS011 | 10 字节帧，`SDS011_FRAME_LEN` 为 `10U` |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟；`HAL_UART_MspInit` 只使能 `USART1` 时钟 |
+
+### 关键参数与调优
+
+- 同步只发生在 `frame_index == 0U` 的首字节，帧内字节不校验
+  位置；丢同步后要等下一个 `0xAA` 出现在 `frame_index` 为 0
+  的位置才重新对齐。
+- `frame` 与 `frame_index` 由中断独占写入，`process_frame` 在
+  主循环读同一数组，没有中间拷贝；解析与下一帧组装可重叠。
+- 帧长 10 字节、波特率 9600，帧间隔约 10.4 毫秒，主循环
+  `HAL_Delay(10)` 的轮询粒度与帧间隔同量级。
+- `rx_byte` 是单个 `volatile uint8_t`，每次回调只处理一个字节，
+  重新武装发生在每条路径末尾。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后每帧打印一组 5 位零填充的 `pm25_x10=`
+与 `pm10_x10=`；帧损坏时打印 `bad frame`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 偶发 `bad frame` 但器件正常 | 解析期间下一帧已覆盖 `frame` 前几字节 | 需要时在解析前把 `frame` 拷到主循环本地数组 |
+| 丢同步后长时间无帧 | 帧内不再对齐，只能等 `frame_index` 为 0 时的 `0xAA` | 保持首字节丢弃与重新武装，确认丢字节位置 |
+| 浓度偶发跳变 | `process_frame` 读到新旧帧混合的 `frame` | 在解析前拷贝帧，或确认主循环轮询未滞后一帧 |
+| 帧内字节错位仍被组装 | 帧内 9 字节无条件存入，不查帧尾 | 保持满 10 字节才置 `frame_ready`，由 `process_frame` 判定 |
+
+构建 VERIFIED（Round 41）。
+硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证首字节同步后帧内 9 字节无条件组装的硬件行为、解析期间下一帧覆盖 `frame` 的硬件行为、以及 9600 波特率下帧间隔约 10.4 毫秒与主循环 `HAL_Delay(10)` 的实际配合。

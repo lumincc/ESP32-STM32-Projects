@@ -1018,3 +1018,56 @@ TIM2 周期为 `0xFFFFFFFFU` 自由运行，回波跨越计数回绕时
 按 PA0 当前电平分类上升与下降沿的硬件行为、计数回绕时守卫
 `falling_capture > rising_capture` 的实际判定、以及 `avg_mm`
 整数截断换算在真实回波下的硬件行为。
+
+## 深度文档（Round 63）
+
+### 原理
+
+本页讲主循环的采样节拍与有效样本计数。每轮先 `trigger_pulse()`，
+再以 `while (!pulse_done && waited < 50U)` 每轮 `HAL_Delay(10)`
+等待回波，最多约 500 毫秒；`pulse_done` 置位且
+`falling_capture > rising_capture` 时才计算 `duration_us` 并调
+`store_sample`，否则打印 `no echo` 且不推进 `sample_index`。
+`sample_ready` 只在 `sample_index` 回绕到 `0U` 时置位，`average_duration`
+只在回绕后才求 8 个样本的均值并打印 `avg_mm=` 与 `avg_us=`；无回波
+的轮次不占样本槽，凑满 8 个有效测量才打印一次。循环末尾
+`HAL_Delay(200)`，单轮至少约 210 毫秒，触发速率与打印速率由
+有效测量数决定而非触发数决定。`store_sample` 与均值打印之间
+没有 DMA 完成等待，样本写入与回绕判定只靠 `sample_index`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | `trigger_init` 配输出推挽，初始 `RESET` |
+| PA0 | HC-SR04 Echo | `echo_init` 配 AF1_TIM2，输入捕获，双边沿 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| TIM2 CH1 | 脉宽捕获 | `echo_init` 配预分频 `83U`、周期 `0xFFFFFFFFU`，中断优先级 2 |
+| DMA1 Stream2 | 样本搬运 | `HAL_TIM_MspInit` 配通道 5，字对齐，`DMA_CIRCULAR` |
+
+### 关键参数与调优
+
+- 等待上限 `waited < 50U` 乘 `HAL_Delay(10)` 约 500 毫秒，
+  循环末尾 `HAL_Delay(200)`；远距离回波晚于上限时该轮判
+  `no echo`。
+- `SAMPLE_COUNT` 为 8，`sample_ready` 只在索引回绕时置位；
+  前 7 次有效测量只填充 `sample_buffer`，不打印均值。
+- 无回波轮次不调 `store_sample`，不推进索引；一批均值由
+  8 次有效测量构成，与触发次数解耦。
+- `avg_mm` 与 `avg_us` 只在回绕后各打印一次，`print_u32`
+  固定 6 位零填充。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印一次 `avg_mm=`
+与 `avg_us=`；无回波时打印 `no echo`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 触发多次仍无均值 | 有效测量不足 8 次，`sample_ready` 未置位 | 保持只在索引回绕后打印，继续触发 |
+| `no echo` 频繁出现 | 回波晚于约 500 毫秒上限，或 `falling_capture <= rising_capture` | 恢复 `waited < 50U`，检查 PA0 波形 |
+| 均值打印间隔不均匀 | 无回波轮次不占样本槽，有效测量数决定节拍 | 按有效测量数而非触发数判断打印节奏 |
+| 均值混入旧样本 | 批次未凑满就求均值，`sample_buffer` 残留上轮值 | 保持 `sample_ready` 置位后才调 `average_duration` |
+
+构建 VERIFIED（Round 38）。
+硬件行为 INCONCLUSIVE：未烧录、未验证等待上限约 500 毫秒与循环末尾 `HAL_Delay(200)` 下的采样节拍、8 次有效测量才打印一次均值的硬件行为、以及无回波轮次不推进 `sample_index` 的硬件行为。

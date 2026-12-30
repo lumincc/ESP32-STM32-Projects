@@ -1143,3 +1143,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 63 — documentation deepening batch (twenty-sixth pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r63` cut from `origin/main` `3fe1dc5` (Merge PR #175). This round is documentation only: a deep-doc page `## 深度文档（Round 63）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` and `stm32f4xx_hal_msp.c` implementations (fill_weights distribution and RNG draw count 33526; CMSIS-NN conv dims, `conv_scratch[32]`, and dropped return value; MSP DMA handle/priority split; 2-byte scratchpad read and per-device MATCH ROM conversion; valid-sample counting and DMA-programmed store_sample; MSP DMA binding with USART1_IRQn never enabled; `i * 4U` word addressing and the word 255/256 window edge; first-byte-only sync and the unprotected shared frame buffer). The writes were delegated to a pstack:poteto-agent subagent (qwen4-35b-a3b-ninfer) under the refactoring playbook; the parent reviewed the diff (434 additions, zero deletions, exactly one Round 63 page per file, no code files touched) and spot-checked claims against the sources (fill_weights formula and scale split, `i < EEPROM_WORD_COUNT` slot bound, `store_sample` DMA programming, MATCH ROM / CONVERT T sequence, MSP `(2U, 0U)` priorities). Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 63)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.
