@@ -1,0 +1,54 @@
+menu "MTCNN Core Configuration"
+
+    config MTCNN_FRAME_WIDTH
+        int "Frame width in pixels"
+        range 12 640
+        default 320
+        help
+            Width of the synthetic grayscale frame.
+
+    config MTCNN_FRAME_HEIGHT
+        int "Frame height in pixels"
+        range 12 480
+        default 240
+        help
+            Height of the synthetic grayscale frame.
+
+    config MTCNN_STRIDE
+        int "Scan stride in pixels"
+        range 1 16
+        default 4
+        help
+            Step between adjacent 12x12 scan windows.
+
+    config MTCNN_SCORE_THRESHOLD_PERMILLE
+        int "Candidate score threshold (per mille)"
+        range 0 1000
+        default 600
+        help
+            Minimum bright-pixel fraction for a window to become a candidate,
+            in per mille (600 = 0.6).
+
+    config MTCNN_NMS_IOU_PERMILLE
+        int "NMS IoU threshold (per mille)"
+        range 0 1000
+        default 500
+        help
+            Detections with IoU above this value against a higher-scored
+            detection are suppressed, in per mille (500 = 0.5).
+
+    config MTCNN_MAX_DETECTIONS
+        int "Maximum detections per pass"
+        range 1 64
+        default 16
+        help
+            Cap on detections reported after NMS.
+
+    config MTCNN_INTERVAL_MS
+        int "Pass interval in milliseconds"
+        range 100 60000
+        default 2000
+        help
+            Delay between detection passes.
+
+endmenu
