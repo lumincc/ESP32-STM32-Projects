@@ -2947,3 +2947,86 @@ Evidence. 未运行：本机无 Round 73 目标硬件
 实例固件；新脚本仅用合成文件。真实串口事件日志报
 告、环形缓冲计数与最新条目未实测。
 Verdict. INCONCLUSIVE
+
+## Round 74 — SML telegram 统计聚合串口校验脚本
+
+分支 `lumin/lane-tools-r74`（从 `origin/main` `cfbcc98`
+切出）。本轮按 poteto-mode Feature playbook 执行：先 Read
+SKILL.md 与 `playbooks/feature.md`，命名数据形状
+`("report", window, count, min, max, sum, obis)`（window
+为大于 0 的有限数值、count 为非负整数、min / max / sum
+为有限数值且 min 不大于 max、sum 落在
+`[count * min, count * max]` 内（count 为 0 时 sum 须为
+0）、obis 可选且须为 SML 六组码或 3..6 组点分码）后直接
+实现。Throughput checkpoint：Blocking first steps 为读
+playbook 与既有 `elv1-rate-check.py` / `elv1-log-check.py`
+并确认 `origin/main` 尚无 `elv1-stats-check.py` 与
+`examples/esp32s3/elv1-stats`；Independent workstreams 为
+n/a（单文件脚本 + README + 决策记录串行）；Shared mutable
+state 为 n/a（只改独占路径，无共享写入）；Smallest safe
+decomposition 为单 owner 直接实现，单文件无 fan-out，故无
+subagent（父 chat 独立复跑全部 fixture）；提交前走 deslop
+（脚本内无多余注释，行为未改）。本轮只新增串口解析脚本，
+未烧录、未对板子做写操作。
+
+### 255. 统计聚合校验脚本
+
+Evidence. 本轮无外部上游候选：brief 未给上游仓库，
+`origin/main` `cfbcc98` 尚无 `examples/esp32s3/elv1-stats`
+实例，字段定义取自 brief（窗口、计数、min/max/sum），
+独立重写，不复制任何外部代码。新增
+`tools/elv1-stats-check.py`（默认 dry-run；判定
+`ELV1-STATS` / `STATS` 行：标注报告要求窗口
+（`window=` / `window_s=` / `window_sec=` /
+`window_seconds=`）、计数（`count=` / `telegram_count=` /
+`telegrams=` / `total=` / `n=`）、min（`min=` /
+`minimum=` / `min_value=`）、max（`max=` / `maximum=` /
+`max_value=`）与 sum（`sum=` / `total_sum=` /
+`sum_value=`），可选 OBIS（`obis=` / `code=`），或裸
+字段形式（`window 60 count 3 min 100 max 300 sum 600`）；
+window 须为有限数值且大于 0，count 须为非负整数，
+min / max / sum 须为有限数值且 min 不大于 max，sum 须
+落在 `[count * min, count * max]` 内（容差为相对 1e-6，
+count 为 0 时 sum 须为 0），OBIS 须为 SML 六组形式
+`a-b:c.d.e*f`（各组 0..255）或 3..6 组点分形式）。
+负计数、min 大于 max、sum 越界（高于 `count*max`、
+低于 `count*min`、count 为 0 时 sum 非 0）、window
+为 0、坏 OBIS（`999.8.0`）、坏数值或缺字段均使整轮
+FAIL，PASS 要求至少一条合法报告且无无效候选行。
+`python3 -m py_compile` 通过；dry-run（无参数 /
+`--file` / `--port`）均 `exit:0`；合成 PASS（4 条：
+标注形式含 OBIS `1.8.0`、别名 `window_s=`/`telegram_count=`/
+`minimum=` 与 SML 六组码 `1-0:1.8.0*255`、裸字段形式
+count=1 且 min=max=sum=42、count=0 且 sum=0，报告
+windows 60.0/30.0/60.0/10.0、counts 3/2/1/0、sums
+600.0/31.0/42.0/0.0）`exit:0`；负计数 -1、min 300 >
+max 100、sum 999 高于 `[200, 400]`、sum 50 低于
+`[200, 400]`、count 0 且 sum 5、window 0、缺字段
+（sum）、计数 `abc`、坏 OBIS `999.8.0`、一条合法 +
+一条负计数混合、空文件均 FAIL（exit 1）；缺失文件、
+非 UTF-8 文件、无 `--port`/`--file`、`--baud 0`、
+`--duration 0`、不存在端口、未知参数 ERROR（exit 2）。
+脚本 9962 字节。`tools/README.md` 已补索引行与小节。
+Verdict. VERIFIED
+
+### 256. 全部 tools 脚本 dry-run 回归
+
+Evidence. `python3 -m py_compile tools/*.py` 通过
+（输出 `PY-COMPILE-ALL-OK`）。全部 112 个 Python 脚本
+dry-run：`serial-echo-check.py` 以
+`--port /dev/ttyUSB0 --dry-run` 复核 `exit:0`，其余裸
+`--dry-run` 均 `exit:0`，汇总 `python total=112 fail=0`。
+5 个 `.sh` 脚本同样需参数：`esp32-flash.sh` /
+`esp32-monitor.sh`（`--port /dev/ttyUSB0`）/
+`stm32-flash.sh`（`--elf build/firmware.elf`）/
+`i2c-probe.sh --bus 0` / `wifi-scan.sh --iface wlo1`
+均 `exit:0`，未触碰板子。
+Verdict. VERIFIED
+
+### 257. Round 74 实例的真实硬件验证
+
+Evidence. 未运行：本机无 Round 74 目标硬件
+（`elv1-stats` 的 ESP32-S3 实例未确认），未烧录任何
+实例固件；新脚本仅用合成文件。真实串口统计聚合报
+告、窗口内计数与 OBIS 值 min/max/sum 未实测。
+Verdict. INCONCLUSIVE
