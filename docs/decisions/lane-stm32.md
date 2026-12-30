@@ -1167,3 +1167,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 65 — documentation deepening batch (twenty-eighth pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r65` cut from `origin/main` `98505d6` (Merge PR #181). This round is documentation only: a deep-doc page `## 深度文档（Round 65）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` and `stm32f4xx_hal_msp.c` implementations (weight fill order and static memory layout; CMSIS-NN quantization parameters, `conv_scratch[32]` unchecked size, and HWC pooling index; MSP DMA stream/channel/priority config and single-shot `spi_done`; ROM-search static `last_discrepancy`/`last_family` traversal and `poll_pending` coalescing; direct-register `store_sample` with stack `PAR` and GPIO-level edge decision; MSP DMA symmetry and never-reset `tx_done`/`rx_done`; flash scan step 2 and the 128-pair capacity trace; SDS011 frame-start-only resync and non-volatile `frame_index`/`frame_ready`). Work was done by the lane owner directly under the poteto-mode Feature playbook (docs-only adaptation: no `how`/`architect` fan-out, single owner because the eight appends are disjoint and share one verification pass); no subagents were used. `git diff --stat` shows 544 insertions, zero deletions, exactly one Round 65 page per file, and `git diff --name-only` lists only the eight README.md files. Spot checks against the sources: weight float count 33526 and BSS sum 135304, digit-5 deduplicated pixel count 219, `poll_count` incremented but never printed, `dma_rx` declared but unused in hcsr04-dma, `frame_index`/`frame_ready` non-volatile in sds011. The flash capacity claim was simulated against the written scan/store logic: the 128th pair lands at words 255/256 and the 129th store erases and restarts at word 1, which corrects the Round 64 "127 pairs, word 255 orphan" phrasing. No build was run this round; no code file was touched, so prior build verdicts stand unchanged. Build-round citations (59, 57, 34, 37, 38, 35, 39, 41) were carried over from the Round 64 pages. Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 65)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

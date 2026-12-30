@@ -1131,3 +1131,74 @@ word 1 找第一个仍为 `0xFFFFFFFFUL` 的已擦除槽，
 
 构建 VERIFIED（Round 39）。
 硬件行为 INCONCLUSIVE：未烧录、未验证追加日志的序号加 1 写入与魔数不符或写满时擦除重写的硬件行为、`FLASH_VOLTAGE_RANGE_3` 下字编程的硬件行为、以及 `store(12345)` 读回证明的硬件行为。
+
+## 深度文档（Round 65）
+
+### 原理
+
+本页讲扫描的步进、容量边界与返回值处理。
+`eeprom_last_value` 的循环体里有一次 `i++`，再
+加上 `for` 的 `i++`，每次前进 2 个字：读 `seq`
+在 `i`，读 `value` 在 `i + 1`，只在 `seq` 位置
+读到 `0xFFFFFFFFUL` 时停下，`value` 位置不做
+检查。`eeprom_find_next` 从 word 1 找第一个
+`0xFFFFFFFFUL`，找不到返回 `0U`。
+
+容量按实际扫描推导：127 对记录占用 word 1 至
+254，下一次 `eeprom_find_next` 返回 word 255，
+`eeprom_store` 把序号写到 word 255、值写到
+word 256。word 256 在 `EEPROM_WORD_COUNT` 的
+扫描窗口之外，但仍在 Sector 11（128 KiB）内部；
+`eeprom_last_value` 前进到 word 255 时会读到
+这对记录。再下一轮 `find_next` 扫不到空槽，
+返回 `0U`，擦除扇区、重写魔数，从 word 1
+重新写起。所以容量是 128 对记录，序号从 1
+重新开始。`eeprom_store` 先找槽，满时擦除并
+重写魔数，再用 `eeprom_last_value` 取上一条
+序号，写 `seq + 1U` 与新值。
+
+`HAL_FLASH_Program` 与 `HAL_FLASHEx_Erase` 的
+返回值代码都不检查，`sector_error` 只作为
+输出参数传入，不读取。`eeprom_init` 只检查
+word 0 的魔数，日志区损坏时不做修复。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `uart_init` 配 AF7_USART2，推挽，高速，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| FLASH | 存储区 | Sector 11，基址 `0x080E0000`，扫描窗口前 256 个字 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- `EEPROM_WORD_COUNT` 为 `256U` 只界定扫描
+  范围；第 128 对记录的值落在 word 256，
+  改动该常量会改变容量推导。
+- `eeprom_last_value` 只检查序号槽是否擦除；
+  序号有效但值槽擦除时，`last_value` 读到
+  `0xFFFFFFFFUL`。
+- 编程与擦除的返回值未检查；写失败时串口
+  仍会打印读回结果，读回值即为实际存储内容。
+- `flash_word` 用 `*(volatile uint32_t *)` 读回，
+  阻止编译器把读回缓存到寄存器。
+- `print_u32` 固定输出 10 位零填充加换行。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=` 与
+`last_value=`，写入 12345 后 `after_store_seq=` 递增 1、
+`after_store_value=12345`，最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 写满后序号从 1 重新开始 | 128 对记录写满后擦除重写 | 知晓擦除后序号归 1 的行为 |
+| `last_value` 读到 `4294967295` | 序号有效但值槽仍为擦除态 | 检查该对记录是否完整写入 |
+| 写失败后仍打印读回结果 | 编程返回值未检查 | 检查 `HAL_FLASH_Program` 的返回值 |
+| 魔数完好但日志损坏时不修复 | `eeprom_init` 只检查 word 0 | 知晓初始化只校验魔数 |
+| 数字不足 10 位 | `print_u32` 改成按位长输出 | 恢复固定 10 位零填充 |
+
+构建 VERIFIED（Round 39）。
+硬件行为 INCONCLUSIVE：未烧录、未验证扫描步进 2 与第 128 对记录落在 word 256 的硬件行为、编程与擦除返回值未检查时写失败的硬件行为、以及 `eeprom_init` 只校验魔数的硬件行为。

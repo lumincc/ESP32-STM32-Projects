@@ -1087,3 +1087,68 @@ FIFO 禁用且阈值 `DMA_FIFO_THRESHOLD_FULL`、突发均为 `SINGLE`。
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证分频 16 下 SPI 时钟与对端采样边沿的硬件行为、PA4 软件片选拉低与拉高的时序、以及只打印 `rx[0]` 时其余字节的硬件行为。
+
+## 深度文档（Round 65）
+
+### 原理
+
+本页讲 MSP 中的 DMA 配置、GPIO 与时钟的分工，以及
+单次传输的标志语义。`HAL_MspInit` 只使能 `GPIOA`
+与 `DMA2` 时钟；`HAL_UART_MspInit` 只使能 USART2
+与 `GPIOA` 时钟。引脚配置都在 `main.c`：`uart_init`
+配 PA2、PA3，`spi_init` 配 PA7、PA6、PA5 与 PA4。
+`HAL_SPI_MspInit` 只处理 DMA：TX 用 DMA2 Stream3、
+RX 用 DMA2 Stream4，两者都用通道 3，字节对齐，
+`PeriphInc` 关闭、`MemInc` 打开，模式 `DMA_NORMAL`，
+优先级 `DMA_PRIORITY_HIGH`，FIFO 关闭，突发均为
+`SINGLE`。两个流的 NVIC 优先级都是 `(2U, 0U)`，
+SPI1 中断同为 `(2U, 0U)`，并把句柄链接为
+`hspi->hdmatx` 与 `hspi->hdmarx`。
+
+`spi_done` 是静态 `volatile`，初值 0，只在
+`HAL_SPI_TxRxCpltCallback` 且实例为 `SPI1` 时置 1，
+代码从不复位它。`main` 只发起一次 4 字节传输，
+等待完成后打印 `rx[0]`，然后进入 `HAL_Delay(100)`
+的空闲循环。`print_hex` 发 3 字节：高半字节、低
+半字节与 `'\n'`，两位大写十六进制。接收缓冲在
+`main` 中以 `{0, 0, 0, 0}` 初始化，`rx[1]` 至
+`rx[3]` 即使收到也不打印。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 / PA6 / PA5 | SPI1 MOSI / MISO / SCK | `spi_init` 配 AF5_SPI1，推挽，高速 |
+| PA4 | 软件片选 CS | 推挽输出，上拉，默认高电平 |
+| PA2 | USART2 TX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| DMA2 Stream3 / Stream4 | SPI TX / RX | 通道 3，字节对齐，优先级 `(2U, 0U)` |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+
+### 关键参数与调优
+
+- DMA 配置只在 MSP 的 `HAL_SPI_MspInit` 中完成；
+  改流或通道时要同时改 `DMA2_Stream3_IRQHandler`
+  与 `DMA2_Stream4_IRQHandler` 的分发。
+- `DMA_NORMAL` 与 `spi_done` 不复位使本例为单发；
+  再次发起传输前要先复位标志，否则等待循环
+  立即通过。
+- 片选在发起传输前拉低，完成等待后拉高；回调
+  未到达时 PA4 保持低电平。
+- `print_hex` 只输出两位十六进制加换行，调试
+  时只能看到首字节。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后 `rx[0]=0x..` 与
+`spi-dma done`，之后空闲循环无输出。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 程序停在等待循环且 PA4 保持低 | 完成回调未到达，`spi_done` 未置位 | 核对 DMA 中断优先级与 `hdmatx`、`hdmarx` 链接 |
+| `rx[0]` 反映总线电平而非回环数据 | 没有对端设备驱动 MISO | 知晓打印的是总线实际收到的数据 |
+| 再次传输时等待立即通过 | `spi_done` 从未复位 | 发起前复位 `spi_done` |
+| 只能看到首字节 | 只打印 `rx[0]` | 属于演示范围，需要时补打印其余字节 |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream3 与 Stream4 通道 3 配置下 4 字节传输的硬件行为、单发 `spi_done` 标志在真实中断下的硬件行为、以及无对端设备时 MISO 的硬件行为。

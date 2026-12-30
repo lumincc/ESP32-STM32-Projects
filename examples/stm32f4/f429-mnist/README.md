@@ -413,3 +413,67 @@ pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>
 
 构建 VERIFIED（Round 57）。
 硬件行为 INCONCLUSIVE：未烧录、未验证四种合成权重范围下卷积与密集层输出的硬件行为、`make_digit_five` 五段矩形几何在真实卷积下的硬件行为、以及 `print_int` 对 `INT32_MIN` 边界的打印。
+
+## 深度文档（Round 65）
+
+### 原理
+
+本页讲 CMSIS-NN 的量化参数、卷积暂存区与池化索引。
+`conv_params` 的输入偏移与输出偏移都为 0，步长 1，
+填充 0，膨胀 1，激活钳位为 `0` 至 `127`。每个通道的
+量化参数相同：`multipliers[i] = 0x40000000`、`shifts[i] = 0`，
+共 `CONV_CHANNELS` 组，`quant_params` 指向这两个
+栈上数组。`ctx.buf` 指向静态 `conv_scratch[32]`，类型
+`int16_t`；`ctx.size` 由
+`arm_convolve_s8_get_buffer_size(&input_dims, &filter_dims)`
+求得，代码不校验该值是否不超过 32 个元素。
+
+输入转换把每个像素减 128：`0` 变 `-128`，`255` 变
+`127`。全零的 `blank` 图因此是均匀的 `-128` 字段，
+不是零输入。`conv_output` 按 HWC 索引
+`((y * CONV_OUT_W + x) * CONV_CHANNELS + ch)`。
+池化以 `2 * oy`、`2 * ox` 为锚点取 2x2 块，先用
+`(0, 0)` 元素作初值，再遍历四个偏移，`(0, 0)` 会被
+重复读一次，结果不变。`make_digit_five` 的五段矩形
+互相重叠，去重后共 `219` 个像素；矩形写 `255U` 是
+幂等的，绘制顺序不影响结果。`report` 先算推理再
+打印，`latency_ms` 只围住 `run_inference`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+
+### 关键参数与调优
+
+- `multipliers` 与 `shifts` 是栈上数组，长度由
+  `CONV_CHANNELS` 决定；改通道数时数组长度随之
+  变化，量化参数仍取同一对值。
+- `conv_scratch[32]` 的容量没有断言；通道数或核
+  尺寸改变后，要重新核对
+  `arm_convolve_s8_get_buffer_size` 的返回值。
+- 权重填充顺序固定为卷积权重、卷积偏置、密集
+  权重、密集偏置，共 `36 + 4 + 6760 + 10` 个随机数。
+- `print_int` 对负值用 `-(value + 1)` 加 1 打印
+  绝对值，`INT32_MIN` 不会溢出。
+
+### 预期输出与故障排查
+
+预期输出：`f429-mnist start`，随后每秒两行
+`pattern=5 predicted=<0-9> confidence=<值> latency_ms=<值>` 与
+`pattern=blank predicted=<0-9> confidence=<值> latency_ms=<值>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 改通道数后卷积结果异常 | `conv_scratch[32]` 未重新核对 | 核对 `arm_convolve_s8_get_buffer_size` 的返回值 |
+| 池化输出整体错位 | HWC 索引的通道步长写错 | 恢复 `((y * CONV_OUT_W + x) * CONV_CHANNELS + ch)` |
+| `blank` 与 `5` 预测相同 | `blank` 是均匀 `-128` 字段，合成权重下分值接近 | 知晓该行为属于演示权重，不代表识别能力 |
+| 填充顺序改动后预测变化 | 单条随机数状态流错位 | 恢复四段固定填充顺序 |
+
+构建 VERIFIED（Round 57）。
+硬件行为 INCONCLUSIVE：未烧录、未验证全部通道共用 `0x40000000` 与 `0` 的量化参数下卷积输出的硬件行为、`conv_scratch[32]` 容量在当前核尺寸下的硬件行为、以及 `blank` 均匀 `-128` 输入的硬件行为。
