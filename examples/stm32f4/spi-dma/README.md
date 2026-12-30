@@ -1152,3 +1152,73 @@ SPI1 中断同为 `(2U, 0U)`，并把句柄链接为
 
 构建 VERIFIED（Round 34）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream3 与 Stream4 通道 3 配置下 4 字节传输的硬件行为、单发 `spi_done` 标志在真实中断下的硬件行为、以及无对端设备时 MISO 的硬件行为。
+
+## 深度文档（Round 66）
+
+### 原理
+
+本页讲一次传输的时序、片选的生命周期与无
+对端时的接收语义。`spi_init` 把 PA7、PA6、PA5
+配为 `GPIO_AF5_SPI1` 的 MOSI、MISO、SCK，
+PA4 配为上拉输出的软件片选并初始拉高。
+`spi_handle` 为主模式、双线、8 位、CPOL 低、
+CPHA 首沿采样、MSB 先行、预分频 16、硬件
+NSS 关闭、CRC 关闭。`main` 先把 PA4 拉低，
+再调用 `HAL_SPI_TransmitReceive_DMA` 发出
+`DE AD BE EF` 四字节，等待 `spi_done` 置位
+后把 PA4 拉高，打印 `rx[0]` 后进入空闲循环。
+
+等待循环以 `HAL_Delay(10)` 轮询 `spi_done`，
+无超时；`spi_done` 只在
+`HAL_SPI_TxRxCpltCallback` 且实例为 `SPI1`
+时置 1，代码从不复位它。`print_hex` 发三个
+字节：高半字节、低半字节与 `'\n'`。本实例
+没有接从设备，MISO 引脚 PA6 没有上拉或下拉，
+`rx` 四字节读到的是悬空总线电平，不是对端
+的应答；`rx[1]` 至 `rx[3]` 即使收到也不打印。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA7 | SPI1 MOSI | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA6 | SPI1 MISO | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA5 | SPI1 SCK | `GPIO_AF5_SPI1`，推挽，高速，不上拉 |
+| PA4 | 软件 CS | 推挽输出，上拉，初始拉高 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| DMA | TX / RX | DMA2 Stream3 / Stream4，通道 3，`DMA_NORMAL`，优先级 HIGH |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 预分频 `SPI_BAUDRATEPRESCALER_16` 决定 SCK
+  频率；本实例无 `SystemClock_Config`，时钟
+  为 `HAL_Init` 默认值，改动预分频前先确认
+  APB2 时钟。
+- CPOL 低、CPHA 首沿即模式 0；换从设备时
+  先核对从设备的 CPOL/CPHA 与 MSB/LSB 顺序。
+- 传输长度固定为 4 字节，`tx` 与 `rx` 都是
+  `main` 栈上数组；扩长时同步改动两个数组
+  与调用长度。
+- DMA 两个流的 NVIC 优先级都是 `(2U, 0U)`，
+  与 `SPI1_IRQn` 相同；`spi_done` 是单发
+  标志，第二次传输需要复位该标志。
+
+### 预期输出与故障排查
+
+预期输出：`spi-dma start`，随后
+`rx[0]=0x` 加两位大写十六进制与换行，
+最后 `spi-dma done`。无从设备时 `rx[0]` 的
+取值不代表任何器件响应。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 打印 `spi-dma start` 后无后续输出 | `spi_done` 未置位，等待循环无超时 | 检查 DMA2 Stream3/Stream4 中断使能与 `HAL_SPI_TxRxCpltCallback` |
+| `rx[0]` 恒为 `FF` 或 `00` | MISO 悬空，读到固定电平 | 接入从设备或在 PA6 明确上下拉后再解读 |
+| 从设备收不到数据 | 片选时序或模式不符 | 确认 PA4 拉低先于 DMA 启动、拉高在完成后，核对 CPOL/CPHA |
+| 串口无输出 | PA2 未接串口适配器 TX 或波特率不符 | 确认 115200 8N1 与共地，检查 `uart_init` 的 AF7 配置 |
+
+构建 VERIFIED（Round 34）。
+硬件行为 INCONCLUSIVE：未烧录、未验证预分频 16 下 SCK 频率的硬件行为、无超时等待循环在中断丢失时的硬件行为、以及无对端设备时 MISO 悬空电平的硬件行为。

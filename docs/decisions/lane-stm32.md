@@ -1179,3 +1179,15 @@ Verdict. VERIFIED (documentation change only; builds were already VERIFIED in th
 
 Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
 Verdict. INCONCLUSIVE — hardware behavior remains unverified.
+
+# Round 66 — documentation deepening batch (twenty-ninth pass, no code changes)
+
+## Branch and scope confirmation
+
+Evidence. Branch `lumin/lane-stm32-r66` cut from `origin/main` `3b8e7cc` (Merge PR #184). This round is documentation only: a deep-doc page `## 深度文档（Round 66）` was appended to each of f429-chars, f429-mnist, spi-dma, ds18b20-it, hcsr04-dma, usart-dma, flash-eeprom, and sds011 README.md, written from the actual `main.c` and `stm32f4xx_hal_msp.c` implementations with operator-facing angles (principle, pin/device tables, key parameters and tuning, expected output, troubleshooting): `approx_exp` range reduction and `print_float4` carry in f429-chars; synthetic weight ranges and `print_int` INT32_MIN handling in f429-mnist; CS lifetime, prescaler and unconnected-MISO semantics in spi-dma; `temp_x10` truncation and fixed-width printing in ds18b20-it; 10 ms trigger, 500 ms wait window and `uint16_t` distance wrap in hcsr04-dma; 16-byte single-shot banner/receive and blocking/DMA alternation in usart-dma; word addressing, magic and first-boot state in flash-eeprom; frame field table, checksum wrap and passive listening in sds011. Work was done by the lane owner directly under the poteto-mode Feature playbook (docs-only adaptation: no `how`/`architect` fan-out, single owner because the eight appends are disjoint and share one verification pass); no subagents were used. `git diff --stat` shows 590 insertions, zero deletions, exactly one Round 66 page per file, and `git diff --name-only` lists only the eight README.md files. Spot checks against the sources and arithmetic: banner length 16 (`usart-dma ready\n`), mnist weight draws 36 + 4 + 6760 + 10 = 6810, `print_u16`/`print_u32` digit widths, hcsr04 `uint16_t` wrap threshold 65535 mm at about 382 ms pulse width (an initial 191 ms figure in the draft was corrected before commit), flash first-boot seq 0 / value 0 then seq 1 / value 12345, sds011 checksum range f[1..6] with f[6] and f[8] unchecked. No `SystemClock_Config` exists in any of the eight `main.c` files, so pages state the `HAL_Init` default clock rather than an assumed 84 MHz. No build was run this round; no code file was touched, so prior build verdicts stand unchanged. Build-round citations (59, 57, 34, 37, 38, 35, 39, 41) were carried over from the Round 65 pages. Hardware availability for all eight was not re-confirmed.
+Verdict. VERIFIED (documentation change only; builds were already VERIFIED in their original rounds).
+
+## Flashing and reset (Round 66)
+
+Evidence. No flash or reset command was run. No F429, SPI slave, DS18B20, HC-SR04, UART terminal, flash storage, or SDS011 hardware was probed.
+Verdict. INCONCLUSIVE — hardware behavior remains unverified.

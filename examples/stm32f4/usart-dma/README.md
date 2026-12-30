@@ -1156,3 +1156,75 @@ FIFO 关闭，突发均为 `SINGLE`。两个流的 NVIC
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 DMA2 Stream7 与 Stream5 通道 4 配置下横幅发送与 16 字节接收的硬件行为、单发 `tx_done` 与 `rx_done` 标志在真实中断下的硬件行为、以及只打印前两字节时其余字节的硬件行为。
+
+## 深度文档（Round 66）
+
+### 原理
+
+本页讲单发流程的字节数、阻塞打印与 DMA
+的交替使用。`main` 先用
+`HAL_UART_Transmit_DMA` 发横幅
+`usart-dma ready\n`，长度用
+`sizeof(banner) - 1U` 减去结尾的 `'\0'`，
+共 16 字节；等待 `tx_done` 后阻塞打印
+`rx arm`，再用 `HAL_UART_Receive_DMA`
+武装 `rx_buffer` 的 16 字节，等待
+`rx_done` 后打印 `rx[0]` 与 `rx[1]`，最后
+进入 `for (;;) HAL_Delay(100)` 的空闲
+循环。`tx_done` 与 `rx_done` 只在各自
+回调且实例为 `USART1` 时置 1，代码从不
+复位，整个流程只运行一次。
+
+`uart_write` 用阻塞 `HAL_UART_Transmit`
+与 DMA 传输共用同一 `uart_handle`，安全
+性来自严格顺序：DMA 传输完成并等待
+标志后再做阻塞打印。`print_hex` 发三个
+字节：高半字节、低半字节与 `'\n'`。
+接收没有超时与空闲行检测，少于 16 字节
+时 `rx_done` 不会置位；`rx_buffer` 的
+第 3 至第 16 字节收到后不打印。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA | TX / RX | DMA2 Stream7 / Stream5，通道 4，`DMA_NORMAL`，优先级 HIGH |
+| NVIC | 中断优先级 | DMA2 Stream7 与 Stream5 均为 `(2U, 0U)` |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 横幅与接收缓冲都固定为 16 字节；改动
+  接收长度时同步改动 `rx_buffer` 尺寸与
+  `HAL_UART_Receive_DMA` 的长度参数。
+- 两个 DMA 流均为 `DMA_NORMAL`、字节
+  对齐、FIFO 关闭、突发 `SINGLE`；改动
+  模式前先确认 HAL 的完成回调语义。
+- 流程单发且标志不复位；需要重复收发
+  时必须在每次传输前清 `tx_done` 与
+  `rx_done`。
+- 串口参数固定 115200 8N1；接收端发送
+  数据时按同一波特率发送满 16 字节。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，随后
+`rx arm`；发送 16 字节后打印
+`rx[0]=0x` 加两位大写十六进制、
+`rx[1]=0x` 加两位大写十六进制，
+最后 `usart-dma done`。例如发送
+`0123456789ABCDEF` 时 `rx[0]=0x30`、
+`rx[1]=0x31`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 停在 `rx arm` 不再输出 | 发送字节少于 16，`rx_done` 未置位 | 发送满 16 字节，确认 115200 8N1 与共地 |
+| 停在横幅后无 `rx arm` | `tx_done` 未置位，DMA 发送中断未触发 | 检查 DMA2 Stream7 中断使能与 `HAL_UART_TxCpltCallback` |
+| `rx[0]`、`rx[1]` 与发送内容不符 | 字节数不足导致缓冲区未满或波特率不符 | 按 16 字节发送并核对波特率，复位后重试 |
+| 串口无输出 | PA9 未接串口适配器 TX 或波特率不符 | 确认 115200 8N1 与共地，检查 `uart_init` 的 AF7 配置 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证横幅 16 字节 DMA 发送的硬件行为、少于 16 字节时 `rx_done` 的硬件行为、以及阻塞打印与 DMA 交替在真实中断下的硬件行为。

@@ -1202,3 +1202,81 @@ word 0 的魔数，日志区损坏时不做修复。
 
 构建 VERIFIED（Round 39）。
 硬件行为 INCONCLUSIVE：未烧录、未验证扫描步进 2 与第 128 对记录落在 word 256 的硬件行为、编程与擦除返回值未检查时写失败的硬件行为、以及 `eeprom_init` 只校验魔数的硬件行为。
+
+## 深度文档（Round 66）
+
+### 原理
+
+本页讲字寻址、魔数与首启/复位后的
+预期状态。`flash_word(i)` 读
+`EEPROM_BASE_ADDR + i * 4U` 的一个
+32 位字，`EEPROM_BASE_ADDR` 为
+`0x080E0000`，即 STM32F407 扇区 11
+的起始地址。`EEPROM_MAGIC` 为
+`0x45504552`，小端字节序下读作
+`EEPR`。`eeprom_init` 只检查 word 0
+是否等于魔数，不符时擦除整个扇区
+再写魔数；擦除用 `FLASH_SECTOR_11`、
+`NbSectors = 1`、`FLASH_VOLTAGE_RANGE_3`。
+`print_u32` 输出九位零补数字加换行。
+
+`eeprom_store` 先找第一个擦除态槽
+（`0xFFFFFFFF`），满时擦除扇区并重写
+魔数后从 word 1 重新写起；序号取
+`eeprom_last_value` 的上一条序号加 1。
+首启时 word 0 不符魔数，扇区被擦除，
+`last_seq` 与 `last_value` 都是 0；
+第一次存储写序号 1、值 12345 到
+word 1 与 word 2。复位后 `last_seq`
+读回 1、`last_value` 读回 12345，
+第二次存储写序号 2。`HAL_FLASH_Program`
+与 `HAL_FLASHEx_Erase` 的返回值代码
+都不检查，`sector_error` 只作为输出
+参数传入。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| 存储区 | Sector 11 | `0x080E0000` 起，实际使用前 256 个字（1024 字节） |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- `EEPROM_WORD_COUNT` 为 256，日志容量
+  为 128 对（序号，值）；满后擦除
+  扇区重启，序号从 1 重新开始。
+- 擦除电压范围 `FLASH_VOLTAGE_RANGE_3`
+  对应 2.7 至 3.6 V；供电低于该范围时
+  擦除与编程都可能失败，而返回值未
+  检查时故障静默。
+- 每次存储只编程两个字，擦除只在
+  首启或写满时发生；擦除次数决定
+  扇区的磨损寿命。
+- 链接脚本 `stm32f407.ld` 的 FLASH
+  长度为 1 MiB，扇区 11 位于固件区
+  之外；改动链接脚本时保持扇区 11
+  不被程序占用。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后
+`last_seq=` 与 `last_value=`（首启为
+`000000000` 与 `000000000`，复位后为
+上一轮存储的值），再打印
+`after_store_seq=` 与
+`after_store_value=`（值恒为 `000012345`），
+最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `last_seq` 恒为 `000000000` | 扇区被擦除后魔数未写好或存储未落盘 | 检查 `HAL_FLASH_Program` 返回值与供电电压范围 |
+| `after_store_seq` 不递增 | 日志扫描未读到上一条记录 | 确认 word 0 魔数与记录对齐，检查 `eeprom_last_value` 的步进 |
+| 复位后 `last_value` 回到 0 | 扇区被重新擦除 | 确认魔数写入成功，检查 `eeprom_init` 的检查条件 |
+| 串口无输出 | PA2 未接串口适配器 TX 或波特率不符 | 确认 115200 8N1 与共地，检查 `uart_init` 的 AF7 配置 |
+
+构建 VERIFIED（Round 39）。
+硬件行为 INCONCLUSIVE：未烧录、未验证魔数检查与扇区擦除在真实 Flash 上的行为、返回值未检查时写失败的硬件行为、以及首启与复位后 `last_seq` 递增的硬件行为。

@@ -426,3 +426,76 @@ Build: VERIFIED in this session (clean cmake configure and build, exit 0, zero w
 
 构建 VERIFIED（Round 59）。
 硬件行为 INCONCLUSIVE：未烧录、未验证权重填充顺序与单条随机数状态流下两条轨迹预测的硬件行为、门更新顺序在真实输入下的硬件行为、以及并列分数时 `confidence` 为 0 的打印。
+
+## 深度文档（Round 66）
+
+### 原理
+
+本页讲指数近似的量程折减、定点打印的进位处理与
+计时分辨率。`approx_exp` 先把自变量钳到 `[-20, 20]`，
+再用 `k = (int32_t)(x * 1.4426950408889634f)` 取整部
+分，`r` 为剩余小数部分；`r` 超出 `±0.34657359f`
+时把 `k` 挪一位并把 `r` 扣回或加回 `ln 2`，保证
+多项式只在 `[-ln2/2, ln2/2]` 内求值。多项式是
+六阶泰勒展开，`result` 最后按 `k` 的符号循环乘
+`2.0f` 或 `0.5f`。`gru_sigmoid` 与 `gru_tanh`
+都走这条近似路径，门值的饱和行为由钳位决定，
+而不是由 `expf` 的溢出行为决定。
+
+`print_float4` 把浮点数拆成整数部与四位小数：
+`frac` 用 `+ 0.5f` 四舍五入，`frac >= 10000U`
+时扣回 10000 并给整数部加 1；小数部分按逆序
+补零到四位，负号单独先行打印。`print_uint` 用
+`buf[11]` 逆序填位，`0` 走单独分支。`report`
+先打印 `pattern=`，计时只围住 `run_gru`，
+`HAL_GetTick()` 分辨率是 1 ms，`latency_ms`
+是整数毫秒差。主循环两条轨迹各跑一次后
+`HAL_Delay(1000)`，所以串口周期约为 1 秒加
+两次推理时间。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `HAL_UART_MspInit` 配 AF7_USART2，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本实例只发送，接收端未使用 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+| 器件 | STM32F429 | `STM32F429xx`，链接脚本 `stm32f429.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB |
+| 时钟 | 系统时钟 | 无 `SystemClock_Config`，`HAL_Init` 默认时钟 |
+
+### 关键参数与调优
+
+- `NUM_STEPS` 与 `HIDDEN_DIM` 决定每步乘加量：
+  每步约 `3 * HIDDEN_DIM * HIDDEN_DIM` 次乘加，
+  再加密集头 `26 * HIDDEN_DIM` 次；改动前先
+  估算 `latency_ms` 的量级。
+- `approx_exp` 的钳位 `±20` 与多项式阶数共同
+  决定门饱和点；门值在极端输入下趋向 0 或 1，
+  轨迹点归一化到 `[-1, 1]` 后实际自变量远小于
+  钳位范围。
+- 轨迹数据是 `int16_t` 千分单位，`run_gru` 除
+  以 `1000.0f` 归一化；新增轨迹时保持
+  `-1000` 至 `1000` 范围并用 `_Static_assert`
+  校验点数等于 `NUM_STEPS`。
+- 串口参数固定 115200 8N1；`HAL_UART_Transmit`
+  用 `HAL_MAX_DELAY` 阻塞发送，打印期间不做
+  其他工作。
+
+### 预期输出与故障排查
+
+预期输出：`f429-chars start` 后每秒打印两个
+块，每块为 `pattern=A-like` 或 `pattern=B-like`，
+随后 `predicted='X' (index N) confidence=<四位小数>`
+与 `latency_ms=<整数毫秒>`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `latency_ms` 恒为 0 或 1 | 推理时间小于 1 ms 量级或计时只围住 `run_gru` | 以 1 ms 分辨率理解该值；对比改动前后多次采样 |
+| `confidence=0.0000` | 最高分与第二名并列 | 严格大于比较保留先出现者，知晓并列时置信度为 0 |
+| `confidence` 出现负值 | 不应出现，`best` 恒为最大值 | 检查 argmax 循环与 `second` 更新分支 |
+| 串口无输出 | PA2 未接串口适配器 TX 或波特率不符 | 确认 115200 8N1 与共地，检查 `HAL_UART_MspInit` 的 AF7 配置 |
+| 改动轨迹后预测全变 | 权重由固定种子与填充顺序决定，轨迹只是输入 | 区分权重变化与输入变化，恢复种子与填充顺序后再对比 |
+
+构建 VERIFIED（Round 59）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `approx_exp` 量程折减在真实输入下的门饱和行为、计时 1 ms 分辨率下的 `latency_ms` 读数、以及 `print_float4` 进位路径的串口打印。

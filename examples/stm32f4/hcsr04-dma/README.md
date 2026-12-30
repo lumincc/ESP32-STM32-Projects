@@ -1206,3 +1206,75 @@ DMA 完成标志。循环模式与 `tim->hdma` 链接在
 
 构建 VERIFIED（Round 38）。
 硬件行为 INCONCLUSIVE：未烧录、未验证 `store_sample` 直接编程 DMA1 Stream2 且 `PAR` 指向栈参数的硬件行为、GPIO 电平判边在真实回波下的硬件行为、以及 `sample_ready` 只在回绕时置位的硬件行为。
+
+## 深度文档（Round 66）
+
+### 原理
+
+本页讲触发脉宽、等待窗口与距离换算的
+整数截断。`trigger_pulse` 把 PA1 拉高
+`HAL_Delay(10)` 即 10 ms 后拉低，然后清
+`pulse_done` 与两个捕获值。主循环等待
+`pulse_done` 最多 50 次 `HAL_Delay(10)`，
+即约 500 ms 超时；超时或
+`falling_capture <= rising_capture` 时打印
+`no echo`。有效脉宽为下降沿减上升沿的
+微秒数，TIM2 预分频 83 使计数为 1 MHz
+节拍，周期 `0xFFFFFFFF` 提供 32 位计数。
+
+`store_sample` 把脉宽存入 8 个样本的环形
+缓冲；只有 `sample_index` 回绕为 0 时才
+置 `sample_ready`，主循环才求平均并打印。
+距离换算为 `(avg_us * 343) / 2000`，343
+是 20 °C 下声速 m/s，整数除法向零截断；
+结果再转 `uint16_t`，超过 65535 mm 即
+约 382 ms 脉宽时回绕。`print_u32` 输出
+六位零补数字加换行。每次测量后
+`HAL_Delay(200)`，所以报告节奏约每
+8 个有效回波打印一次。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 推挽输出，无上拉，初始拉低 |
+| PA0 | HC-SR04 Echo | `GPIO_AF1_TIM2`，TIM2 CH1 双边沿输入捕获，无滤波 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| TIM2 | 捕获计时 | 预分频 83，1 MHz 节拍，32 位周期，NVIC 优先级 `(2U, 0U)` |
+| DMA | 样本搬运 | DMA1 Stream2，通道 5，字对齐，`DMA_CIRCULAR`，优先级 HIGH |
+| 器件 | HC-SR04 | Trig 接 PA1，Echo 接 PA0，电源与共地 |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+
+### 关键参数与调优
+
+- 触发高电平固定 10 ms，远长于 HC-SR04
+  要求的 10 µs 量级；缩短时仍需保证
+  模块识别到触发沿。
+- 等待窗口为 50 次 10 ms 轮询，约 500 ms；
+  目标距离很远或回波很弱时，窗口决定
+  能否等到下降沿。
+- `SAMPLE_COUNT` 为 8，平均只在环形
+  回绕时报告；改动样本数时报告间隔
+  按比例变化。
+- 声速系数 343 对应 20 °C；温度变化
+  时距离换算随之偏差，换算公式中的
+  2000 是 `1000 * 2` 的往返折算。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready` 后，每 8 个
+有效回波打印 `avg_mm=NNNNNN` 与
+`avg_us=NNNNNN`；无回波时打印 `no echo`。
+首次报告约在 8 次测量后出现。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 只有 `no echo` | Echo 无信号、接线错误或等待窗口不足 | 确认 PA0 接 Echo、PA1 接 Trig 与共地，检查模块电源 |
+| 长期无 `avg_mm` 输出 | 样本未凑满 8 个，`sample_ready` 未置位 | 等待足够测量次数，确认每次都有有效回波 |
+| `avg_mm` 出现异常小值 | 脉宽回绕被 `falling > rising` 守卫丢弃或 `uint16_t` 回绕 | 检查目标距离与脉宽量级，远距离时核对 382 ms 上限 |
+| 读数随温度漂移 | 声速系数固定为 343 | 按环境温度修正系数或接受偏差 |
+| 串口无输出 | PA2 未接串口适配器 TX 或波特率不符 | 确认 115200 8N1 与共地，检查 `uart_init` 的 AF7 配置 |
+
+构建 VERIFIED（Round 38）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 10 ms 触发脉宽在真实 HC-SR04 上的识别、500 ms 等待窗口下远距离回波的硬件行为、以及 `uint16_t` 距离回绕的串口打印。
