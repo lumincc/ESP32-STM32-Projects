@@ -1,0 +1,38 @@
+menu "ELV1 SML Configuration"
+
+    config SML_UART_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 48
+        default 17
+        help
+            GPIO number for the UART transmit line.
+
+    config SML_UART_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 48
+        default 16
+        help
+            GPIO number for the UART receive line.
+
+    config SML_UART_BAUD
+        int "UART baud rate"
+        range 300 115200
+        default 9600
+        help
+            Baud rate of the serial link carrying SML telegrams.
+
+    config SML_MAX_FRAME_LEN
+        int "Maximum SML frame body length in bytes"
+        range 256 4096
+        default 2048
+        help
+            Upper bound for the message body buffered by the frame parser.
+
+    config SML_REPORT_INTERVAL_S
+        int "Periodic report interval in seconds"
+        range 5 300
+        default 30
+        help
+            Interval at which the heartbeat task prints frame counters.
+
+endmenu

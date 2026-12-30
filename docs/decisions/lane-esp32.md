@@ -3277,3 +3277,50 @@ flashed or observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE.
+
+## 141. Round 66 new instance elv1-sml
+
+New instance `examples/esp32s3/elv1-sml` (SML telegram decoder
+core from the ELV1 queue): UART1 input (TX GPIO 17, RX GPIO 16,
+9600 baud), a pure protocol core in `sml.c` decoupled from
+ESP-IDF. `sml_decoder_t` holds a byte-wise state machine
+(SML_WAIT_START, SML_LENGTH, SML_DIVISOR, SML_START_BYTE,
+SML_BODY, SML_END_BYTE, SML_CRC, SML_END_SEQ) for SML frames
+(4 x 0x1B start, little-endian length covering divisor, start
+byte, body, end byte and CRC, transport divisor 0x01 0x01,
+start byte 0x76, end byte 0x0A, 4 x 0x1B end), CRC-16/CCITT
+(poly 0x1021, init 0x0000, non-reflected) over the start
+sequence through the end byte, and TLV decoding of
+get_list_response value lists into OBIS registers delivered
+through an `sml_obis_cb_t` callback. `main.c` is UART glue
+only: uart_task feeds bytes, print_obis formats scaled values
+and units, report_task prints frames_ok / frames_bad /
+crc_fail / decode_fail / obis_seen periodically. A boot
+self-test feeds a synthetic frame (OBIS 1-0:1.8.0*255, value
+12345, scaler -1, unit 30 Wh) through the same parser.
+Upstream verified by the parent with `gh api`: huirad/pysml
+(MPL-2.0, pushed 2024-03-24) and lrswss/esp32-sml-multi-reader
+(Apache-2.0, pushed 2023-04-08) ground the frame shape only;
+GPL-3.0 and no-license candidates excluded. The implementation
+is an independent first-principles rewrite; no upstream code
+was copied. Host verification: `gcc -std=c11 -Wall -Wextra
+-Werror` on sml.c plus a harness in /tmp fed a valid frame
+(frames_ok=1, obis_seen=1, value 12345, scaler -1, unit 30),
+a bad-CRC frame (crc_fail=1, frames_bad=1), and a truncated
+stream that resynced on the next frame (frames_ok=2). Build:
+`source ~/esp/esp-idf/export.sh && idf.py fullclean &&
+idf.py build` in `examples/esp32s3/elv1-sml` succeeded with 0
+`warning:` occurrences on ESP-IDF v5.5.6; `elv1-sml.bin` is
+0x321d0 bytes (205264). README follows
+`docs/project-context/doc-standard.md` (seven sections,
+relative build paths). Generated `build/` and `sdkconfig`
+were removed before committing. No hardware was flashed or
+observed, so hardware behaviour stays unobserved.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-sml.bin`
+0x321d0 bytes (205264); host harness HOST PASS (valid frame,
+bad CRC, truncated resync). No hardware was flashed or
+observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour
+INCONCLUSIVE. ELV1 protocol evaluation INCONCLUSIVE.
