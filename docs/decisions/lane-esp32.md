@@ -3711,3 +3711,69 @@ bytes (204272); host harness HOST PASS (13 checks); upstream
 MPL-2.0 via gh api. No hardware was flashed or observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
+
+## Round 75: elv1-avg (SML telegram rolling average from the ELV1 queue)
+
+New instance `examples/esp32s3/elv1-avg/`. Per-OBIS rolling average,
+complementing `elv1-frame`, `elv1-sml`, `elv1-tlv`, `elv1-obis`,
+`elv1-crc`, `elv1-log`, `elv1-rate` and `elv1-stats`. Data shape named
+before code: `eavg_entry_t` owns `obis[6]`, a ring of `EAVG_MAX_WINDOW`
+(32) `int64_t` samples, `head`, window `count`, cumulative `total` and
+window `sum`; `eavg_t` owns one fixed table capped at `EAVG_MAX_OBIS`
+(16) plus configured `window`, `used`, cumulative telegram/byte/sample
+counters and `rejected` / `overflow` counters. `eavg_init` clamps
+capacity and window; capacity 0 or window 0 makes the average inert.
+`eavg_observe` appends while the window is not full, and when full
+subtracts the sample at `head` from `sum` before overwriting it, so
+`count` stays at the window length and `mean` reflects only the most
+recent samples; a new code on a full table counts `overflow` only.
+`eavg_telegram` rejects negative timestamps and a NULL payload with
+nonzero length, counts the telegram, then observes each decoded
+OBIS-value pair. `eavg_snapshot` is read-only and computes `mean`
+(truncated division) and `mean_milli` (quotient plus remainder
+fraction) from the window `sum` and `count`; there is no window reset,
+so reports never clear the sliding window. `eavg_scan_values` is a
+bounded heuristic, not a full decode: it finds octet headers
+`0x02 0x06` plus six code bytes with first group at most 4, then tries
+skipping 2, 1, 0 preceding integer TLVs and takes the first parse that
+leaves a value (a length-3 list reads scaler, unit, value; otherwise
+one sign-extended big-endian integer of 1..8 bytes). It returns the
+number of pairs actually stored, so a caller never reads past its
+output buffer. `main/avg.c` is pure C11 with injected `now_us`;
+`main.c` does UART1 glue only (same marker framing as `elv1-stats`),
+and both tasks guard the table with a FreeRTOS mutex. Report prints
+one `avg-report` line then one `avg` line per used OBIS with
+`window`, `count`, `total`, `sum`, `mean`, `mean_milli` and `full`.
+Boot self-test runs on local tables: scaler-list energy telegram
+(value 100), direct negative power value (-56), window eviction
+(10, 20, 30, 40 at window 3 gives count 3, sum 90, mean 30), fractional
+mean (1, 2, 2 gives mean 1, mean_milli 1666), negative timestamp
+rejection, table overflow, window-0 and capacity-0 inertness and scan
+checks. Upstream verified with `gh api repos/huirad/pysml`: MPL-2.0,
+pushed 2024-03-24T08:32:58Z, top-level contents LICENSE/README.md/
+ed300l.* and example.md only, shape reference only. Independent
+rewrite; no upstream code copied. Feature playbook used; throughput
+checkpoint: blocking gates were upstream verification and branch cut
+from origin/main; shared mutable state is the average table,
+serialized by a mutex because uart_task writes and report_task
+snapshots; smallest safe decomposition is one owner for one
+code-coupled instance, implemented directly with no subagents
+(dispatch preamble, round 73/74 precedent), and no design was
+contested so interrogate was skipped. Host harness
+(`gcc -std=c11 -Wall -Wextra -Werror` over `avg.c`) HOST PASS:
+aggregation, sign extension, window eviction and mean, fractional
+mean_milli, negative timestamp, overflow, inert window 0 and
+capacity 0, capacity/window clamp and scan (28 checks). The harness
+caught two wrong test expectations (evicted sum and a full flag);
+the core was correct in both cases. `idf.py fullclean && idf.py
+build` on ESP-IDF v5.5.6 exited 0 with 0 `warning:` occurrences and
+`elv1-avg.bin` is 0x32040 bytes (204864). Deslop: no comments in the
+C sources. README follows `docs/project-context/doc-standard.md`.
+Generated `build/` and `sdkconfig` were removed before committing.
+No hardware was flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `elv1-avg.bin` 0x32040
+bytes (204864); host harness HOST PASS (28 checks); upstream
+MPL-2.0 via gh api. No hardware was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.

@@ -1,0 +1,56 @@
+menu "ELV1 Avg Configuration"
+
+    config AVG_UART_TX_GPIO
+        int "UART TX GPIO number"
+        range 0 48
+        default 17
+        help
+            GPIO number for the UART transmit line.
+
+    config AVG_UART_RX_GPIO
+        int "UART RX GPIO number"
+        range 0 48
+        default 16
+        help
+            GPIO number for the UART receive line.
+
+    config AVG_UART_BAUD
+        int "UART baud rate"
+        range 300 115200
+        default 9600
+        help
+            Baud rate of the serial link carrying SML telegrams.
+
+    config AVG_OBIS_CAPACITY
+        int "Distinct OBIS codes tracked"
+        range 1 16
+        default 8
+        help
+            Maximum number of distinct OBIS codes kept in the rolling
+            average table. Observations for a new code beyond this are
+            counted as overflow.
+
+    config AVG_WINDOW
+        int "Sliding window length in samples per OBIS code"
+        range 1 32
+        default 8
+        help
+            Number of most recent samples kept per OBIS code. Older
+            samples leave the window and stop contributing to the mean.
+
+    config AVG_MAX_FRAME_LEN
+        int "Maximum telegram payload length in bytes"
+        range 16 4096
+        default 1024
+        help
+            Payloads longer than this are discarded instead of averaged.
+
+    config AVG_REPORT_INTERVAL_S
+        int "Periodic report interval in seconds"
+        range 1 300
+        default 5
+        help
+            Interval at which the report task prints the rolling means
+            and window state. Reports never clear the window.
+
+endmenu
