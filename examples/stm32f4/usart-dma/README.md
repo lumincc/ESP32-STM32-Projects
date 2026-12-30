@@ -1228,3 +1228,108 @@ FIFO 关闭，突发均为 `SINGLE`。两个流的 NVIC
 
 构建 VERIFIED（Round 35）。
 硬件行为 INCONCLUSIVE：未烧录、未验证横幅 16 字节 DMA 发送的硬件行为、少于 16 字节时 `rx_done` 的硬件行为、以及阻塞打印与 DMA 交替在真实中断下的硬件行为。
+
+## 深度文档（Round 67）
+
+### 原理
+
+本页讲 DMA 流的配置
+分工、单发流程的边界
+与阻塞打印的顺序保证。
+`HAL_UART_MspInit`
+配置两个 DMA 流：发送
+DMA2 Stream7、通道 4、
+内存到外设；接收 DMA2
+Stream5、通道 4、外设
+到内存。两者都为
+`DMA_NORMAL`、优先级
+HIGH、FIFO 关闭、突发
+`SINGLE`、字节对齐、
+外设不增量、内存增量，
+NVIC 优先级都是
+`(2U, 0U)`。PA9/PA10
+的 GPIO 配置在 `main.c`
+的 `uart_init` 里，MSP
+只使能 USART1、GPIOA
+与 DMA2 时钟。
+
+`main` 的流程单发：
+先用 `HAL_UART_Transmit_DMA`
+发横幅 `usart-dma ready\n`，
+长度为 `sizeof(banner) - 1U`
+即 16 字节；轮询
+`tx_done`（间隔 10 ms）
+后阻塞打印 `rx arm`，
+再用 `HAL_UART_Receive_DMA`
+武装 16 字节的 `rx_buffer`，
+轮询 `rx_done` 后只打印
+`rx[0]` 与 `rx[1]`，进入
+`HAL_Delay(100)` 的空闲
+循环。`tx_done` 与
+`rx_done` 只在各自回调
+且实例为 `USART1` 时置
+1，代码从不复位。阻塞
+打印与 DMA 共用同一
+`uart_handle`，安全靠
+严格顺序：DMA 完成并
+轮询到标志后再做阻塞
+发送。接收没有超时与
+空闲行检测，少于 16
+字节时 `rx_done` 不置
+位；第 17 个及之后的
+字节不接收，`rx_buffer`
+第 2 至第 15 字节收到
+后不打印。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | 同上，AF7_USART1 |
+| DMA | TX / RX | DMA2 Stream7 / Stream5，通道 4，`DMA_NORMAL`，优先级 HIGH |
+| NVIC | 中断优先级 | DMA2 Stream7 与 Stream5 均为 `(2U, 0U)` |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 横幅与接收缓冲都固定
+  16 字节；改接收长度
+  时同步改 `rx_buffer`
+  尺寸与 `HAL_UART_Receive_DMA`
+  的长度参数。
+- 两个 DMA 流均为
+  `DMA_NORMAL` 单发；
+  重复收发必须在每次
+  传输前清 `tx_done` 与
+  `rx_done` 并重新武装。
+- 串口固定 115200 8N1；
+  接收端发送数据时按
+  同一波特率发送满
+  16 字节。
+- `HAL_UART_Init` 的
+  返回值不检查，等待
+  循环无超时。
+
+### 预期输出与故障排查
+
+预期输出：`usart-dma ready`，
+随后 `rx arm`；发送满
+16 字节后打印 `rx[0]=0x`
+与 `rx[1]=0x` 各两位
+大写十六进制，最后
+`usart-dma done`。例如
+发送 `0123456789ABCDEF`
+时 `rx[0]=0x30`、
+`rx[1]=0x31`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 停在 `rx arm` 不再输出 | 发送字节少于 16，`rx_done` 未置位 | 发送满 16 字节，确认 115200 8N1 与共地 |
+| 发送超过 16 字节后无反应 | DMA 已在 16 字节完成，剩余字节不接收 | 按 16 字节发送，复位后重试 |
+| 停在横幅后无 `rx arm` | `tx_done` 未置位，DMA 发送中断未触发 | 检查 DMA2 Stream7 中断使能与 `HAL_UART_TxCpltCallback` |
+| `rx[0]`、`rx[1]` 与发送内容不符 | 字节数不足或波特率不符 | 按 16 字节发送并核对波特率，复位后重试 |
+
+构建 VERIFIED（Round 35）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 DMA 流配置在真实中断下的硬件行为、单发标志不复位时流程边界的硬件行为、以及超过 16 字节时多余字节的处理。

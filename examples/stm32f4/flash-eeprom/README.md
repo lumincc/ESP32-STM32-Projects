@@ -1280,3 +1280,116 @@ word 1 与 word 2。复位后 `last_seq`
 
 构建 VERIFIED（Round 39）。
 硬件行为 INCONCLUSIVE：未烧录、未验证魔数检查与扇区擦除在真实 Flash 上的行为、返回值未检查时写失败的硬件行为、以及首启与复位后 `last_seq` 递增的硬件行为。
+
+## 深度文档（Round 67）
+
+### 原理
+
+本页讲扫描步进的对齐、
+满仓边界与返回值未
+检查的后果。`flash_word(i)`
+读 `EEPROM_BASE_ADDR + i * 4U`
+的一个 32 位字，地址用
+`volatile` 解引用。
+`eeprom_find_next` 从
+word 1 扫描到 word 255，
+返回第一个擦除态
+`0xFFFFFFFF` 的下标，
+全部占用时返回 0。
+`eeprom_last_value` 从
+word 1 起每次 `i++` 两
+次：先读序号，遇到
+擦除态即停，再读
+`i + 1` 的值。记录
+总是成对出现在奇数
+下标，值在偶数下标；
+第 128 对写在 word
+255（序号）与 word
+256（值），扫描范围
+止于 255 仍能找到
+该槽。`print_u32` 输出
+9 位零补数字加换行，
+共 10 字节。
+
+`eeprom_store` 先取
+`eeprom_last_value` 的
+上一序号加 1，写
+`slot` 与 `slot + 1`。
+`slot == 0` 时擦除
+扇区、重写魔数、从
+word 1 重新写起，序号
+从 1 重新开始。
+`eeprom_init` 只检查
+word 0 是否等于魔数
+`0x45504552`（小端读
+作 `EEPR`），不检查
+其余记录。`flash_program_word`
+每次编程都解锁、编程、
+上锁；`HAL_FLASH_Program`
+与 `HAL_FLASHEx_Erase`
+的返回值都不检查，
+`sector_error` 只作
+输出参数传入。擦除用
+`FLASH_SECTOR_11`、
+`NbSectors = 1`、
+`FLASH_VOLTAGE_RANGE_3`。
+`EEPROM_WORD_COUNT`
+为 256，窗口共 1024
+字节，位于 128 KiB
+扇区 11 的起始部分。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2 |
+| 存储区 | Sector 11 | `0x080E0000` 起，实际使用前 256 个字（1024 字节） |
+| 器件 | STM32F407 | `STM32F407xx`，链接脚本 `stm32f407.ld` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 1 MiB / `0x20000000` 128 KiB |
+
+### 关键参数与调优
+
+- 容量为 128 对记录；
+  满仓擦除后序号从 1
+  重新开始，旧记录全部
+  丢失。需要保留历史
+  时改用环形或双扇区
+  方案。
+- 擦除电压范围 3 对应
+  2.7 至 3.6 V；供电低
+  于该范围时擦除与编程
+  可能失败，返回值未
+  检查时故障静默。
+- 每次存储编程两个字，
+  擦除只在首启或写满
+  时发生；擦除次数决定
+  扇区磨损寿命。
+- 链接脚本 FLASH 长度
+  为 1 MiB，扇区 11
+  位于固件区之外；改
+  链接脚本时保持扇区 11
+  不被程序占用。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，
+随后 `last_seq=` 与
+`last_value=`（首启为
+`000000000` 与
+`000000000`，复位后
+为上一轮存储的值），再
+打印 `after_store_seq=`
+与 `after_store_value=`
+（值恒为 `000012345`），
+最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `last_seq` 恒为 `000000000` | 扇区被擦除后魔数未写好或存储未落盘 | 检查 `HAL_FLASH_Program` 返回值与供电电压范围 |
+| `after_store_seq` 不递增 | 日志扫描未读到上一条记录 | 确认 word 0 魔数与记录对齐，检查 `eeprom_last_value` 的步进 |
+| 复位后 `last_value` 回到 0 | 扇区被重新擦除 | 确认魔数写入成功，检查 `eeprom_init` 的检查条件 |
+| 写满后序号跳回 1 | 满仓擦除后从 word 1 重写 | 属预期行为；需要保留历史时改存储方案 |
+
+构建 VERIFIED（Round 39）。
+硬件行为 INCONCLUSIVE：未烧录、未验证满仓边界 word 255/256 的硬件行为、返回值未检查时写失败的硬件行为、以及扇区擦除后序号重置的硬件行为。
