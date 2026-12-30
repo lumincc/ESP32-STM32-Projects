@@ -826,3 +826,66 @@ pm10_lo pm10_hi 00 00 checksum EB`，
 硬件行为 INCONCLUSIVE：未烧录、未连接真实 SDS011 验证帧头`0xAA`、命令`0xC0`、帧尾 `0xEB` 与索引 1 至6
 校验和的检查顺序、小端解码`frame[3] << 8 | frame[2]` 与 `frame[5] << 8 | frame[4]`、以及坏帧只打印`bad frame`
 的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲中断组装与主循环解析的分离。`uart_init` 以 9600 8N1 配置
+USART1，启用 `USART1_IRQn` 优先级 2，并以 `HAL_UART_Receive_IT`
+武装单字节接收，目标是 `rx_byte`。`HAL_UART_RxCpltCallback` 在中断
+里逐字节组装帧：`frame_index == 0U` 且 `rx_byte != 0xAAU` 时丢弃该
+字节并重新武装；否则写入 `frame[frame_index]`，`frame_index++`，
+满 `SDS011_FRAME_LEN` 即 `10U` 时归零并置 `frame_ready = 1U`。每条
+路径末尾都重新武装一次单字节接收。
+
+解析不在中断里做。主循环每次 `HAL_Delay(10)` 轮询 `frame_ready`，
+置位后先清零再调 `process_frame`。`process_frame` 检查帧头 `0xAA`、
+命令 `0xC0`、帧尾 `0xEB` 与校验和，任一不匹配只打印 `bad frame`；
+通过后解码 `pm25_x10 = (uint16_t)((uint16_t)frame[3] << 8 | frame[2])`
+与 `pm10_x10 = (uint16_t)((uint16_t)frame[5] << 8 | frame[4])`，
+各打印一行 5 位零填充数字。打印走阻塞 `HAL_UART_Transmit`，与接收
+共用同一 USART1：中断继续收字节，主循环在发送期间不解析。
+
+`rx_byte` 是 `volatile uint8_t`，而 `frame`、`frame_index` 与
+`frame_ready` 都是普通变量。`frame_ready` 的置位在中断里，读取在
+主循环里，`volatile` 只加在 `rx_byte` 上。`process_frame` 读到的
+`frame` 是中断组装完后的一整帧，中间不会被新帧覆盖，因为
+`frame_index` 归零后新帧从 `frame[0]` 重新写起。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | AF7_USART1，推挽，高速，9600 8N1 |
+| PA10 | USART1 RX | AF7_USART1，推挽，高速，9600 8N1 |
+| USART1 IRQ | 单字节接收 | 优先级 2，`HAL_UART_Receive_IT`，长度 1 |
+| 器件 | SDS011 | 10 字节帧，`SDS011_FRAME_LEN` 为 `10U` |
+
+### 关键参数与调优
+
+- 波特率 9600。10 字节帧约 10.4 ms，与主循环 `HAL_Delay(10)` 的
+  轮询周期几乎相等，`frame_ready` 最多滞后一个轮询周期。
+- 接收长度固定为 1 字节。`HAL_UART_Receive_IT` 每次只收一个字节，
+  丢弃非 `0xAA` 首字节后立即重新武装，不等整帧。
+- `frame_ready` 置位后主循环先清零再解析。清零顺序颠倒会让同一帧
+  被重复解析。
+- 浓度单位是 `0.1 ug/m3`，`print_u16` 固定输出 5 位零填充，值域
+  `uint16_t` 最大 `65535`，5 位足够。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后每帧打印一组 5 位零填充的 `pm25_x10=`
+与 `pm10_x10=`；帧损坏时打印 `bad frame`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 帧组装后主循环不解析 | `frame_ready` 未置位，`frame_index` 未满 10 | 核对满帧时归零与置位，确认首字节为 `0xAA` |
+| 同一帧被打印两次 | 主循环解析前未清零 `frame_ready` | 保持先清零再调 `process_frame` |
+| 丢字节后帧错位 | 某条回调路径漏了重新武装 `HAL_UART_Receive_IT` | 每条路径末尾都重新武装单字节接收 |
+| 合法帧被判 `bad frame` | 帧头、命令或帧尾不匹配，短路在校验前返回 | 先核对 `frame[0]`、`frame[1]`、`frame[9]` |
+| 浓度值放大 256 倍 | 解码时高低字节颠倒，`frame[3]` 与 `frame[2]` 互换 | 恢复低字节在前、高字节左移 8 位的拼法 |
+
+构建 VERIFIED（Round 41）。硬件行为 INCONCLUSIVE：未烧录、未连接
+真实 SDS011 验证中断逐字节组装与主循环解析的分离、`frame_ready`
+非 `volatile` 的读取行为、以及打印与接收共用 USART1 时的硬件行为。

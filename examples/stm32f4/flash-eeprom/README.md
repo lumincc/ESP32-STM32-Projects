@@ -837,3 +837,62 @@ word 0 保留给魔数`EEPROM_MAGIC` 即`0x45504552UL`，注释标注为`"EEPR"`
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `flash_word` 按`EEPROM_BASE_ADDR + index * 4U` 的 `volatile`读回、魔数
 `0x45504552` 在word 0 的门控、以及`eeprom_find_next` 从 `i = 1` 找首个 `0xFFFFFFFF`空槽后写入 12345的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲记录配对与序号的来源。存储区从 word 1 起按两字一组存放记录：
+先写序号，再写值。`eeprom_store` 先调 `eeprom_find_next` 找首个
+`0xFFFFFFFF` 空槽，再调 `eeprom_last_value(&seq)` 读出上一条记录的
+序号，最后写 `seq + 1U` 到槽、写 `value` 到 `slot + 1U`。序号不来自
+计数器变量，而是每次从 Flash 现场扫描得到的 `last_seq`，因此复位后
+仍能续上。`eeprom_last_value` 从 `i = 1U` 起扫描：读 `flash_word(i)`
+作序号，等于 `0xFFFFFFFFUL` 时停止；否则 `last_value = flash_word(i + 1U)`，
+再 `i++` 配合循环自增跳过两字。`seq_out` 为 `NULL` 时不回写。
+
+边界在 `slot` 取到 255 时出现。`eeprom_find_next` 的循环条件是
+`i < EEPROM_WORD_COUNT` 即 `i < 256U`，它可以返回 255；此时
+`eeprom_store` 写 `slot + 1U` 即 word 256，地址是
+`EEPROM_BASE_ADDR + 256U * 4U`，落在 `EEPROM_WORD_COUNT` 的 256 字
+窗口之外但仍在 Sector 11 内。`eeprom_last_value` 的 `flash_word(i + 1U)`
+在 `i` 取到 255 时同样读 word 256。两处都依赖扇区本身比窗口大，
+而不是窗口内的配对完整性。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| FLASH Sector 11 | 模拟 EEPROM 区 | 基址 `0x080E0000`，256 个字，`FLASH_BANK_1` |
+| 编程类型 | 字编程 | `FLASH_TYPEPROGRAM_WORD`，电压范围 3 |
+
+### 关键参数与调优
+
+- `EEPROM_WORD_COUNT` 为 256，word 0 存魔数 `0x45504552UL`，记录区
+  为 word 1 至 255 的两字对；255 个字只能排下 127 对完整记录，
+  第 128 对需用到 word 256。
+- `eeprom_store` 的两写顺序是序号在前、值在后。断电若落在两写之间，
+  扫描会读到新序号配上旧的 `0xFFFFFFFF` 值。
+- `flash_word` 用 `*(volatile uint32_t *)` 读回，防止编译器把重复
+  读取缓存成旧值；`flash_program_word` 每次都在解锁与上锁之间编程。
+- `print_u32` 固定输出 9 位零填充数字加换行，共 10 字节。`last_seq`
+  与 `last_value` 的格式不受数值大小影响。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`，写入 12345
+后 `after_store_seq=` 递增 1、`after_store_value=12345`，最后
+`flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 首次上电两组数值均为 0 | 擦除态下魔数缺失，初始化擦除并写魔数，扫描在 word 1 即停 | 属于首次上电预期，写一次后复位再看 |
+| `after_store_value` 不是 12345 | 重新扫描读到旧记录，写入未落到空槽 | 核对 `eeprom_find_next` 的 `0xFFFFFFFF` 判定与两写顺序 |
+| 读回的值总是旧值 | `flash_word` 读被编译器缓存，`volatile` 丢失 | 恢复 `*(volatile uint32_t *)` 的读回方式 |
+| 满槽后新记录覆盖旧记录 | `slot == 0U` 时未擦除并重写魔数，槽未重置为 1 | 保持 `slot == 0U` 时的擦除与 `slot = 1U` |
+| 序号不连续 | `eeprom_store` 在写之前未读 `eeprom_last_value` | 保持先读 `seq`、再写 `seq + 1U` 的顺序 |
+
+构建 VERIFIED（Round 39）。硬件行为 INCONCLUSIVE：未烧录、未验证
+序号与值按两字配对写入、`seq` 从现场扫描而非计数器续上、以及
+`slot` 取到 255 时 `slot + 1U` 越过 256 字窗口的硬件行为。

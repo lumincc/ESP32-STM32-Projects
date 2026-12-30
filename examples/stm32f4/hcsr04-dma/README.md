@@ -839,3 +839,64 @@ PA1拉低，随后才依次清零`pulse_done`、`rising_capture`与`falling_capt
 硬件行为 INCONCLUSIVE：未烧录、未验证 `trigger_pulse` 拉低后清零`pulse_done` / `rising_capture` /
 `falling_capture`的顺序、50 次 10毫秒等待上限与 `falling_capture > rising_capture` 守卫下`store_sample`
 只在有效脉宽时调用的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲样本搬运的双重事实：MSP 配置了一路 DMA，但 `store_sample` 绕过
+HAL 直接编程寄存器。`HAL_TIM_MspInit` 把 `DMA1_Stream2` 配成通道 5、
+外设到内存、字对齐、`DMA_CIRCULAR`、优先级高，并绑定到
+`tim->hdma[TIM_DMA_ID_CC1]`。`store_sample` 却不经过这个句柄：它先清
+`DMA1_Stream2->CR` 的 `EN`，再写 `PAR = &duration_us`、`M0AR = &sample_buffer[sample_index]`、
+`NDTR = 1U`，最后置 `EN`。每次只搬一个 `uint32_t`，源是栈上的局部
+`duration_us`，目的由 `sample_index` 决定。`DMA_CIRCULAR` 与 `NDTR = 1U`
+在这种逐次重编程方式下并不起循环作用，环形行为由 `sample_index`
+每次 `(sample_index + 1U) % SAMPLE_COUNT` 自行推进。
+
+就绪判定来自索引回绕而非 DMA 完成中断。`store_sample` 推进索引后，
+若 `sample_index == 0U` 才置 `sample_ready = 1U`，即每存满 8 个样本
+触发一次打印。代码没有 `HAL_DMA` 完成回调，`dma_rx` 句柄在 `main.c`
+里声明后未被使用。`sample_buffer` 是文件作用域数组，初值未初始化，
+前 8 次有效测量完成前不会打印均值。`average_duration` 对 8 个样本求
+和后整数除以 `SAMPLE_COUNT`，`avg_mm = (avg_us * 343U) / 2000U`。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | 输出推挽，初始 `RESET`，脉冲高 10 毫秒 |
+| PA0 | HC-SR04 Echo | AF1_TIM2，输入捕获，双边沿 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 CH1 | 脉宽捕获 | 预分频 `83U`，周期 `0xFFFFFFFFU`，中断，优先级 2 |
+| DMA1 Stream2 | 样本搬运 | 通道 5，外设到内存，字对齐，`DMA_CIRCULAR` |
+
+### 关键参数与调优
+
+- `SAMPLE_COUNT` 为 8。`sample_ready` 只在第 8 次存入后置位，前 7 次
+  有效测量只填充缓冲，不打印。
+- `store_sample` 的 `NDTR` 固定为 `1U`。改大只会让单次搬运多读栈上
+  相邻内存，与 `sample_buffer` 的环形推进脱节。
+- `PAR` 指向栈局部 `duration_us`。函数返回后该地址内容不再有效，
+  搬运必须在 `store_sample` 返回前完成；没有完成回调可确认这一点。
+- 触发高电平为 `HAL_Delay(10)` 的 10 毫秒，等待上限 `waited < 50U`
+  约 500 毫秒，循环末尾 `HAL_Delay(200)`。`avg_mm` 用声速 343 m/s，
+  往返取半除以 2000。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印一次 `avg_mm=` 与
+`avg_us=`；无回波时打印 `no echo`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 前 7 次测量无任何输出 | `sample_ready` 只在索引回绕到 0 时置位 | 属于 8 样本凑满的设计，继续触发 |
+| 均值混入上电垃圾值 | `sample_buffer` 初值未初始化就求均值 | 保持只在回绕后打印，勿提前调用 `average_duration` |
+| 样本写入地址错位 | `store_sample` 的 `M0AR` 与 `sample_index` 不同步 | 核对 `M0AR = &sample_buffer[sample_index]` 与自增顺序 |
+| DMA 未搬运样本 | `DMA1_Stream2` 的 `EN` 清置顺序被改动 | 保持先清 `EN`、写 `PAR`/`M0AR`/`NDTR`、再置 `EN` |
+| 等待远小于 500 毫秒就放弃 | `waited` 上限被改小，`HAL_Delay(10)` 步数不足 | 恢复 `waited < 50U` 的等待上限 |
+
+构建 VERIFIED（Round 38）。硬件行为 INCONCLUSIVE：未烧录、未验证
+`store_sample` 直接编程 `DMA1_Stream2` 寄存器搬运单个 `uint32_t` 的
+时序、`sample_ready` 由索引回绕而非 DMA 完成中断置位的硬件行为、
+以及 `DMA_CIRCULAR` 配置在逐次重编程下的实际效果。

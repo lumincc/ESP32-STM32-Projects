@@ -815,3 +815,61 @@ ROM 发现结果先落在`main` 内的局部`uint8_t rom[8]`，由`ow_search` �
 
 硬件行为 INCONCLUSIVE：未烧录、未验证 `ow_write_byte` 与 `ow_read_byte`的LSB优先位序在真实总线上的收发、8 字节
 `rom` 复制到`rom_table[device_count]` 的完整性、以及 `MATCH ROM`写出全部 8 个 ROM字节后单只器件响应的硬件行为。
+
+## 深度文档（Round 60）
+
+### 原理
+
+本页讲温度换算与转换等待。`read_device_temp` 先 `ow_reset()`，写
+`MATCH ROM` 命令 `0x55U`，按 `i = 0U` 至 `7U` 写出该器件的全部 8 个 ROM
+字节，再写 `CONVERT T` 命令 `0x44U`，然后 `HAL_Delay(1000)` 等待转换。
+转换后重新复位、再次 `MATCH ROM` 写完整 ROM，写 `READ SCRATCHPAD`
+命令 `0xBEU`，依次读两个字节：先读低字节 `low`，再读高字节 `high`。
+两次 `ow_reset()` 失败时函数直接 `return`，不打印任何行。
+
+换算把两个字节拼成有符号的 16 倍温度：
+`temp_x16 = (int16_t)((uint16_t)high << 8 | low)`，再换算为 10 倍温度
+`temp_x10 = (int16_t)((temp_x16 * 10) / 16)`。除法是 C 整数除法，
+负数向零截断，`temp_x10` 的小数部分直接丢弃。打印时 `dev=` 与 `rom=`
+各占一行，`temp_x10=` 后若为负先发 `-`，再用 `print_u16((uint16_t)(-temp_x10))`
+打印 5 位零填充数字。`print_u16` 按 `10000U` 至 `1U` 逐位写出，末尾加换行。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | 1-Wire 数据 | 输出推挽上拉与输入上拉切换，初始高电平 |
+| PA2 / PA3 | USART2 TX / RX | AF7_USART2，115200 8N1 |
+| TIM2 | 轮询节拍 | 预分频 `83U`，周期 `999999U`，中断模式，优先级 2 |
+| 器件 | DS18B20 | 最多 `OW_MAX_DEVICES` 4 只，ROM 表 `rom_table[4][8]` |
+
+### 关键参数与调优
+
+- 转换等待固定为 `HAL_Delay(1000)`。12 位分辨率转换需要 750 ms，
+  1000 ms 留有余量；缩短等待会读到上次转换的旧 scratchpad。
+- `ow_delay_us` 按 `us * 42U` 次 `__NOP` 循环延时，注释假设 84 MHz 下
+  每次循环约 2 个周期；时钟变化时写位与读位的微秒时序随之漂移。
+- `temp_x10` 的整数除法向零截断，`temp_x16` 为 `-25` 时 `-250 / 16`
+  截断为 `-15` 而非 `-16`，这是舍入方式而非传感器误差。
+- `read_device_temp` 的两次复位任一失败都静默返回，`poll_pending` 仍会被
+  主循环清零，下一秒才重试。`HAL_Delay(1000)` 在每只器件轮询里串行执行，
+  器件越多一轮越长。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，每只器件一行 `found rom=` 加 8 个十六进制字节，
+随后 `devices=N` 与 `ds18b20-it polling`；每秒每只器件打印 `dev=`、`rom=`、
+`temp_x10=` 三行。无器件时打印 `no device`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 某只器件整轮无输出 | 两次 `ow_reset()` 任一失败，函数静默返回 | 检查总线与上拉，下一秒重试 |
+| 温度值与上次相同 | `HAL_Delay(1000)` 被缩短，转换未完成 | 恢复 1000 ms 等待再读 scratchpad |
+| 负温度少一位 | `temp_x10` 整数除法向零截断 | 属于舍入定义，确认公式 `(temp_x16 * 10) / 16` |
+| `temp_x10=` 后数字少于 5 位 | `print_u16` 的零填充被改成按数值长度输出 | 恢复按 `10000U` 至 `1U` 逐位写出 |
+| 器件数超过 4 只未全部出现 | `OW_MAX_DEVICES` 为 4，循环上限已到 | 扩大 `rom_table` 维度与上限常量 |
+
+构建 VERIFIED（Round 37）。硬件行为 INCONCLUSIVE：未烧录、未验证
+`CONVERT T` 后 `HAL_Delay(1000)` 等待与 `READ SCRATCHPAD` 的低高字节
+顺序、`temp_x16` 拼成与 `temp_x10` 向零截断换算、以及复位失败时静默
+返回的硬件行为。
