@@ -957,3 +957,57 @@ word 0 保留给魔数`EEPROM_MAGIC` 即`0x45504552UL`，注释标注为`"EEPR"`
 每次字编程独立解锁与上锁的硬件行为、`sector_error` 与编程
 返回值未检查时擦除与写入失败的实际表现、以及两次读回之间
 `eeprom_store(12345U)` 的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲读回扫描的终止条件与半条记录的读法。`eeprom_last_value`
+从 `i = 1U` 起扫描：读 `flash_word(i)` 作序号，等于 `0xFFFFFFFFUL`
+时立即停止；否则取 `last_value = flash_word(i + 1U)`，在循环内
+`i++` 再叠加循环自增，跳过值字后继续下一对。扫描只有两种终止：
+遇到擦除态哨兵，或 `i` 走到 `EEPROM_WORD_COUNT` 上限。无哨兵时
+最后一对的 `flash_word(i + 1U)` 会读到 word 256，超出 256 字窗口
+但仍在 Sector 11 内。`seq_out` 为 `NULL` 时不回写序号，返回值仍是
+`last_value`。半条记录时序号已写、值仍为 `0xFFFFFFFFUL`，扫描会
+把 `0xFFFFFFFFUL` 当作值并继续前进；`eeprom_find_next` 从 word 1
+找首个 `0xFFFFFFFFUL` 时会停在该值字位置，下一次存储把新序号写
+到值字位置，配对随之错位。`main` 两次调用 `eeprom_last_value`，
+每次都从 Flash 现场重扫，不保留缓存序号。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| FLASH Sector 11 | 模拟 EEPROM 区 | 基址 `0x080E0000`，256 个字，`FLASH_BANK_1` |
+| 编程类型 | 字编程 | `FLASH_TYPEPROGRAM_WORD`，电压范围 3 |
+| `HAL_MspInit` | 时钟 | 只使能 `GPIOA` 时钟，不配引脚 |
+
+### 关键参数与调优
+
+- `EEPROM_WORD_COUNT` 为 256，word 0 存魔数 `0x45504552UL`，
+  记录从 word 1 起按两字一对排列；255 个可用字排不下 128 对完整记录。
+- `eeprom_last_value` 的内层 `i++` 与循环自增共同实现两字步进，
+  删除内层 `i++` 会把值字当作下一条序号读出。
+- `print_u32` 固定输出 9 位零填充数字加换行，共 10 字节；
+  `last_seq=` 与 `last_value=` 的格式不受数值大小影响。
+- `eeprom_init` 只在魔数不符时擦除并写魔数；`eeprom_store` 在
+  找不到空槽时擦除整扇区并把 `slot` 重置为 1。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，`last_seq=` / `last_value=`，
+写入 12345 后 `after_store_seq=` 递增 1、`after_store_value=12345`，
+最后 `flash-eeprom done`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 序号与值错位 | 半条记录留下，`eeprom_find_next` 停在未写的值字 | 保持先写序号再写值，扫描以 `0xFFFFFFFF` 判空 |
+| 读回值显示 `4294967295` | 半条记录的值字仍为擦除态，扫描未停止 | 核对扫描遇哨兵即停的判定位置 |
+| 无哨兵时读到窗口外数据 | 最后一对 `flash_word(i + 1U)` 读 word 256 | 确认该地址仍在 Sector 11 内再评估窗口边界 |
+| 序号读回为旧值 | 传入 `NULL` 的 `seq_out` 被写回 | 保持 `seq_out != NULL` 守卫后再赋值 |
+
+构建 VERIFIED（Round 39）。硬件行为 INCONCLUSIVE：未烧录、未验证
+两字步进扫描遇擦除态哨兵停止的硬件行为、无哨兵时读 word 256
+的边界表现、以及半条记录时 `eeprom_find_next` 停在值字位置的硬件行为。

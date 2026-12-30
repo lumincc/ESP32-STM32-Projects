@@ -961,3 +961,60 @@ HAL 直接编程寄存器。`HAL_TIM_MspInit` 把 `DMA1_Stream2` 配成通道 5�
 `echo_init` 在首次触发前启动捕获的硬件行为、`trigger_pulse`
 拉低 PA1 后才清标志的丢弃时序、预分频 `83U` 的 1 us 计数
 假设在默认时钟下的实际脉宽、以及 `no echo` 上限的硬件行为。
+
+## 深度文档（Round 62）
+
+### 原理
+
+本页讲边沿分类与脉宽守卫。`HAL_TIM_IC_CaptureCallback` 先读
+`HAL_TIM_ReadCapturedValue(tim, TIM_CHANNEL_1)`，再用
+`HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0)` 判断 PA0 当前电平：高电平记
+`rising_capture`，低电平记 `falling_capture` 并置 `pulse_done = 1U`。
+分类依据是中断到达时引脚的实时电平，而非捕获寄存器保存的边沿信息，
+也没有上升沿先于下降沿的配对检查。主循环守卫是
+`pulse_done && falling_capture > rising_capture`，通过时取差值
+`duration_us = falling_capture - rising_capture`；否则打印 `no echo`。
+TIM2 周期为 `0xFFFFFFFFU` 自由运行，回波跨越计数回绕时
+`falling_capture < rising_capture`，守卫把这一次有效回波也判为无回波。
+`average_duration` 对 8 个样本求和后整数除以 `SAMPLE_COUNT`，截断小数；
+`avg_mm = (uint16_t)((avg_us * 343U) / 2000U)` 先以声速 343 m/s 换算
+往返距离再截断，`print_u32` 固定输出 6 位零填充数字加换行。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA1 | HC-SR04 Trig | `trigger_init` 配输出推挽，初始 `RESET` |
+| PA0 | HC-SR04 Echo | `echo_init` 配 AF1_TIM2，输入捕获，双边沿 |
+| PA2 / PA3 | USART2 TX / RX | `uart_init` 配 AF7_USART2，115200 8N1 |
+| TIM2 CH1 | 脉宽捕获 | `echo_init` 配预分频 `83U`、周期 `0xFFFFFFFFU`，中断优先级 2 |
+| DMA1 Stream2 | 样本搬运 | `HAL_TIM_MspInit` 配通道 5，字对齐，`DMA_CIRCULAR` |
+
+### 关键参数与调优
+
+- 预分频 `83U` 使计数单位为 1 us；触发高电平 `HAL_Delay(10)`，
+  等待上限 `waited < 50U` 乘 `HAL_Delay(10)` 约 500 ms，
+  循环末尾 `HAL_Delay(200)`。
+- 均值窗口 `SAMPLE_COUNT` 为 8，`average_duration` 的整数除法向零
+  截断；`avg_mm` 的 `(avg_us * 343U) / 2000U` 同样截断，距离显示
+  恒不超过真实值。
+- 捕获回调只用引脚电平分类，下降沿到达即置 `pulse_done`，不检查
+  此前是否已有上升沿；上升沿缺失时 `rising_capture` 保持清零值。
+- `print_u32` 固定 6 位，`avg_mm` 与 `avg_us` 都按 6 位零填充打印。
+
+### 预期输出与故障排查
+
+预期输出：`hcsr04-dma ready`，每 8 次有效测量打印一次 `avg_mm=`
+与 `avg_us=`；无回波时打印 `no echo`。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 偶发 `no echo` 但传感器有回波 | 回波跨越 `0xFFFFFFFFU` 回绕，`falling_capture < rising_capture` | 保持守卫语义，确认是否回绕而非无回波 |
+| 只出现下降沿被计为完成 | 回调按当前电平分类，未检查上升沿配对 | 保持先上升后下降的触发时序，检查 PA0 波形 |
+| `avg_mm` 恒比预期小 1 | `avg_us * 343U / 2000U` 整数截断 | 属于截断定义，比较时用 `avg_us` 复算 |
+| 数字位数不足 6 位 | `print_u32` 改成按数值长度输出 | 恢复按 `100000U` 至 `1U` 逐位写出 |
+
+构建 VERIFIED（Round 38）。硬件行为 INCONCLUSIVE：未烧录、未验证
+按 PA0 当前电平分类上升与下降沿的硬件行为、计数回绕时守卫
+`falling_capture > rising_capture` 的实际判定、以及 `avg_mm`
+整数截断换算在真实回波下的硬件行为。
