@@ -125,6 +125,7 @@
 | `elv1-rate-check.py` | Python 3 + pyserial（校验 SML telegram 速率限制报告：滑动窗口、telegram 数、速率与丢弃数） |
 | `elv1-log-check.py` | Python 3 + pyserial（校验 SML telegram 事件日志报告：时间戳、OBIS 与计数） |
 | `elv1-stats-check.py` | Python 3 + pyserial（校验 SML telegram 统计聚合报告：窗口、计数与 OBIS 值 min/max/sum） |
+| `elv1-avg-check.py` | Python 3 + pyserial（校验 SML telegram 滚动平均报告：窗口、样本计数与均值） |
 
 ## esp32-flash.sh
 
@@ -1694,6 +1695,32 @@ Round 74 的 `elv1-stats` 验证用：解析 `ELV1-STATS` / `STATS`
 min 大于 max、sum 越界或缺字段都会使整轮 FAIL。退出码：`0`
 有（PASS）、`1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8
 文件与无效波特率 / 时长）。
+
+## elv1-avg-check.py
+
+```sh
+python3 tools/elv1-avg-check.py --file avg-log.txt --dry-run   # 默认：打印检查意图
+python3 tools/elv1-avg-check.py --file avg-log.txt
+python3 tools/elv1-avg-check.py --port /dev/ttyUSB0 --duration 10
+```
+
+Round 75 的 `elv1-avg` 验证用：解析 `ELV1-AVG` / `AVG`
+行。报告形式要求滑动窗口长度（秒，大于 0）、窗口内样本
+计数（非负整数）与该窗口 OBIS 值滚动均值（有限数值），
+可选 min / max（有限数值，min 不大于 max，均值须落在
+`[min, max]` 内）、sum（须满足 `mean == sum / count`，
+count 为 0 时 mean 与 sum 须为 0）与 OBIS 码（SML 六组
+形式 `a-b:c.d.e*f` 各组 0..255，或 3..6 组点分形式），
+支持 `window=` / `count=` / `mean=`（或 `window_s=` /
+`window_sec=` / `window_seconds=`、`sample_count=` /
+`samples=` / `telegrams=` / `total=`、`avg=` / `average=`、
+`minimum=` / `min_value=`、`maximum=` / `max_value=`、
+`total_sum=` / `sum_value=`、`obis=` / `code=`）形式与裸
+字段形式（`window 60 count 3 mean 200`）。窗口为 0、负
+计数、均值越界（低于 min、高于 max、与 `sum / count` 不
+一致）或缺字段都会使整轮 FAIL。退出码：`0` 有（PASS）、
+`1` 无（FAIL）、`2` 端口 / 文件错误（含非 UTF-8 文件与无效波特率
+/ 时长）。
 
 ## 边界
 
