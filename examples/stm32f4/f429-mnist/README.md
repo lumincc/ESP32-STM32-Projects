@@ -931,3 +931,42 @@ dense_weights[o * DENSE_IN + k]`，
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证数字 5 矩形几何与激活钳位在真实 CMSIS-NN 卷积下的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲受控对照：权重只初始化一次，两种图案共用同一条推理路径。`init_weights` 在主循环之前只调用一次，`rng_state` 固定为 `0x12345678U`，按卷积权重（36 个，`rng_next() % 17U - 8`，范围 -8 至 8）、卷积偏置（4 个，`% 33U - 16`，范围 -16 至 16）、密集权重（6760 个，`% 9U - 4`，范围 -4 至 4）、密集偏置（10 个，`% 65U - 32`，范围 -32 至 32）的顺序共抽取 6810 次。四组模数不同，权重分布的宽度因此不同，密集层偏置的取值范围最宽。主循环每轮只重绘 `img`：先 `make_digit_five` 再 `report("5", ...)`，随后 `make_blank` 再 `report("blank", ...)`，两个图案走完全相同的 `run_inference`，权重在两轮之间不重抽，差异只来自输入。画图函数 `fill_rect` 的参数顺序是 `(y0, y1, x0, x1)` 的 y 在前、x 在后，`make_digit_five` 的五个矩形按行范围再按列范围给出，写反 x 与 y 会把数字 5 转置成横置形状。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 器件 | STM32F429 | `STM32F429xx`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB（`stm32f429.ld`） |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。`img` 是 `main` 的栈上 `uint8_t[784]`，每轮重新生成；`conv_input`、`conv_output`、`pooled` 是文件作用域静态量。链接只含 `arm_convolve_s8` 与 `arm_nn_mat_mult_kernel_s8_s16` 两个 CMSIS-NN 源文件，池化与密集层为手写 C。
+
+### 关键参数与调优
+
+- 权重初始化一次、每轮只换输入：要做图案对照需保持 `init_weights` 在循环外，循环内只重绘 `img`。
+- 四组抽取模数各不相同：改某一组模数只改变该组权重的范围，抽取顺序不变时其余组不受影响。
+- `fill_rect` 的参数是 y 范围在前、x 范围在后：按 `(x0, x1, y0, y1)` 的习惯写调用会转置图案。
+- `report` 先计时再打印：`latency_ms` 只覆盖 `run_inference` 与 argmax，不含打印。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-mnist start`，随后每轮打印 `pattern=5 predicted=N confidence=C latency_ms=M` 与 `pattern=blank predicted=N confidence=C latency_ms=M`，间隔约 1 秒。两种图案的预测每轮相同，复位后也相同，因为权重与输入都由固定种子与固定画法决定。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 两种图案预测随轮次漂移 | `init_weights` 被移入主循环，权重每轮重抽 | 把 `init_weights` 恢复到主循环之前只调用一次 |
+| 数字 5 呈横置形状 | `fill_rect` 调用把 x 范围与 y 范围写反 | 按 `(y0, y1, x0, x1)` 的参数顺序复核五个矩形 |
+| 改一组模数后全部预测漂移 | 抽取顺序被改动，后续组错位 | 对照 `init_weights` 的四组抽取顺序复核 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 38464，data 9，bss 12188，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证权重只初始化一次的受控对照在真实 CMSIS-NN 卷积下的硬件行为。

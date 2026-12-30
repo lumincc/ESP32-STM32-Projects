@@ -1651,3 +1651,42 @@ ROM 搜索把每个位用 `rom[...] |=` 累加进传入的缓冲。`main` 只在
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证轮询时延预算与温度截断换算在真实 1-Wire 总线上的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲 scratchpad 只读前两字节与固定转换等待。`read_device_temp` 发 `READ SCRATCHPAD`（`0xBE`）后只读两个字节：`low` 与 `high`，组装成 `int16_t temp_x16` 再换算成 `temp_x10`。scratchpad 后面的字节（温度分辨率、配置字与 CRC）从未被读出，代码不检查 CRC，也不读取分辨率设置，温度换算按 12 位分辨率的 1/16 °C 步进解释。转换等待是写死的 `HAL_Delay(1000)`：12 位分辨率的标称最大转换时间为 750 ms，固定等 1000 ms 留有 250 ms 余量，所以分辨率在 9 至 12 位之间变化时等待都足够，但代码对分辨率本身不做任何确认。每只器件的流程是两次复位、两次 MATCH ROM、一次 CONVERT T 加 1000 ms 等待、一次 READ SCRATCHPAD 只读 2 字节，所以一轮轮询的耗时随器件数线性增加，器件数上限 4 只时单轮至少 4 秒。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA0 | OneWire 总线 | 推挽输出带上拉 / 输入带上拉，高速；空闲高电平 |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| TIM2 | 轮询节拍 | 预分频 83，周期 999999，中断优先级 2 |
+| 器件 | DS18B20 | 1-Wire，复位 presence、SEARCH ROM、MATCH ROM、CONVERT T、READ SCRATCHPAD |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_TIM_Base_MspInit` 使能 TIM2 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟。PA0 与 PA2/PA3 的 GPIO 配置都在 `main.c` 里。`ow_delay_us` 按 84 MHz 估算每 `__NOP` 约 2 个周期（`us * 42U`），复位默认时钟下实际延时同样拉长 5.25 倍。`rom_table` 最多登记 4 只器件（`OW_MAX_DEVICES`），第 5 只起不再枚举。
+
+### 关键参数与调优
+
+- 只读 scratchpad 前 2 字节：要校验数据需再读 8 个字节并验算 CRC，当前读数没有完整性校验。
+- 转换等待固定 1000 ms：比 12 位标称最大转换时间 750 ms 多 250 ms，缩短等待前先确认器件分辨率。
+- 分辨率按 12 位解释：换成低分辨率器件时换算步进不变，读数精度随之下降。
+- 每只器件单独转换：器件数增加时轮询间隔线性变长，批量转换需改成 SKIP ROM 广播。
+
+### 预期输出与故障排查
+
+预期输出：`ds18b20-it start`，随后每只器件一行 `found rom=XXXXXXXX`，再打印 `devices=0000N` 与 `ds18b20-it polling`，之后每轮打印 `dev=0000i`、`rom=...`、`temp_x10=00250` 形式的行。无器件时打印 `no device` 后仍进入轮询循环，循环内不打印任何温度行。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 温度读数为上电默认值 85.0 °C | 转换未完成就读 scratchpad，或分辨率高于等待假设 | 确认 `HAL_Delay(1000)` 位于 CONVERT T 之后再读 |
+| 读数偶发跳变且无任何提示 | CRC 从未读取，损坏的 scratchpad 被直接换算 | 读满 9 个 scratchpad 字节并验算 CRC |
+| 轮询间隔随器件数变长 | 每只器件固定等待 1000 ms 且单独转换 | 按器件数预留轮询预算，或改用 SKIP ROM 广播转换 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 60316，data 9，bss 1220，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 scratchpad 只读前两字节与固定 1000 ms 转换等待在真实 1-Wire 总线上的硬件行为。

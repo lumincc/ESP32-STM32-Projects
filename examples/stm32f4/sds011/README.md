@@ -1638,3 +1638,42 @@ PA9 上分接或与传感
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证帧字段解码与中断字节收集在真实 SDS011 链路上的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲 `volatile` 声明的不一致与 `frame_ready` 的置位清零分工。`rx_byte` 声明为 `volatile uint8_t`，但 `frame`、`frame_index`、`frame_ready` 都是普通静态量：`HAL_UART_RxCpltCallback` 在中断里写 `frame[frame_index]`、递增 `frame_index`、收满 10 字节后置 `frame_ready`，主循环在 `HAL_Delay(10)` 之间读 `frame_ready`、清零它再调 `process_frame`。`rx_byte` 的 `volatile` 保证每次回调读到新字节，而 `frame_ready` 没有 `volatile`，编译器在优化时可以把主循环的读缓存，靠 `HAL_Delay` 的函数调用来刷新不是语言层面的保证。`frame_index` 为 0 时非 `0xAA` 的字节直接丢弃并重新武装，不写入 `frame`；收满一帧后 `frame_index` 立即回到 0，下一帧的字节可以马上写进同一块 `frame`，`process_frame` 读到的是主循环清零 `frame_ready` 之后的状态。固件从不向传感器发送命令，只被动监听，调试打印与传感器共用 USART1 的 PA9/PA10 与 9600 波特率。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉；接传感器 RX |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉；接传感器 TX |
+| 串口 | 传感器链路 | 9600 8N1，无流控，中断优先级 2 |
+| 帧 | 数据帧 | 10 字节：`AA C0 pm25_lo pm25_hi pm10_lo pm10_hi 00 00 checksum EB` |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 只使能 USART1 时钟，PA9/PA10 的 GPIO 配置与 NVIC 使能在 `main.c` 的 `uart_init` 里，`HAL_UART_Receive_IT` 武装一次单字节接收。调试打印与传感器共用 USART1，同一对引脚、同一波特率 9600。
+
+### 关键参数与调优
+
+- 只有 `rx_byte` 带 `volatile`：`frame_ready` 与 `frame_index` 跨中断共享，生产实现应把它们声明为 `volatile`。
+- `frame_ready` 由中断置位、主循环清零：清零必须先于 `process_frame`，否则下一帧的置位会被清掉。
+- `frame_index` 收满即回 0：`frame` 与下一帧共享，`process_frame` 的读取窗口只在主循环一侧。
+- 接收每字节重装一次单字节中断：重装返回值未检查，失败时接收链会停住。
+
+### 预期输出与故障排查
+
+预期输出：`sds011 ready` 后，每收一帧打印 `pm25_x10=NNNNN` 与 `pm10_x10=NNNNN`（各 5 位加换行），校验或帧头不符时打印 `bad frame`。浓度读数除以 10 得 µg/m³。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 收到帧后 `frame_ready` 似乎永不被看到 | `frame_ready` 无 `volatile`，主循环读被优化缓存 | 把 `frame_ready` 与 `frame_index` 声明为 `volatile` |
+| 解析到上一帧的残留字节 | `frame_index` 回 0 后新帧写入同一块 `frame` | 确认清零 `frame_ready` 在 `process_frame` 之前，且解析读完后再等下一帧 |
+| 收到几帧后永久无输出 | `HAL_UART_Receive_IT` 重装失败且返回值未检查 | 检查重装返回值，失败时重新武装 |
+| 只有 `sds011 ready` 无数据 | 固件只被动监听，传感器未上报 | 确认传感器处于上报状态与 PA9/PA10 交叉接线 |
+| 串口无输出 | 波特率不是 9600，或 TX 接错引脚 | 按引脚表核对 PA9 与 9600 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 26060，data 9，bss 1116，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `volatile` 声明不一致与 `frame_ready` 置位清零分工在真实 SDS011 链路上的硬件行为。

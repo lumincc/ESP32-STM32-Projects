@@ -1591,3 +1591,42 @@ ErrorCallback`，过量
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证主机 16 字节操作规程与单次事务时序在真实串口下的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲横幅长度的 `sizeof - 1` 与完成回调后的阻塞发送。横幅 `usart-dma ready\n` 以 `static const char banner[]` 存放，发送长度取 `sizeof(banner) - 1U`，减 1 是为了排除字符串结尾的 `'\0'`，实际发送 16 字节，换成 `strlen` 结果相同，误用 `sizeof` 会多发一个 0x00 字节。发送与接收的报告全部走阻塞的 `HAL_UART_Transmit`，只有横幅发送与接收武装用 DMA，切换发生在完成回调之后：`HAL_UART_TxCpltCallback` 置 `tx_done`、主循环等到标志后才打印 `rx arm` 并武装接收；`HAL_UART_RxCpltCallback` 置 `rx_done` 后主循环才打印 `rx[0]` 与 `rx[1]`。`rx_buffer` 是文件作用域静态量，初值全 0，16 个字节全部收进缓冲，打印只看前 2 个，`rx[2]` 至 `rx[15]` 已接收但不显示。两个完成标志只置位、从不清零，程序只做一笔事务。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA9 | USART1 TX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| PA10 | USART1 RX | `GPIO_AF7_USART1`，推挽，高速，不上拉 |
+| DMA | 发送 / 接收 | DMA2 Stream7 / Stream5，通道 4，字节对齐，`DMA_NORMAL`，优先级 HIGH，FIFO 关闭 |
+| 串口 | 调试输出 | 115200 8N1，无流控 |
+
+`HAL_MspInit` 使能 GPIOA 与 DMA2 时钟，`HAL_UART_MspInit` 使能 USART1 时钟并初始化两个 DMA 流，NVIC 优先级均为 2。PA9/PA10 的 GPIO 配置在 `main.c` 的 `uart_init` 里。本文件没有 `USART1_IRQHandler`，只有 `DMA2_Stream7_IRQHandler` 与 `DMA2_Stream5_IRQHandler`，完成回调经 DMA 中断链到达。
+
+### 关键参数与调优
+
+- 横幅长度用 `sizeof(banner) - 1U`：改横幅文本后长度自动跟随，但必须保留减 1，否则多发终止符。
+- 阻塞打印只在完成标志置位后进行：把打印提前到回调之前会与 DMA 传输重叠。
+- 接收固定 16 字节、只打印前 2 个：扩充打印循环即可查看全部 16 字节，无需改 DMA 配置。
+- `tx_done` 与 `rx_done` 不复位：要做第二次事务需先清零两个标志，再重新武装 DMA。
+
+### 预期输出与故障排查
+
+预期输出：DMA 发送 `usart-dma ready` 后，阻塞打印 `rx arm`；终端发满 16 字节后打印 `rx[0]=0xXX`、`rx[1]=0xXX` 与 `usart-dma done`，随后进入 100 ms 空闲循环，不再接收。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 横幅末尾多出一个不可见字节 | 发送长度误用 `sizeof(banner)` 未减 1 | 恢复 `sizeof(banner) - 1U` |
+| 收到 16 字节后只显示两个字节 | 代码只打印 `rx[0]` 与 `rx[1]` | 扩充打印循环显示全部 16 个字节 |
+| 打印与 DMA 传输重叠 | 打印被提前到完成标志置位之前 | 按 `tx_done` / `rx_done` 置位后再打印的顺序复核 |
+| 第二次发送无响应 | 完成标志不复位，程序已进入空闲循环 | 清零 `tx_done` 与 `rx_done` 后重新武装 |
+| 串口无横幅 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA9 与 115200 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 26032，data 9，bss 1316，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `sizeof - 1` 横幅长度与完成回调后切换阻塞发送在真实串口下的硬件行为。

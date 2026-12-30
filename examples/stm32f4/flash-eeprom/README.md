@@ -1661,3 +1661,41 @@ init` 只检查 word 0
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证扫描推导序号与满区擦除在真实 Flash 上的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲 `slot` 与 `seq` 独立推导时的半条记录自愈。`eeprom_store` 先调 `eeprom_find_next` 找第一个读作 `0xFFFFFFFF` 的空槽，再调 `eeprom_last_value` 扫出最后一条完整记录的序号，两条扫描互不依赖，写序号字与写值字是两次独立的 `flash_program_word`。如果断电发生在序号字写完、值字未写之前，`last_value` 会把值字读作 `0xFFFFFFFF` 并把它当作值返回，`after_store_value` 会打印 `4294967295`；下一次 `eeprom_store` 的 `find_next` 仍会返回这个空槽，`last_value` 在遇到未写的序号字时提前终止，序号取自上一条完整记录，接着把序号字与值字都重写，孤儿值字被覆盖，存储自愈。如果断电发生在值字写完之前而序号字已写，`find_next` 返回下一个空槽，`last_value` 读到的最后一条记录序号正确但值是 `0xFFFFFFFF`。`flash_erase_sector` 把 `sector_error` 传给 `HAL_FLASHEx_Erase` 但从不检查返回值，擦除失败时代码仍照常写魔数与记录。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 存储 | Sector 11 | `0x080E0000`，128 KiB，`FLASH_BANK_1`，电压范围 3 |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 只使能 USART2 时钟，PA2/PA3 的 GPIO 配置在 `main.c` 的 `uart_init` 里。Sector 11 是 1 MiB Flash 的最后一个 128 KiB 扇区，链接脚本 `stm32f407.ld` 的 FLASH 长度为 1 MiB，固件镜像本身必须短到不伸进该扇区。`flash_word` 用 `volatile` 指针直接读总线，`flash_program_word` 每写一个字走一遍解锁、编程、上锁。
+
+### 关键参数与调优
+
+- `slot` 与 `seq` 各自扫描推导：半条记录时两条扫描的结论可能不一致，写前先确认上一条记录的两个字都已写完。
+- 两个字分两次编程、非原子：断电窗口内会出现序号已写而值未写的状态，读回时按 `0xFFFFFFFF` 值字识别。
+- `sector_error` 未检查：擦除失败时仍继续写魔数，生产实现需检查 `HAL_FLASHEx_Erase` 的返回值。
+- 容量为 word 1 至 256 共 128 对记录：写满后整扇区擦除，所有历史记录同时消失。
+
+### 预期输出与故障排查
+
+预期输出：`flash-eeprom ready`，随后 `last_seq=0000000000`、`last_value=0000000000`（首启），再打印 `after_store_seq=0000000001`、`after_store_value=0000012345` 与 `flash-eeprom done`，进入 100 ms 空闲循环。复位后 `last_seq` 与 `last_value` 显示上一条记录。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `last_value` 打印 `4294967295` | 上一条记录只写了序号字，值字仍是擦除态 | 重新写入该槽的两个字，或等待下一次 `eeprom_store` 自愈覆盖 |
+| 擦除后读数仍是旧值 | `sector_error` 未检查，擦除失败仍继续写 | 检查 `HAL_FLASHEx_Erase` 返回值与 `sector_error` |
+| 写满 128 条后读数归零 | 满区整扇区擦除，全部历史记录丢失 | 按 128 条为一轮规划容量，或改用轮转写入 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 29312，data 44，bss 1100，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证 `slot` 与 `seq` 独立推导的半条记录自愈在真实 Flash 上的硬件行为。

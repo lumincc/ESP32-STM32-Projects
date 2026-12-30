@@ -872,3 +872,43 @@ y 范围为 -900 至 1000；
 
 构建 VERIFIED（Round 72，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
 硬件行为 INCONCLUSIVE：未烧录、未验证轨迹几何与权重量化网格在真实 F429 上的硬件行为。
+
+## 深度文档（Round 73）
+
+### 原理
+
+本页讲静态存储、无堆分配与固定种子的确定性复现。全部权重与工作缓冲都是文件作用域静态量：`w_z`、`w_r`、`w_n` 各 200 个浮点数，`u_z`、`u_r`、`u_n` 各 10000 个，`b_z`、`b_r`、`b_n` 各 100 个，`dense_w` 2600 个，`dense_b` 26 个，共 33526 个浮点数，占 134104 字节；再加 `hidden`、`gate_z`、`gate_r`、`candidate` 四个 100 浮点数的缓冲共 1600 字节，两者合计 135704 字节，占 `arm-none-eabi-size` 报出的 BSS 136812 字节的大头。`main.c` 里没有 `malloc`、`calloc`、`free`，推理结果 `scores` 是 `report` 的栈上 26 浮点数数组，栈上只放这一处结果。`init_weights` 在主循环之前只调用一次，`rng_state` 固定为 `0x12345678U`，之后按 `w_z`、`w_r`、`w_n`、`u_z`、`u_r`、`u_n`、`b_z`、`b_r`、`b_n`、`dense_w`、`dense_b` 的顺序抽取 33526 次。复位后权重序列与首次运行完全相同，两条轨迹的预测因此是确定值，改动抽取顺序会同时改变全部权重。
+
+### 引脚/器件表
+
+| 引脚 | 功能 | 配置 |
+| --- | --- | --- |
+| PA2 | USART2 TX | `GPIO_AF7_USART2`，推挽，高速，不上拉 |
+| PA3 | USART2 RX | 同上，AF7_USART2；本例只发送，不接收 |
+| 器件 | STM32F429 | `STM32F429xx`，启动文件 `startup_stm32f429xx.s` |
+| FLASH / RAM | 程序与数据 | `0x08000000` 2 MiB / `0x20000000` 256 KiB（`stm32f429.ld`） |
+| 串口 | 调试输出 | 115200 8N1，无流控，阻塞发送 |
+
+`HAL_MspInit` 只使能 GPIOA 时钟，`HAL_UART_MspInit` 使能 USART2 时钟并配置 PA2/PA3。GPIO 配置归 MSP 层，`uart_init` 只填 `UART_HandleTypeDef`。本例无定时器与 DMA 配置，`latency_ms` 取 `HAL_GetTick` 差值，`HAL_Delay(1000)` 在两轮报告之间等待约 1 秒。
+
+### 关键参数与调优
+
+- 权重只初始化一次且种子固定：把 `init_weights` 移入主循环会让每轮抽取序列继续推进，预测随轮次漂移。
+- 静态量占 BSS 大头且全部清零后填充：新增静态数组会直接抬高 BSS，先看 `arm-none-eabi-size` 的 bss 再加。
+- `scores` 是栈上数组：栈深度只由这一处决定，改 `NUM_CLASSES` 时同步检查栈余量。
+- `latency_ms` 以 `HAL_GetTick` 的 1 ms 分辨率量化：短于 1 ms 的推理会报 0。
+
+### 预期输出与故障排查
+
+预期输出：先打印一次 `f429-chars start`，随后每轮打印 `pattern=A-like`、`predicted='X' (index N) confidence=D.DDDD`、`latency_ms=M`，再打印 `pattern=B-like` 的三行，间隔约 1 秒。复位后每轮输出与上一次运行逐行相同。
+
+| 症状 | 可能原因 | 处理 |
+| --- | --- | --- |
+| 同一轨迹预测随轮次变化 | `init_weights` 被移入主循环，抽取序列继续推进 | 把 `init_weights` 恢复到主循环之前只调用一次 |
+| 复位后预测与此前运行不同 | 种子 `0x12345678U` 或抽取顺序被改动 | 对照 `init_weights` 的调用顺序与种子复核 |
+| BSS 增大但功能未变 | 新增了文件作用域静态数组 | 用 `arm-none-eabi-size` 确认新增量，再决定是否改成栈上或动态分配 |
+| `latency_ms` 恒为 0 | 推理耗时短于 1 ms，被 `HAL_GetTick` 量化为 0 | 用更高分辨率计时器复核，报告值本身不代表零耗时 |
+| 串口无输出 | 波特率不是 115200，或 TX 接错引脚 | 按引脚表核对 PA2 与 115200 8N1 |
+
+构建 VERIFIED（Round 73，`arm-none-eabi-size`：text 28544，data 9，bss 136812，0 警告）。
+硬件行为 INCONCLUSIVE：未烧录、未验证静态存储布局与固定种子复现的确定性在真实 F429 上的硬件行为。
