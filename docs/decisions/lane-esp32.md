@@ -3324,3 +3324,38 @@ observed.
 
 Verdict. VERIFIED (build only). Hardware behaviour
 INCONCLUSIVE. ELV1 protocol evaluation INCONCLUSIVE.
+
+## Round 67: saturn-netlink (Saturn NetLink dial/answer + PPP server subset)
+
+New instance `examples/esp32s3/saturn-netlink/`. Answer-side
+counterpart to `netlink-core`: serial input on UART1 feeds a
+dial-string parser (PPP / WAIT `#0XX#` / MATCH `#NXX#` / IGNORE /
+UNSUPPORTED), an answer state machine (IDLE, RINGING, ANSWERING,
+CONNECTED, HANGUP) whose allowed transitions live in a static
+`(from, to)` table, and an HDLC/PPP server: LCP Configure-Request
+is Acked with echoed options, IPCP Configure-Request with a
+`0.0.0.0` IP option is Acked with the server IP `192.168.0.1`,
+Terminate-Request is Acked with stages reset, and entering
+CONNECTED emits the server's own LCP and IPCP Configure-Requests.
+Protocol-only subset: no USB modem, no line-voltage circuit, no
+phone-line simulation. Four named startup self-tests cover dial
+parsing, the transition table, the LCP Ack round trip, and the
+IPCP zero-IP Ack. Upstream candidate verified by the parent with
+`gh api repos/willll/ESP-SaturnModem-bridge`: MIT license, pushed
+2026-12-30T02:27:27Z, PlatformIO-based. Independent rewrite; no
+upstream code copied. Parent review fixed two defects before
+commit: the IPCP IP-address option used length 4 instead of the
+RFC length 6, and the connect IPCP frame wrote four bytes past an
+eight-byte stack array. Build: `source ~/esp/esp-idf/export.sh &&
+idf.py fullclean && idf.py build` in
+`examples/esp32s3/saturn-netlink` on ESP-IDF v5.5.6 succeeded
+with 0 `warning:` occurrences; `saturn-netlink.bin` is 0x2f800
+bytes (194560). README follows the doc standard. No hardware was
+flashed or observed.
+
+Evidence. Build exit 0 with 0 warnings; `saturn-netlink.bin`
+0x2f800 bytes (194560); upstream MIT via gh api; four named
+self-tests present (device-side, not yet observed). No hardware
+was flashed or observed.
+
+Verdict. VERIFIED (build only). Hardware behaviour INCONCLUSIVE.
